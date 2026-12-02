@@ -409,31 +409,8 @@ export default function CreateTakeOrderBill() {
     );
   }
 
-  if (savedBill) {
-    return (
-      <section className="mx-auto max-w-3xl space-y-5 rounded-2xl border border-emerald-200 bg-white p-6 shadow-sm">
-        <div className="flex items-start gap-3">
-          <CheckCircle2 className="mt-0.5 shrink-0 text-emerald-700" aria-hidden="true" />
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Bill created</p>
-            <h1 className="mt-1 text-xl font-black text-slate-900">{savedBill.invoice_no}</h1>
-            <p className="mt-2 text-sm text-slate-600">The take order is now marked as billed.</p>
-          </div>
-        </div>
-        <dl className="grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-4">
-          <div><dt className="text-slate-500">Total</dt><dd className="mt-1 font-bold">{currency(savedBill.total_amount)}</dd></div>
-          <div><dt className="text-slate-500">Advance paid</dt><dd className="mt-1 font-bold">{currency(savedBill.paid_amount)}</dd></div>
-          <div><dt className="text-slate-500">Payment Status</dt><dd className={`mt-1 font-bold ${Number(savedBill.balance_due) > 0 ? "text-amber-700" : "text-emerald-700"}`}>{Number(savedBill.balance_due) > 0 ? "Partially Paid" : "Full Paid"}</dd></div>
-          <div><dt className="text-slate-500">Due Amount</dt><dd className={`mt-1 font-bold ${Number(savedBill.balance_due) > 0 ? "text-rose-700" : "text-emerald-700"}`}>{currency(savedBill.balance_due)}</dd></div>
-        </dl>
-        <button type="button" onClick={() => navigate("/admin/tackAllOrders")} className="rounded-lg bg-[#00695C] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#008577]">
-          Back to Take Orders
-        </button>
-      </section>
-    );
-  }
-
   return (
+    <>
     <main className="mx-auto max-w-6xl space-y-5 pb-8">
       <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-[#063f36] via-[#075348] to-[#0b6b5b] px-5 py-5 text-white shadow-sm sm:px-7">
         <div className="flex items-start gap-3">
@@ -641,5 +618,36 @@ export default function CreateTakeOrderBill() {
         </footer>
       </form>
     </main>
+    {savedBill && (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-md">
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="created-bill-title"
+          className="w-full max-w-3xl space-y-5 rounded-2xl border border-emerald-200 bg-white p-6 shadow-2xl sm:p-8"
+        >
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="mt-0.5 shrink-0 text-emerald-700" aria-hidden="true" />
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Bill created</p>
+              <h2 id="created-bill-title" className="mt-1 text-xl font-black text-slate-900">{savedBill.invoice_no}</h2>
+              <p className="mt-2 text-sm text-slate-600">The take order is now marked as billed.</p>
+            </div>
+          </div>
+          <dl className="grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-4">
+            <div><dt className="text-slate-500">Total</dt><dd className="mt-1 font-bold">{currency(savedBill.total_amount)}</dd></div>
+            <div><dt className="text-slate-500">Advance paid</dt><dd className="mt-1 font-bold">{currency(savedBill.paid_amount)}</dd></div>
+            <div><dt className="text-slate-500">Payment Status</dt><dd className={`mt-1 font-bold ${Number(savedBill.balance_due) > 0 ? "text-amber-700" : "text-emerald-700"}`}>{Number(savedBill.balance_due) > 0 ? "Partially Paid" : "Full Paid"}</dd></div>
+            <div><dt className="text-slate-500">Due Amount</dt><dd className={`mt-1 font-bold ${Number(savedBill.balance_due) > 0 ? "text-rose-700" : "text-emerald-700"}`}>{currency(savedBill.balance_due)}</dd></div>
+          </dl>
+          <div className="flex justify-end">
+            <button type="button" onClick={() => navigate("/admin/tackAllOrders")} className="rounded-lg bg-[#00695C] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#008577]">
+              Back to Take Orders
+            </button>
+          </div>
+        </section>
+      </div>
+    )}
+    </>
   );
 }

@@ -792,7 +792,7 @@ export default function AllTackOrders() {
                     </div>
                   </header>
 
-                  <div className={`grid gap-5 p-5 ${viewMode === "list" ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_220px]" : "grid-cols-1"}`}>
+                  <div className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.8fr)]">
                     <section>
                       <h3 className="mb-3 text-xs font-extrabold uppercase tracking-wider text-slate-400">Customer</h3>
                       <p className="flex items-center gap-2 font-bold text-slate-800">
@@ -812,7 +812,7 @@ export default function AllTackOrders() {
                       )}
                     </section>
 
-                    <section>
+                    <section className="lg:col-span-2 lg:row-start-2">
                       <h3 className="mb-3 text-xs font-extrabold uppercase tracking-wider text-slate-400">
                         Products · {itemCount} item{itemCount === 1 ? "" : "s"}
                       </h3>
@@ -856,7 +856,7 @@ export default function AllTackOrders() {
                       </div>
                     </section>
 
-                    <section className="rounded-xl bg-[#2c160c] p-4 text-white">
+                    <section className="rounded-xl bg-[#2c160c] p-4 text-white lg:col-start-2 lg:row-start-1">
                       <h3 className="mb-3 text-xs font-extrabold uppercase tracking-wider text-orange-200">Payment summary</h3>
                       <div className="space-y-2 text-sm">
                         <div className="flex justify-between gap-2 text-white/65">
