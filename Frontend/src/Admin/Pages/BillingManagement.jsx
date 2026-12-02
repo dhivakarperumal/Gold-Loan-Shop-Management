@@ -7,7 +7,7 @@ import DateRangeFilter from "../Components/DateRangeFilter";
 import useGoldRates from "../../PrivateRouter/useGoldRates";
 import { getReceiptSettings } from "./receiptSettings";
 import { formatCurrency as currency } from "../../utils/currency";
-import { resolveBackendImageUrl } from "../../Components/Home/productDisplay";
+import { getProductImageUrl } from "../../Components/Home/productDisplay";
 import { downloadXlsx, readXlsxRows } from "../../utils/xlsxWorkbook";
 
 const EMPTY_CUSTOMER = { name: "", phone: "", email: "", address: "" };
@@ -54,12 +54,18 @@ function decodeArray(value) {
 }
 
 function getProductImage(product) {
-  const rawImages = product.images;
-  const images = Array.isArray(rawImages) ? rawImages : decodeArray(rawImages);
-  const image = images.find((value) => typeof value === "string" && value.trim())
-    || (typeof rawImages === "string" && !rawImages.trim().startsWith("[") ? rawImages : "");
-  if (!image) return "";
-  return resolveBackendImageUrl(image);
+  return getProductImageUrl(product);
+}
+
+function resolvePrintImageUrl(imageUrl) {
+  if (!imageUrl) return "";
+  if (/^(?:data:image\/|blob:)/i.test(imageUrl)) return imageUrl;
+  try {
+    const parsed = new URL(imageUrl, window.location.origin);
+    return ["http:", "https:"].includes(parsed.protocol) ? parsed.href : "";
+  } catch {
+    return "";
+  }
 }
 
 function escapeHtml(value) {
@@ -556,6 +562,18 @@ export default function BillingManagement() {
   const location = useLocation();
   const navigate = useNavigate();
   const createdTakeOrderBill = location.state?.createdTakeOrderBill;
+  const initialTakeOrderBill = location.state?.tackOrderToBill || null;
+  const initialTakeOrderCustomer = initialTakeOrderBill?.customer;
+  const initialTakeOrderItems = decodeArray(initialTakeOrderBill?.items).map((item) => ({
+    ...item,
+    product_id: String(item.product_id || ""),
+    quantity: Number(item.quantity) || 1,
+    price: Number(item.total_price) || 0
+  }));
+  const initialTakeOrderTaxable = Number(initialTakeOrderBill?.sub_total) - Number(initialTakeOrderBill?.discount_amount || 0);
+  const initialTakeOrderGstRate = Number(initialTakeOrderBill?.gst_amount) > 0 && initialTakeOrderTaxable > 0
+    ? String(Math.round((Number(initialTakeOrderBill.gst_amount) / initialTakeOrderTaxable) * 10000) / 100)
+    : "0";
   const reportBillId = useMemo(() => new URLSearchParams(window.location.search).get("billId"), []);
   const [bills, setBills] = useState([]);
   const [dateRange, setDateRange] = useState({ preset: "all", startDate: "", endDate: "" });
@@ -568,7 +586,9 @@ export default function BillingManagement() {
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
   const importFileRef = useRef(null);
-  const [showForm, setShowForm] = useState(() => new URLSearchParams(window.location.search).get("new") === "1");
+  const [showForm, setShowForm] = useState(() => Boolean(initialTakeOrderBill)
+    || new URLSearchParams(window.location.search).get("new") === "1");
+  const [takeOrderBilling, setTakeOrderBilling] = useState(() => initialTakeOrderBill);
   const [editingBillId, setEditingBillId] = useState(null);
   const [viewingBill, setViewingBill] = useState(() => createdTakeOrderBill || null);
   const [billSearch, setBillSearch] = useState("");
@@ -577,34 +597,48 @@ export default function BillingManagement() {
   const [currentPage, setCurrentPage] = useState(1);
   const billsPerPage = 10;
   const [todayKey] = useState(() => new Date().toLocaleDateString("en-CA"));
-  const [customers, setCustomers] = useState([{ ...EMPTY_CUSTOMER }]);
-  const [products, setProducts] = useState([]);
+  const [customers, setCustomers] = useState(() => (
+    initialTakeOrderCustomer && typeof initialTakeOrderCustomer === "object"
+      ? [{ ...EMPTY_CUSTOMER, ...initialTakeOrderCustomer }]
+      : [{ ...EMPTY_CUSTOMER }]
+  ));
+  const [products, setProducts] = useState(() => initialTakeOrderItems);
   const [productToAdd, setProductToAdd] = useState({ ...EMPTY_PRODUCT });
-  const [gstRateInput, setGstRateInput] = useState("0");
-  const [discountInput, setDiscountInput] = useState("");
+  const [gstRateInput, setGstRateInput] = useState(initialTakeOrderGstRate);
+  const [discountInput, setDiscountInput] = useState(() => (
+    initialTakeOrderBill ? String(Number(initialTakeOrderBill.discount_amount) || 0) : ""
+  ));
   const [exchanges, setExchanges] = useState([]);
   const [paymentType, setPaymentType] = useState("FULL_PAYMENT");
   const [paymentMethod, setPaymentMethod] = useState("Cash");
 
   useEffect(() => {
-    if (!createdTakeOrderBill) return;
+    if (!createdTakeOrderBill && !initialTakeOrderBill) return;
     navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
-  }, [createdTakeOrderBill, location.pathname, location.search, navigate]);
+  }, [createdTakeOrderBill, initialTakeOrderBill, location.pathname, location.search, navigate]);
 
   const metalRates = useMemo(
     () => currentGoldRates?.rates || [],
     [currentGoldRates]
   );
+  const hasStoredMedia = (value) => (
+    Array.isArray(value)
+      ? value.length > 0
+      : Boolean(typeof value === "string" && value.trim() && value.trim() !== "[]")
+  );
   const getProductWithCatalogDetails = (product) => {
-    const catalogProduct = catalogProductDetails.find(
-      (item) => String(item.id) === String(product.product_id)
-    );
+    const catalogProduct = catalogProductDetails.find((item) => (
+      (product.product_id && String(item.id) === String(product.product_id))
+      || (!product.product_id && product.product_name
+        && String(item.name || "").trim().toLowerCase() === String(product.product_name).trim().toLowerCase())
+    ));
     const useCatalogMakingCharge = !(Number(product.making_charge) > 0)
       && Number(catalogProduct?.making_charge) > 0;
     const catalogRate = Number(catalogProduct?.gold_rate_per_gram);
     return resolveProductDetails({
       ...product,
-      images: product.images ?? catalogProduct?.images,
+      images: hasStoredMedia(product.images) ? product.images : catalogProduct?.images,
+      variants: hasStoredMedia(product.variants) ? product.variants : catalogProduct?.variants,
       metal_type: product.metal_type || catalogProduct?.metal_type,
       gross_weight: product.gross_weight ?? catalogProduct?.gross_weight,
       net_gold_weight: product.net_gold_weight ?? catalogProduct?.net_gold_weight,
@@ -845,6 +879,33 @@ export default function BillingManagement() {
     ? Math.round(Math.max(0, subtotal - discountAmount - exchangeCredit) * gstRate) / 100
     : 0;
   const total = Math.round((subtotal - discountAmount - exchangeCredit + gst) * 100) / 100;
+  const takeOrderTaxableSubtotal = Math.max(0, subtotal - discountAmount);
+  const takeOrderExchangeSubtotal = Math.max(0, takeOrderTaxableSubtotal - exchangeCredit);
+  const takeOrderGstRate = Number(gstRate) || 0;
+  const billSummaryGst = takeOrderBilling
+    ? paymentType === "EXCHANGE_GOLD"
+      ? Math.round(takeOrderExchangeSubtotal * takeOrderGstRate) / 100
+      : Number(takeOrderBilling.gst_amount) || 0
+    : gst;
+  const billSummaryTotal = takeOrderBilling
+    ? paymentType === "EXCHANGE_GOLD"
+      ? Math.round((takeOrderExchangeSubtotal + billSummaryGst) * 100) / 100
+      : Number(takeOrderBilling.total_amount) || 0
+    : total;
+  const billSummaryPaid = takeOrderBilling ? Number(takeOrderBilling.advance_amount) || 0 : 0;
+  const billSummaryBalance = takeOrderBilling
+    ? Math.max(0, Number((billSummaryTotal - billSummaryPaid).toFixed(2)))
+    : 0;
+  const exchangeExceedsTakeOrderBalance = Boolean(
+    takeOrderBilling
+    && paymentType === "EXCHANGE_GOLD"
+    && exchangeCredit > Number(takeOrderBilling.total_amount) - Number(takeOrderBilling.advance_amount)
+  );
+  const exchangeExceedsTakeOrderBalance = Boolean(
+    takeOrderBilling
+    && paymentType === "EXCHANGE_GOLD"
+    && exchangeCredit > Number(takeOrderBilling.total_amount) - Number(takeOrderBilling.advance_amount)
+  );
   const totalBilled = bills.reduce((sum, bill) => sum + (Number(bill.total_amount) || 0), 0);
   const todayBilled = bills.reduce((sum, bill) => {
     if (!bill.created_at || new Date(bill.created_at).toLocaleDateString("en-CA") !== todayKey) return sum;
@@ -888,11 +949,42 @@ export default function BillingManagement() {
     }
 
     const billCustomers = decodeArray(bill.customers);
-    const billProducts = decodeArray(bill.products).map(getProductWithCatalogDetails);
+    const rawBillProducts = decodeArray(bill.products);
+    const missingImageIds = [...new Set(
+      rawBillProducts
+        .map(getProductWithCatalogDetails)
+        .filter((product) => product.product_id && !getProductImage(product))
+        .map((product) => String(product.product_id))
+    )];
+    const fetchedProductsById = new Map();
+    if (missingImageIds.length) {
+      await Promise.all(
+        missingImageIds.map(async (productId) => {
+          try {
+            const { data } = await api.get(`/products/${productId}`);
+            if (data) fetchedProductsById.set(productId, data);
+          } catch {
+            // Keep printing cleanly even if a catalog product was removed.
+          }
+        })
+      );
+    }
+    const billProducts = rawBillProducts.map((savedProduct) => {
+      const enriched = getProductWithCatalogDetails(savedProduct);
+      if (getProductImage(enriched)) return enriched;
+      const fetched = fetchedProductsById.get(String(savedProduct.product_id || ""));
+      if (!fetched) return enriched;
+      return {
+        ...enriched,
+        images: hasStoredMedia(fetched.images) ? fetched.images : enriched.images,
+        variants: hasStoredMedia(fetched.variants) ? fetched.variants : enriched.variants
+      };
+    });
     const billExchanges = decodeArray(bill.exchanges);
     const lineItems = [
       ...billProducts.map((product) => ({
         name: product.product_name,
+        image: resolvePrintImageUrl(getProductImage(product)),
         category: product.category,
         purity: product.purity,
         quantity: product.quantity ?? 1,
@@ -907,6 +999,7 @@ export default function BillingManagement() {
       })),
       ...billExchanges.map((exchange) => ({
         name: exchange.product_name || "Exchange item",
+        image: "",
         category: exchange.category,
         purity: `${exchange.metal_type || ""} ${exchange.purity || ""}`.trim(),
         quantity: 1,
@@ -923,7 +1016,12 @@ export default function BillingManagement() {
     const rows = lineItems.map((item, index) => `
       <tr>
         <td>${index + 1}</td>
-        <td class="${item.isExchange ? "exchange" : ""}">${escapeHtml(item.name || "—")}</td>
+        <td class="${item.isExchange ? "exchange" : ""}">
+          <div class="item-cell">
+            ${item.image ? `<img class="item-thumb" src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name || "Product")}" onerror="this.style.display='none'" />` : ""}
+            <span>${escapeHtml(item.name || "—")}</span>
+          </div>
+        </td>
         <td>${escapeHtml(item.quantity)}</td>
         <td>${escapeHtml(item.category || "—")}</td>
         <td>${escapeHtml(item.purity || "—")}</td>
@@ -1002,6 +1100,8 @@ export default function BillingManagement() {
             table { width: 100%; margin-top: 12px; border-collapse: collapse; }
             th, td { padding: 10px 8px; border-bottom: 1px solid #e2e8f0; text-align: left; }
             th { background: #f1f5f9; font-size: 11px; text-transform: uppercase; }
+            .item-cell { display: flex; align-items: center; gap: 8px; }
+            .item-thumb { width: 34px; height: 34px; border-radius: 6px; border: 1px solid #e2e8f0; object-fit: cover; flex-shrink: 0; background: #f8fafc; }
             .amount { text-align: right; white-space: nowrap; }
             .exchange { color: #be123c; font-weight: 600; }
             th.amount { text-align: right; }
@@ -1064,12 +1164,19 @@ export default function BillingManagement() {
         printWindow.focus();
         printWindow.print();
       };
-      const logo = printWindow.document.getElementById("shop-logo");
-      if (!logo || logo.complete) startPrint();
+      const pendingImages = Array.from(printWindow.document.images || []).filter((img) => !img.complete);
+      if (!pendingImages.length) startPrint();
       else {
-        logo?.addEventListener("load", startPrint, { once: true });
-        logo?.addEventListener("error", startPrint, { once: true });
-        printWindow.setTimeout(startPrint, 1000);
+        let remaining = pendingImages.length;
+        const onImageDone = () => {
+          remaining -= 1;
+          if (remaining <= 0) startPrint();
+        };
+        pendingImages.forEach((img) => {
+          img.addEventListener("load", onImageDone, { once: true });
+          img.addEventListener("error", onImageDone, { once: true });
+        });
+        printWindow.setTimeout(startPrint, 1500);
       }
     } catch (error) {
       printWindow.close();
@@ -1079,6 +1186,7 @@ export default function BillingManagement() {
   };
 
   const resetForm = () => {
+    setTakeOrderBilling(null);
     setEditingBillId(null);
     setCustomers([{ ...EMPTY_CUSTOMER }]);
     setProducts([]);
@@ -1214,6 +1322,10 @@ export default function BillingManagement() {
       toast.error("Exchange amount cannot exceed the purchased products subtotal.");
       return;
     }
+    if (exchangeExceedsTakeOrderBalance) {
+      toast.error("Exchange credit cannot exceed the take order's remaining balance.");
+      return;
+    }
     if (!validDiscount) {
       toast.error("Discount and exchange credit cannot exceed the purchased products subtotal.");
       return;
@@ -1249,6 +1361,13 @@ export default function BillingManagement() {
       if (editingBillId) {
         await api.put(`/billings/${editingBillId}`, billingPayload);
         toast.success("Bill updated.");
+      } else if (takeOrderBilling) {
+        const { data } = await api.post(`/tack-orders/${takeOrderBilling.id}/bill`, billingPayload);
+        if (!data?.bill?.id) throw new TypeError("The server returned an invalid bill.");
+        setViewingBill(data.bill);
+        toast.success(data.created
+          ? `Bill ${data.bill.invoice_no} created.`
+          : `Bill ${data.bill.invoice_no} already exists.`);
       } else {
         await api.post("/billings", billingPayload);
         toast.success("Bill saved.");
@@ -1541,10 +1660,12 @@ export default function BillingManagement() {
                 <button type="button" onClick={() => { setShowForm(false); resetForm(); }} className="mb-4 inline-flex min-h-9 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white/90 transition hover:border-white/35 hover:bg-white/15" aria-label="Back to bills"><FiArrowLeft /> Back to Bills</button>
                 <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-200">Billing Management</p>
                 <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">{editingBillId ? "Edit Bill" : "Create New Bill"}</h1>
-                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/75">Add customer and product details, then choose the payment method.</p>
+                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/75">{takeOrderBilling ? "Review the order details and save to create its bill." : "Add customer and product details, then choose the payment method."}</p>
               </div>
               <div className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white">
-                <FiCheckCircle /> Marked paid on save
+                <FiCheckCircle /> {takeOrderBilling
+                  ? paymentType === "EXCHANGE_GOLD" ? "Exchange credit applied; remainder due" : "Advance applied; remainder due"
+                  : "Marked paid on save"}
               </div>
             </div>
           </header>
@@ -1552,15 +1673,15 @@ export default function BillingManagement() {
           <div className="grid items-start gap-5 lg:grid-cols-2">
             <section className="space-y-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div><h2 className="font-bold text-slate-900">Customer Details</h2><p className="text-xs text-slate-500">Add everyone associated with this invoice.</p></div>
+                <div><h2 className="font-bold text-slate-900">Customer Details</h2><p className="text-xs text-slate-500">{takeOrderBilling ? "Customer details from the take order." : "Add everyone associated with this invoice."}</p></div>
               </div>
               {customers.map((customer, index) => (
                 <div key={`customer-${index}`} className="space-y-3 rounded-lg border border-slate-100 p-4">
-                  {customers.length > 1 && <div className="flex justify-end"><button type="button" onClick={() => setCustomers((rows) => rows.filter((_, rowIndex) => rowIndex !== index))} className="text-rose-500" aria-label={`Remove customer ${index + 1}`}><FiTrash2 /></button></div>}
+                  {!takeOrderBilling && customers.length > 1 && <div className="flex justify-end"><button type="button" onClick={() => setCustomers((rows) => rows.filter((_, rowIndex) => rowIndex !== index))} className="text-rose-500" aria-label={`Remove customer ${index + 1}`}><FiTrash2 /></button></div>}
                   <div className="grid gap-3 md:grid-cols-2">
-                    <TextField label="Customer Name" value={customer.name} onChange={(value) => updateRow(setCustomers, customers, index, "name", value)} required placeholder="Enter customer name" />
-                    <TextField label="Phone Number" value={customer.phone} onChange={(value) => updateRow(setCustomers, customers, index, "phone", value)} type="tel" required placeholder="Enter phone number" />
-                    <TextField label="Email Address" value={customer.email} onChange={(value) => updateRow(setCustomers, customers, index, "email", value)} type="email" placeholder="Enter email address" />
+                    <TextField label="Customer Name" value={customer.name} onChange={(value) => updateRow(setCustomers, customers, index, "name", value)} required placeholder="Enter customer name" readOnly={Boolean(takeOrderBilling)} />
+                    <TextField label="Phone Number" value={customer.phone} onChange={(value) => updateRow(setCustomers, customers, index, "phone", value)} type="tel" required placeholder="Enter phone number" readOnly={Boolean(takeOrderBilling)} />
+                    <TextField label="Email Address" value={customer.email} onChange={(value) => updateRow(setCustomers, customers, index, "email", value)} type="email" placeholder="Enter email address" readOnly={Boolean(takeOrderBilling)} />
                     <label className={labelClass}>
                       Address
                       <textarea
@@ -1570,6 +1691,7 @@ export default function BillingManagement() {
                         rows="2"
                         maxLength={500}
                         placeholder="Enter customer address"
+                        readOnly={Boolean(takeOrderBilling)}
                       />
                     </label>
                   </div>
@@ -1577,33 +1699,45 @@ export default function BillingManagement() {
               ))}
             </section>
 
-            <div className="space-y-4">
-              <section className="flex min-h-[300px] flex-col space-y-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
-                <div>
-                  <h2 className="font-bold text-slate-900">Add Product</h2>
-                  <p className="text-xs text-slate-500">Choose a catalog product, then add it to this bill.</p>
-                </div>
-                <CatalogProductFields
-                  product={productToAdd}
-                  catalogProducts={catalogProducts}
-                  loading={catalogLoading}
-                  selectionId="new"
-                  onSelect={selectCatalogProduct}
-                />
-                <div className="mt-auto flex justify-end">
-                  <button type="button" onClick={addSelectedProduct} disabled={!productToAdd.product_id} className="inline-flex items-center gap-1.5 rounded-lg bg-[#00695C] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#008577] disabled:cursor-not-allowed disabled:opacity-50">
-                    <FiPlus /> Add Product
-                  </button>
+            {takeOrderBilling ? (
+              <section className="space-y-3 rounded-xl border border-emerald-100 bg-emerald-50/60 p-5 shadow-sm">
+                <h2 className="font-bold text-slate-900">Take Order Details</h2>
+                <p className="text-sm text-slate-700">Order: <span className="font-semibold">{takeOrderBilling.order_no || `#${takeOrderBilling.id}`}</span></p>
+                <p className="text-sm text-slate-600">Saved products, quantities, and prices are carried over from this order.</p>
+                <div className="space-y-1 border-t border-emerald-100 pt-3 text-sm">
+                  <p className="flex justify-between gap-3"><span>Advance applied</span><strong>{currency(billSummaryPaid)}</strong></p>
+                  {paymentType === "EXCHANGE_GOLD" && <p className="flex justify-between gap-3"><span>Exchange credit</span><strong>{currency(exchangeCredit)}</strong></p>}
+                  <p className="flex justify-between gap-3 font-semibold text-rose-700"><span>Remaining due</span><strong>{currency(billSummaryBalance)}</strong></p>
                 </div>
               </section>
-
-            </div>
+            ) : (
+              <div className="space-y-4">
+                <section className="flex min-h-[300px] flex-col space-y-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
+                  <div>
+                    <h2 className="font-bold text-slate-900">Add Product</h2>
+                    <p className="text-xs text-slate-500">Choose a catalog product, then add it to this bill.</p>
+                  </div>
+                  <CatalogProductFields
+                    product={productToAdd}
+                    catalogProducts={catalogProducts}
+                    loading={catalogLoading}
+                    selectionId="new"
+                    onSelect={selectCatalogProduct}
+                  />
+                  <div className="mt-auto flex justify-end">
+                    <button type="button" onClick={addSelectedProduct} disabled={!productToAdd.product_id} className="inline-flex items-center gap-1.5 rounded-lg bg-[#00695C] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#008577] disabled:cursor-not-allowed disabled:opacity-50">
+                      <FiPlus /> Add Product
+                    </button>
+                  </div>
+                </section>
+              </div>
+            )}
           </div>
 
           <section className="w-full space-y-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
             <div>
               <h2 className="font-bold text-slate-900">Products in Bill</h2>
-              <p className="text-xs text-slate-500">Products you add will appear in this table.</p>
+              <p className="text-xs text-slate-500">{takeOrderBilling ? "Products, quantities, and prices from the selected take order." : "Products you add will appear in this table."}</p>
             </div>
             {products.length === 0 ? (
               <p className="rounded-lg border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">No products have been added to this bill.</p>
@@ -1613,13 +1747,14 @@ export default function BillingManagement() {
                   <thead className="bg-gradient-to-r from-[#07564B] via-[#064A41] to-[#043D37] text-xs uppercase tracking-wide text-white">
                     <tr>
                       <th className="px-4 py-3 font-semibold">Product</th>
+                      <th className="px-4 py-3 text-right font-semibold">Qty</th>
                       <th className="px-4 py-3 font-semibold">Category</th>
                       <th className="px-4 py-3 font-semibold">Purity</th>
                       <th className="px-4 py-3 text-right font-semibold">Making Charge</th>
                       <th className="px-4 py-3 text-right font-semibold">Net Weight</th>
                       <th className="px-4 py-3 text-right font-semibold">Gram Rate</th>
-                      <th className="px-4 py-3 font-semibold">Unit Price</th>
-                      <th className="px-4 py-3 text-right font-semibold">Action</th>
+                      <th className="px-4 py-3 font-semibold">Amount</th>
+                      {!takeOrderBilling && <th className="px-4 py-3 text-right font-semibold">Action</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -1644,15 +1779,18 @@ export default function BillingManagement() {
                             <span className="text-sm font-medium text-slate-800">{product.product_name}</span>
                           </div>
                         </td>
+                        <td className="px-4 py-3 text-right text-sm text-slate-700">{Number(product.quantity) || 1}</td>
                         <td className="px-4 py-3 text-sm text-slate-700">{product.category || "—"}</td>
                         <td className="px-4 py-3 text-sm text-slate-700">{product.purity || "—"}</td>
                         <td className="px-4 py-3 text-right text-sm text-slate-700">{formatMakingCharge(product)}</td>
                         <td className="px-4 py-3 text-right text-sm text-slate-700">{product.net_gold_weight == null ? "—" : formatWeight(product.net_gold_weight, "g")}</td>
                         <td className="px-4 py-3 text-right text-sm text-slate-700">{product.rate_per_gram == null ? "—" : `${currency(product.rate_per_gram)} / ${product.rate_unit || "gram"}`}</td>
                         <td className="px-4 py-3 text-sm font-semibold text-slate-800">{currency(product.price)}</td>
-                        <td className="px-4 py-3 text-right">
-                          <button type="button" onClick={() => setProducts((rows) => rows.filter((_, rowIndex) => rowIndex !== index))} className="rounded-md p-2 text-rose-500 hover:bg-rose-50" aria-label={`Remove product ${index + 1}`}><FiTrash2 /></button>
-                        </td>
+                        {!takeOrderBilling && (
+                          <td className="px-4 py-3 text-right">
+                            <button type="button" onClick={() => setProducts((rows) => rows.filter((_, rowIndex) => rowIndex !== index))} className="rounded-md p-2 text-rose-500 hover:bg-rose-50" aria-label={`Remove product ${index + 1}`}><FiTrash2 /></button>
+                          </td>
+                        )}
                       </tr>
                       );
                     })}
@@ -1663,22 +1801,42 @@ export default function BillingManagement() {
           </section>
 
           <section className="space-y-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
-            <div><h2 className="font-bold text-slate-900">Payment Type</h2><p className="text-xs text-slate-500">GST is calculated using the rate entered below.</p></div>
-            <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
-              <div className="flex flex-wrap gap-3">
-                {[["FULL_PAYMENT", "Full Payment"], ["EXCHANGE_GOLD", "Exchange Gold"]].map(([value, label]) => (
-                  <label key={value} className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-3 text-sm font-semibold ${paymentType === value ? "border-[#008577] bg-emerald-50 text-[#00695C]" : "border-slate-200 text-slate-600"}`}>
-                    <input type="radio" name="payment_type" value={value} checked={paymentType === value} onChange={() => setPaymentType(value)} className="accent-[#008577]" />{label}
-                  </label>
-                ))}
+            <div><h2 className="font-bold text-slate-900">Payment Type</h2><p className="text-xs text-slate-500">{takeOrderBilling ? "Choose Full Payment or Exchange Gold. Exchange credit reduces the remaining amount due." : "GST is calculated using the rate entered below."}</p></div>
+            {takeOrderBilling ? (
+              <div className="space-y-4 rounded-lg bg-slate-50 p-4">
+                <div className="flex flex-wrap gap-3">
+                  {[["FULL_PAYMENT", "Full Payment"], ["EXCHANGE_GOLD", "Exchange Gold"]].map(([value, label]) => (
+                    <label key={value} className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-3 text-sm font-semibold ${paymentType === value ? "border-[#008577] bg-emerald-50 text-[#00695C]" : "border-slate-200 bg-white text-slate-600"}`}>
+                      <input type="radio" name="take_order_payment_type" value={value} checked={paymentType === value} onChange={() => setPaymentType(value)} className="accent-[#008577]" />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+                <div className="grid gap-2 border-t border-slate-200 pt-3 text-sm sm:grid-cols-3">
+                  <p><span className="text-slate-500">Advance applied:</span> <strong>{currency(billSummaryPaid)}</strong></p>
+                  {paymentType === "EXCHANGE_GOLD" && <p><span className="text-slate-500">Exchange credit:</span> <strong>{currency(exchangeCredit)}</strong></p>}
+                  <p><span className="text-slate-500">Remaining due:</span> <strong className="text-rose-700">{currency(billSummaryBalance)}</strong></p>
+                </div>
               </div>
-              <label className={`${labelClass} sm:max-w-xs`}>
-                Payment Method
-                <select required value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} className={inputClass}>
-                  {PAYMENT_METHODS.map((method) => <option key={method} value={method}>{method}</option>)}
-                </select>
-              </label>
-            </div>
+            ) : (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
+                  <div className="flex flex-wrap gap-3">
+                    {[["FULL_PAYMENT", "Full Payment"], ["EXCHANGE_GOLD", "Exchange Gold"]].map(([value, label]) => (
+                      <label key={value} className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-3 text-sm font-semibold ${paymentType === value ? "border-[#008577] bg-emerald-50 text-[#00695C]" : "border-slate-200 text-slate-600"}`}>
+                        <input type="radio" name="payment_type" value={value} checked={paymentType === value} onChange={() => setPaymentType(value)} className="accent-[#008577]" />{label}
+                      </label>
+                    ))}
+                  </div>
+                  <label className={`${labelClass} sm:max-w-xs`}>
+                    Payment Method
+                    <select required value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} className={inputClass}>
+                      {PAYMENT_METHODS.map((method) => <option key={method} value={method}>{method}</option>)}
+                    </select>
+                  </label>
+                </div>
+              </>
+            )}
             {paymentType === "EXCHANGE_GOLD" && (
               <div className="space-y-4 rounded-lg border border-amber-200 bg-amber-50/40 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1727,6 +1885,7 @@ export default function BillingManagement() {
                 onChange={(event) => setDiscountInput(event.target.value)}
                 placeholder="0.00"
                 aria-invalid={!validDiscount}
+                readOnly={Boolean(takeOrderBilling)}
               />
             </label>
             {!validDiscount && <p className="text-xs font-semibold text-rose-600">Discount and exchange credit cannot exceed the products subtotal.</p>}
@@ -1743,17 +1902,24 @@ export default function BillingManagement() {
                 onChange={(event) => setGstRateInput(event.target.value)}
                 placeholder="0"
                 aria-invalid={!validGst}
+                readOnly={Boolean(takeOrderBilling)}
               />
             </label>
             <div className="flex justify-between text-sm text-slate-600">
               <span>GST Amount ({gstRateInput || "0"}%)</span>
-              <span>{validDiscount && validGst ? currency(gst) : "—"}</span>
+              <span>{validDiscount && validGst ? currency(billSummaryGst) : "—"}</span>
             </div>
-            <div className="flex justify-between border-t border-slate-100 pt-3 text-lg font-extrabold text-slate-900"><span>Total Bill</span><span>{validDiscount && validGst ? currency(total) : "—"}</span></div>
+            <div className="flex justify-between border-t border-slate-100 pt-3 text-lg font-extrabold text-slate-900"><span>Total Bill</span><span>{validDiscount && validGst ? currency(billSummaryTotal) : "—"}</span></div>
+            {takeOrderBilling && (
+              <>
+                <div className="flex justify-between text-sm font-semibold text-emerald-700"><span>Paid (advance)</span><span>{currency(billSummaryPaid)}</span></div>
+                <div className="flex justify-between text-sm font-bold text-rose-700"><span>Remaining due</span><span>{currency(billSummaryBalance)}</span></div>
+              </>
+            )}
             {paymentType === "EXCHANGE_GOLD" && exchangeCredit > subtotal && <p className="text-xs font-semibold text-rose-600">Exchange amount cannot exceed subtotal.</p>}
           </section>
           <footer className="flex justify-end">
-            <button type="submit" disabled={saving || !validGst || !validDiscount || (paymentType === "EXCHANGE_GOLD" && exchangeCredit > subtotal)} className="inline-flex items-center gap-2 rounded-lg bg-[#00695C] px-5 py-3 text-sm font-bold text-white hover:bg-[#008577] disabled:cursor-not-allowed disabled:opacity-60"><FiSave />{saving ? (editingBillId ? "Updating Bill..." : "Saving Bill...") : (editingBillId ? "Update Bill" : "Save Bill")}</button>
+            <button type="submit" disabled={saving || !validGst || !validDiscount || (paymentType === "EXCHANGE_GOLD" && (exchangeCredit > subtotal || !exchanges.length || exchangeExceedsTakeOrderBalance))} className="inline-flex items-center gap-2 rounded-lg bg-[#00695C] px-5 py-3 text-sm font-bold text-white hover:bg-[#008577] disabled:cursor-not-allowed disabled:opacity-60"><FiSave />{saving ? (editingBillId ? "Updating Bill..." : "Saving Bill...") : (editingBillId ? "Update Bill" : "Save Bill")}</button>
           </footer>
         </form>
       )}
