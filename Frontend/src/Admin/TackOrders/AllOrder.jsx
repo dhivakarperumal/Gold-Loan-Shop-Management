@@ -462,11 +462,10 @@ export default function AllTackOrders() {
             <div role="group" aria-label="Take order view" className="flex h-[52px] items-center rounded-xl bg-slate-100 p-1">
               <button
                 type="button"
-                onClick={() => setViewMode("table")}
-                aria-label="Show take orders as a table"
-                title="Table view"
-                aria-pressed={viewMode === "table"}
-                className={`flex h-10 w-10 items-center justify-center rounded-lg transition ${viewMode === "table" ? "bg-[#004D40] text-white shadow-sm" : "text-slate-500 hover:bg-white"}`}
+                onClick={() => setViewMode("list")}
+                aria-label="Show take orders as a list"
+                aria-pressed={viewMode === "list"}
+                className={`flex h-10 w-10 items-center justify-center rounded-lg transition ${viewMode === "list" ? "bg-[#004D40] text-white shadow-sm" : "text-slate-500 hover:bg-white"}`}
               >
                 <FiList size={19} />
               </button>
@@ -474,7 +473,6 @@ export default function AllTackOrders() {
                 type="button"
                 onClick={() => setViewMode("grid")}
                 aria-label="Show take orders as cards"
-                title="Card view"
                 aria-pressed={viewMode === "grid"}
                 className={`flex h-10 w-10 items-center justify-center rounded-lg transition ${viewMode === "grid" ? "bg-[#004D40] text-white shadow-sm" : "text-slate-500 hover:bg-white"}`}
               >
@@ -534,156 +532,12 @@ export default function AllTackOrders() {
               {orders.length ? "Adjust your search or filters to see more orders." : "Orders you create will appear here."}
             </p>
           </div>
-        ) : viewMode === "table" ? (
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[1040px] border-collapse text-left">
-                <thead>
-                  <tr className="bg-[#064A41] text-[11px] font-bold uppercase tracking-wider text-emerald-50/95">
-                    {["S No", "Order No", "Customer", "Items", "Total", "Paid", "Balance Due", "Payment", "Status", "Actions"].map((heading) => (
-                      <th key={heading} scope="col" className="whitespace-nowrap px-4 py-3.5 first:pl-5 last:pr-5">
-                        {heading}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
-                  {filteredOrders.map((order, index) => {
-                    const customer = order.customer;
-                    const itemCount = order.items.reduce((total, item) => total + Number(item.quantity || 0), 0);
-                    const orderStatus = order.order_status || "Order Placed";
-                    const paymentStatus = order.payment_status || "Pending";
-                    const paidAmount = Number.isFinite(Number(order.paid_amount))
-                      ? Number(order.paid_amount)
-                      : Math.max(0, Number(order.total_amount) - Number(order.balance_due));
-                    const itemPreview = order.items
-                      .map((item) => item.product_name)
-                      .filter(Boolean)
-                      .slice(0, 2)
-                      .join(", ");
-
-                    return (
-                      <tr key={order.id} className="transition-colors hover:bg-emerald-50/50">
-                        <td className="whitespace-nowrap px-4 py-3.5 pl-5 text-xs font-semibold tabular-nums text-slate-400">
-                          {index + 1}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3.5">
-                          <p className="font-extrabold text-[#064A41]">{order.order_no}</p>
-                          <p className="mt-0.5 text-[11px] text-slate-400">{formatOrderDate(order.created_at)}</p>
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <p className="font-semibold text-slate-800">{customer.name || "Customer"}</p>
-                          <p className="mt-0.5 text-xs text-slate-500">{customer.phone || "—"}</p>
-                        </td>
-                        <td className="max-w-[220px] px-4 py-3.5">
-                          <p className="font-semibold text-slate-700">
-                            {itemCount} item{itemCount === 1 ? "" : "s"}
-                          </p>
-                          {itemPreview && (
-                            <p className="mt-0.5 truncate text-xs text-slate-400" title={itemPreview}>
-                              {itemPreview}
-                              {order.items.length > 2 ? ` +${order.items.length - 2}` : ""}
-                            </p>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 font-extrabold tabular-nums text-slate-900">
-                          {formatCurrency(order.total_amount ?? 0)}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 font-semibold tabular-nums text-emerald-700">
-                          {formatCurrency(paidAmount)}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 font-bold tabular-nums text-rose-700">
-                          {formatCurrency(order.balance_due ?? 0)}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3.5">
-                          <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${
-                            paymentStatus === "Paid"
-                              ? "bg-emerald-50 text-emerald-700"
-                              : paymentStatus === "Partially Paid"
-                                ? "bg-amber-50 text-amber-700"
-                                : "bg-rose-50 text-rose-700"
-                          }`}>
-                            {paymentStatus}
-                          </span>
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3.5">
-                          <CustomSelect
-                            aria-label={`Order status for ${order.order_no}`}
-                            value={orderStatus}
-                            onChange={(event) => void updateOrderStatus(order.id, event.target.value)}
-                            disabled={orderStatus === "Completed" || orderStatus === "Bill Completed" || updatingOrderId === order.id}
-                            className={`w-[136px] rounded-full border px-2.5 py-1.5 text-xs font-bold outline-none focus:ring-2 focus:ring-emerald-200 disabled:cursor-not-allowed disabled:opacity-70 ${
-                              orderStatus === "Completed" || orderStatus === "Bill Completed"
-                                ? "border-emerald-100 bg-emerald-50 text-emerald-700"
-                                : "border-slate-200 bg-white text-slate-700"
-                            }`}
-                          >
-                            {!MANUAL_ORDER_STATUSES.includes(orderStatus) && orderStatus !== "Completed" && orderStatus !== "Bill Completed" && (
-                              <option value={orderStatus}>{orderStatus}</option>
-                            )}
-                            {MANUAL_ORDER_STATUSES.map((status) => (
-                              <option key={status} value={status}>{status}</option>
-                            ))}
-                            <option value="Completed" disabled={orderStatus !== "Completed" && orderStatus !== "Bill Completed"}>
-                              Completed (automatic)
-                            </option>
-                          </CustomSelect>
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 pr-5">
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/admin/tackAllOrders/${order.id}`)}
-                              aria-label={`View details for take order ${order.order_no}`}
-                              title="Details"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800"
-                            >
-                              <FiEye size={14} aria-hidden="true" />
-                            </button>
-                            {orderStatus !== "Completed" && orderStatus !== "Bill Completed" && (
-                              <button
-                                type="button"
-                                onClick={() => navigate("/admin/tack-orders", { state: { editTackOrder: order } })}
-                                aria-label={`Edit take order ${order.order_no}`}
-                                title="Edit"
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
-                              >
-                                <FiEdit2 size={14} aria-hidden="true" />
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => printTackOrder(order)}
-                              aria-label={`Print take order ${order.order_no}`}
-                              title="Print"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-800"
-                            >
-                              <FiPrinter size={14} aria-hidden="true" />
-                            </button>
-                            {orderStatus === "Ready" && (
-                              <button
-                                type="button"
-                                onClick={() => navigate("/admin/billings", { state: { tackOrderToBill: order } })}
-                                aria-label={`Create a bill from take order ${order.order_no}`}
-                                className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#00695C] px-2.5 text-xs font-bold text-white transition hover:bg-[#008577]"
-                              >
-                                <FiFileText size={13} aria-hidden="true" />
-                                Bill
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
         ) : (
           <div
-            className="grid items-start gap-3"
-            style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))" }}
+            className={viewMode === "list" ? "space-y-4" : "grid items-start gap-3"}
+            style={viewMode === "grid"
+              ? { gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))" }
+              : undefined}
           >
             {filteredOrders.map((order) => {
               const customer = order.customer;

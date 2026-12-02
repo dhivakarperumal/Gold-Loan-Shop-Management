@@ -332,6 +332,9 @@ async function putBilling(req, res, next) {
   try {
     const existing = await getBillingById(id);
     if (!existing) return res.status(404).json({ message: 'Bill not found' });
+    if (existing.tack_order_id != null) {
+      return res.status(409).json({ message: 'A bill created from a take order cannot be edited.' });
+    }
     if (Number(existing.paid_amount) > 0) {
       return res.status(409).json({ message: 'A bill with recorded payments cannot be edited.' });
     }
@@ -357,6 +360,9 @@ async function removeBilling(req, res, next) {
     if (!deleted) return res.status(404).json({ message: 'Bill not found' });
     return res.status(204).end();
   } catch (error) {
+    if (error.code === 'TACK_ORDER_BILL_PROTECTED') {
+      return res.status(409).json({ message: error.message });
+    }
     if (error.code === 'ER_ROW_IS_REFERENCED_2') {
       return res.status(409).json({ message: 'A bill with recorded payments cannot be deleted.' });
     }

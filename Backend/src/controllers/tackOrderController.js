@@ -1,3 +1,4 @@
+const { createBillingFromTackOrder } = require("../modules/billingModule");
 const {
   createTackOrder,
   getTackOrderById,
@@ -16,7 +17,11 @@ const ERROR_STATUS = {
   ITEM_PRICING_INVALID: 422,
   ORDER_CLOSED: 409,
   ORDER_NOT_FOUND: 404,
-  PRODUCT_UNAVAILABLE: 409
+  PRODUCT_UNAVAILABLE: 409,
+  TACK_ORDER_BILL_DATA_INVALID: 422,
+  TACK_ORDER_BILL_PROTECTED: 409,
+  TACK_ORDER_NOT_FOUND: 404,
+  TACK_ORDER_NOT_READY: 409
 };
 
 function validId(value) {
@@ -82,4 +87,15 @@ async function patchOrderStatus(req, res, next) {
   }
 }
 
-module.exports = { getOrder, getOrders, patchOrderStatus, postOrder, putOrder };
+async function postOrderBill(req, res, next) {
+  const id = validId(req.params.id);
+  if (!id) return res.status(400).json({ message: "Take order ID is invalid." });
+  try {
+    const result = await createBillingFromTackOrder(id);
+    return res.status(result.created ? 201 : 200).json(result);
+  } catch (error) {
+    return handleError(error, res, next);
+  }
+}
+
+module.exports = { getOrder, getOrders, patchOrderStatus, postOrder, postOrderBill, putOrder };

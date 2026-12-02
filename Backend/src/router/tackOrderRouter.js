@@ -4,6 +4,7 @@ const {
   getOrder,
   getOrders,
   patchOrderStatus,
+  postOrderBill,
   postOrder,
   putOrder
 } = require("../controllers/tackOrderController");
@@ -16,5 +17,6 @@ router.get("/:id", getOrder);
 router.post("/", postOrder);
 router.put("/:id", putOrder);
 router.patch("/:id/status", patchOrderStatus);
+router.post("/:id/bill", postOrderBill);
 
 module.exports = router;

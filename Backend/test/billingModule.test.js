@@ -3,6 +3,7 @@ const test = require('node:test');
 const { pool } = require('../src/config/db');
 const {
   createBilling,
+  createBillingFromTackOrder,
   markExistingBillsCollectedOnce,
   updateBilling
 } = require('../src/modules/billingModule');
@@ -108,6 +109,132 @@ test('existing unpaid bills are marked collected only once', async () => {
     await markExistingBillsCollectedOnce();
     await markExistingBillsCollectedOnce();
     assert.equal(updateCount, 1);
+  } finally {
+    pool.getConnection = originalGetConnection;
+  }
+});
+
+test('take-order bills use saved prices, apply the advance, and complete the order atomically', async () => {
+  const originalGetConnection = pool.getConnection;
+  const originalExecute = pool.execute;
+  const insertValues = [];
+  const events = [];
+  const order = {
+    id: 7,
+    order_status: 'Ready',
+    customer: JSON.stringify({ name: 'Customer', phone: '123', email: '', address: 'Shop street' }),
+    items: JSON.stringify([{
+      product_id: 3,
+      product_name: 'Gold chain',
+      quantity: 2,
+      total_price: 2400,
+      category: 'Chain',
+      purity: '22K'
+    }]),
+    sub_total: 2400,
+    discount_amount: 100,
+    gst_amount: 0,
+    total_amount: 2300,
+    advance_amount: 500
+  };
+  pool.getConnection = async () => ({
+    beginTransaction: async () => events.push('begin'),
+    execute: async (query, values) => {
+      if (query.includes('FROM tack_orders')) return [[order]];
+      if (query.includes('FROM billings WHERE tack_order_id')) return [[]];
+      if (query.includes('INSERT INTO billings')) {
+        insertValues.push(...values);
+        events.push('insert');
+        return [{ insertId: 42 }];
+      }
+      if (query.startsWith('UPDATE tack_orders')) {
+        events.push('update-order');
+        return [{ affectedRows: 1 }];
+      }
+      throw new Error(`Unexpected take-order billing query: ${query}`);
+    },
+    commit: async () => events.push('commit'),
+    rollback: async () => events.push('rollback'),
+    release: () => events.push('release')
+  });
+  pool.execute = async (query, values) => {
+    if (query.includes('FROM billings WHERE id = ?')) {
+      assert.deepEqual(values, [42]);
+      return [[{ id: 42, invoice_no: insertValues[0], tack_order_id: 7 }]];
+    }
+    throw new Error(`Unexpected pool billing query: ${query}`);
+  };
+
+  try {
+    const result = await createBillingFromTackOrder(7);
+    const savedProducts = JSON.parse(insertValues[2]);
+    assert.equal(result.created, true);
+    assert.equal(result.bill.tack_order_id, 7);
+    assert.equal(insertValues[10], 500);
+    assert.equal(insertValues[11], 1800);
+    assert.equal(savedProducts[0].price, 2400);
+    assert.equal(savedProducts[0].quantity, 2);
+    assert.deepEqual(events, ['begin', 'insert', 'update-order', 'commit', 'release']);
+  } finally {
+    pool.getConnection = originalGetConnection;
+    pool.execute = originalExecute;
+  }
+});
+
+test('take-order bill retries return the existing bill without creating a duplicate', async () => {
+  const originalGetConnection = pool.getConnection;
+  const originalExecute = pool.execute;
+  const events = [];
+  pool.getConnection = async () => ({
+    beginTransaction: async () => events.push('begin'),
+    execute: async (query) => {
+      if (query.includes('FROM tack_orders')) return [[{ id: 7, order_status: 'Bill Completed' }]];
+      if (query.includes('FROM billings WHERE tack_order_id')) return [[{ id: 42 }]];
+      throw new Error(`Unexpected take-order billing query: ${query}`);
+    },
+    commit: async () => events.push('commit'),
+    rollback: async () => events.push('rollback'),
+    release: () => events.push('release')
+  });
+  pool.execute = async (query, values) => {
+    if (query.includes('FROM billings WHERE id = ?')) {
+      assert.deepEqual(values, [42]);
+      return [[{ id: 42, tack_order_id: 7 }]];
+    }
+    throw new Error(`Unexpected pool billing query: ${query}`);
+  };
+
+  try {
+    const result = await createBillingFromTackOrder(7);
+    assert.equal(result.created, false);
+    assert.equal(result.bill.id, 42);
+    assert.deepEqual(events, ['begin', 'commit', 'release']);
+  } finally {
+    pool.getConnection = originalGetConnection;
+    pool.execute = originalExecute;
+  }
+});
+
+test('take-order bills cannot be created before the order is ready', async () => {
+  const originalGetConnection = pool.getConnection;
+  const events = [];
+  pool.getConnection = async () => ({
+    beginTransaction: async () => events.push('begin'),
+    execute: async (query) => {
+      if (query.includes('FROM tack_orders')) return [[{ id: 7, order_status: 'Confirmed' }]];
+      if (query.includes('FROM billings WHERE tack_order_id')) return [[]];
+      throw new Error(`Unexpected take-order billing query: ${query}`);
+    },
+    commit: async () => events.push('commit'),
+    rollback: async () => events.push('rollback'),
+    release: () => events.push('release')
+  });
+
+  try {
+    await assert.rejects(createBillingFromTackOrder(7), {
+      code: 'TACK_ORDER_NOT_READY'
+    });
+    assert.deepEqual(events, ['begin', 'rollback', 'release']);
   } finally {
     pool.getConnection = originalGetConnection;
   }
