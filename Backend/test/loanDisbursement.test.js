@@ -6,7 +6,7 @@ const {
   createLoan
 } = require('../src/modules/loanModule');
 
-function fakeConnection({ balances = ['40.00', '30.00'], failOnFundInsert = 0, replayLoanId = null } = {}) {
+function fakeConnection({ balances = ['40.00', '30.00'], failOnFundInsert = 0, replayLoanId = null, activeLoan = false } = {}) {
   const state = { committed: false, rolledBack: false, released: false, fundInserts: 0, statements: [] };
   const loan = { id: replayLoanId || 25, loan_number: 'GL-20261020-000025', principal_amount: '50.00' };
   const connection = {
@@ -23,6 +23,9 @@ function fakeConnection({ balances = ['40.00', '30.00'], failOnFundInsert = 0, r
       state.statements.push(sql);
       if (sql.includes('FROM loan_customers WHERE id = ?')) return [[{ id: 1, full_name: 'Test Customer' }]];
       if (sql.includes('FROM interest_types WHERE type_key = ?')) return [[{ enabled: 1 }]];
+      if (sql.includes("FROM loans") && sql.includes("loan_status = 'Active'")) {
+        return [activeLoan ? [{ id: 12 }] : []];
+      }
       if (sql.includes('SELECT id FROM fund_accounts ORDER BY id FOR UPDATE')) {
         return [balances.map((_, index) => ({ id: index + 1 }))];
       }
@@ -68,6 +71,7 @@ function createConcurrentPool(shared) {
         async execute(sql, params = []) {
           if (sql.includes('FROM loan_customers WHERE id = ?')) return [[{ id: 1, full_name: 'Test Customer' }]];
           if (sql.includes('FROM interest_types WHERE type_key = ?')) return [[{ enabled: 1 }]];
+          if (sql.includes("FROM loans") && sql.includes("loan_status = 'Active'")) return [[]];
           if (sql.includes('SELECT id FROM fund_accounts ORDER BY id FOR UPDATE')) {
             const previous = shared.accountLock;
             shared.accountLock = new Promise((resolve) => { local.unlock = resolve; });
@@ -184,6 +188,29 @@ test('returns the existing loan for a repeated idempotency key', async (context)
   const idempotencyCheckIndex = state.statements.findIndex((sql) => sql.includes('SELECT related_reference FROM fund_transactions'));
   assert.ok(accountLockIndex >= 0);
   assert.ok(idempotencyCheckIndex > accountLockIndex);
+});
+
+test('rejects a second active loan for the same customer', async (context) => {
+  const originalGetConnection = pool.getConnection;
+  const { connection, state } = fakeConnection({ activeLoan: true });
+  pool.getConnection = async () => connection;
+  context.after(() => { pool.getConnection = originalGetConnection; });
+
+  await assert.rejects(createLoan({
+    customer_id: '1',
+    interest_type: 'simple',
+    loan_date: '2026-10-20',
+    principal_amount: '50.0000',
+    created_by: 7
+  }, { idempotencyKey: 'test-request-key' }), {
+    code: 'CUSTOMER_HAS_ACTIVE_LOAN',
+    message: 'This customer already has an active loan. Complete and release it before creating another loan.'
+  });
+
+  assert.equal(state.fundInserts, 0);
+  assert.equal(state.committed, false);
+  assert.equal(state.rolledBack, true);
+  assert.equal(state.statements.some((sql) => sql.startsWith('INSERT INTO loans')), false);
 });
 
 test('serializes concurrent loans so they cannot spend the same available funds', async (context) => {

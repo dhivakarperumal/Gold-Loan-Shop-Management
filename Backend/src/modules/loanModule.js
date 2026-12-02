@@ -938,6 +938,17 @@ async function createLoan(loan, { idempotencyKey = crypto.randomUUID() } = {}) {
         return existingLoan;
       }
     }
+    const [activeLoans] = await connection.execute(
+      `SELECT id FROM loans
+       WHERE customer_id = ? AND loan_status = 'Active'
+       LIMIT 1`,
+      [loan.customer_id]
+    );
+    if (activeLoans.length) {
+      const error = new Error('This customer already has an active loan. Complete and release it before creating another loan.');
+      error.code = 'CUSTOMER_HAS_ACTIVE_LOAN';
+      throw error;
+    }
     const fundBalances = [];
     for (const account of fundAccounts) {
       fundBalances.push({

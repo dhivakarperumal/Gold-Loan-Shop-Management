@@ -156,7 +156,11 @@ async function listLoanCustomers(search = '', dateRange = {}) {
   const values = [search, term, term, term, term, term, term, term, term];
   addDateRangeCondition(conditions, values, 'created_at', dateRange);
   const [rows] = await pool.execute(
-    `SELECT ${CUSTOMER_COLUMNS}
+    `SELECT ${CUSTOMER_COLUMNS},
+       EXISTS (
+         SELECT 1 FROM loans
+         WHERE loans.customer_id = loan_customers.id AND loans.loan_status = 'Active'
+       ) AS has_active_loan
      FROM loan_customers
      WHERE ${conditions.join(' AND ')}
      ORDER BY created_at DESC, id DESC`,

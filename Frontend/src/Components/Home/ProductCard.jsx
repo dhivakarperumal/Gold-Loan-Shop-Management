@@ -3,11 +3,12 @@ import { Link } from "react-router-dom";
 import { BadgeCheck, CircleCheck, CircleX, Heart, MessageCircle, Star, Weight } from "lucide-react";
 import { StoreContext } from "../../PrivateRouter/StoreContext";
 import { getProductImageUrl } from "./productDisplay";
-import { formatCurrency } from "../../utils/currency";
+import { formatCurrencyRounded } from "../../utils/currency";
+import { getProductDiscountPercentage } from "../../utils/productDiscount";
 
-const formatPrice = formatCurrency;
+const formatPrice = formatCurrencyRounded;
 
-const ProductCard = ({ product, queryString = "" }) => {
+const ProductCard = ({ product, queryString = "", priority = false, eager = priority }) => {
   const { wishlist, toggleWishlist } = useContext(StoreContext);
   const productId = product.id ?? product.product_id ?? product.productId;
   const productPath = `/product/${productId}${queryString ? `?${queryString}` : ""}`;
@@ -18,11 +19,7 @@ const ProductCard = ({ product, queryString = "" }) => {
   const offerPrice = Number(
     product.offer_price ?? product.final_selling_price ?? product.mrp ?? 0
   );
-  const discount = mrp > offerPrice
-    ? Number(product.discount) > 0
-      ? Number(product.discount)
-      : Math.round(((mrp - offerPrice) / mrp) * 100)
-    : 0;
+  const discount = getProductDiscountPercentage(product);
   const weight = product.gross_weight != null && product.gross_weight !== ""
     ? `${Number(product.gross_weight)} g`
     : "-";
@@ -45,7 +42,8 @@ const ProductCard = ({ product, queryString = "" }) => {
           <img
             src={getProductImageUrl(product)}
             alt={product.name}
-            loading="lazy"
+            loading={eager ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : "auto"}
             decoding="async"
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
           />

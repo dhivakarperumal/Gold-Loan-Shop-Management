@@ -10,6 +10,7 @@ import {
 } from "react-icons/fa";
 import api from "../../api";
 import { formatCurrency } from "../../utils/currency";
+import { getProductDiscountPercentage } from "../../utils/productDiscount";
 import ProductCard from "../Home/ProductCard";
 import { getProductImageUrl } from "../Home/productDisplay";
 import PageHeader from "../CommenComponents/PageHeader";
@@ -39,11 +40,7 @@ const formatPriceLabel = formatCurrency;
 const getProductPrice = (product) =>
   Number(product.offer_price ?? product.final_selling_price ?? product.mrp ?? 0);
 
-const getDiscount = (product) => {
-  const mrp = Number(product.mrp || 0);
-  if (Number(product.discount) > 0) return Number(product.discount);
-  return mrp > 0 ? Math.max(0, Math.round(((mrp - getProductPrice(product)) / mrp) * 100)) : 0;
-};
+const getDiscount = getProductDiscountPercentage;
 
 const productIsInStock = (product) =>
   Number(product.total_stock ?? product.stock ?? 0) > 0;
@@ -125,7 +122,7 @@ const Explore = () => {
         setLoading(true);
         setError("");
         const firstResponse = await api.get("/products", {
-          params: { page: 1, limit: PAGE_SIZE, search: "", status: "Active" },
+          params: { page: 1, limit: PAGE_SIZE, search: "", status: "Active", view: "summary" },
           signal: controller.signal,
         });
         if (!Array.isArray(firstResponse.data?.products)) {
@@ -136,7 +133,7 @@ const Explore = () => {
         const additionalResponses = await Promise.all(
           Array.from({ length: totalPages - 1 }, (_, index) =>
             api.get("/products", {
-              params: { page: index + 2, limit: PAGE_SIZE, search: "", status: "Active" },
+              params: { page: index + 2, limit: PAGE_SIZE, search: "", status: "Active", view: "summary" },
               signal: controller.signal,
             })
           )
@@ -596,12 +593,14 @@ const Explore = () => {
             ) : filteredProducts.length ? (
               <>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-5">
-                  {paginatedProducts.map((product) => (
+                  {paginatedProducts.map((product, index) => (
                   <ProductCard
                     key={product.id ?? product.product_id ?? product.product_code}
                     product={product}
                     variant="explore"
                     queryString={searchParams.toString()}
+                    priority={index === 0}
+                    eager={index < gridColumns}
                   />
                   ))}
                 </div>

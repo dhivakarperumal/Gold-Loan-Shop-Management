@@ -74,6 +74,9 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
   const loan = data?.loan;
   const preview = data?.preview;
   const amount = Number(paymentAmount);
+  const amountInCents = Math.round(amount * 100);
+  const totalDueInCents = Math.round(Number(preview?.total_due || 0) * 100);
+  const minimumPaymentInCents = Math.round(Number(preview?.minimum_payment || 0) * 100);
   const principalReduction = preview && Number.isFinite(amount)
     ? Math.max(0, Math.min(preview.current_principal, amount - preview.accrued_interest))
     : 0;
@@ -84,9 +87,9 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
     && preview.current_principal > 0
     && accountId
     && Number.isFinite(amount)
-    && amount > 0
-    && amount + 0.001 >= preview.minimum_payment
-    && amount <= preview.total_due + 0.001
+    && amountInCents > 0
+    && amountInCents >= minimumPaymentInCents
+    && amountInCents <= totalDueInCents
   );
 
   const submitPayment = async (event) => {
@@ -152,7 +155,7 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
                     <label className="block text-sm font-semibold text-slate-700">Payable amount
                       <span className="mt-1.5 flex min-h-12 items-center rounded-xl border border-slate-200 bg-white px-3 focus-within:border-[#008577] focus-within:ring-4 focus-within:ring-emerald-700/10">
                         <span className="mr-2 text-slate-400">₹</span>
-                        <input type="number" inputMode="decimal" min="0.01" max={preview.total_due} step="0.01" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} disabled={loan.loan_status !== "Active" || saving} placeholder="Enter amount received" className="w-full border-0 bg-transparent text-sm font-bold text-slate-800 outline-none" />
+                        <input type="number" inputMode="decimal" min="0.01" max={totalDueInCents / 100} step="0.01" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} disabled={loan.loan_status !== "Active" || saving} placeholder="Enter amount received" className="w-full border-0 bg-transparent text-sm font-bold text-slate-800 outline-none" />
                       </span>
                     </label>
                     <label className="block text-sm font-semibold text-slate-700">Deposit account
@@ -316,6 +319,9 @@ export default function LoanRenewal() {
 
   const amount = Number(paymentAmount);
   const preview = renewalData?.preview;
+  const amountInCents = Math.round(amount * 100);
+  const totalDueInCents = Math.round(Number(preview?.total_due || 0) * 100);
+  const minimumPaymentInCents = Math.round(Number(preview?.minimum_payment || 0) * 100);
   const principalReduction = Number.isFinite(amount) && preview
     ? Math.max(0, Math.min(preview.current_principal, amount - preview.accrued_interest))
     : 0;
@@ -325,9 +331,9 @@ export default function LoanRenewal() {
     && preview.current_principal > 0
     && loan.loan_status === "Active"
     && Number.isFinite(amount)
-    && amount > 0
-    && amount + 0.001 >= preview.minimum_payment
-    && amount <= preview.total_due + 0.001
+    && amountInCents > 0
+    && amountInCents >= minimumPaymentInCents
+    && amountInCents <= totalDueInCents
   );
 
   const handleRenewal = async (event) => {
@@ -671,7 +677,7 @@ export default function LoanRenewal() {
               <label className="block text-sm font-semibold text-slate-700">Payable amount
                 <span className="mt-1.5 flex min-h-12 items-center rounded-xl border border-slate-200 bg-white px-3 focus-within:border-[#008577] focus-within:ring-4 focus-within:ring-emerald-700/10">
                   <span className="mr-2 text-slate-400">₹</span>
-                  <input type="number" inputMode="decimal" min="0.01" max={preview.total_due} step="0.01" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} disabled={!active || saving}
+                  <input type="number" inputMode="decimal" min="0.01" max={totalDueInCents / 100} step="0.01" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} disabled={!active || saving}
                     placeholder="Enter amount received" className="w-full border-0 bg-transparent text-sm font-bold text-slate-800 outline-none" />
                 </span>
               </label>
@@ -707,8 +713,8 @@ export default function LoanRenewal() {
                 {saving ? "Saving payment..." : <><FiRefreshCw /> {preview.current_principal <= 0 ? "Renew Loan" : "Record Payment & Renew"}</>}
               </button>
               {!active && <p className="text-center text-xs font-semibold text-slate-500">This loan is not active and cannot be renewed.</p>}
-              {active && amount > preview.total_due && <p className="text-xs text-rose-600">Payment cannot exceed the total due.</p>}
-              {active && paymentAmount && amount + 0.001 < preview.minimum_payment && <p className="text-xs text-rose-600">Payment must cover the accrued interest before the loan can renew.</p>}
+              {active && amountInCents > totalDueInCents && <p className="text-xs text-rose-600">Payment cannot exceed the total due.</p>}
+              {active && paymentAmount && amountInCents < minimumPaymentInCents && <p className="text-xs text-rose-600">Payment must cover the accrued interest before the loan can renew.</p>}
                 </>
               )}
             </form>

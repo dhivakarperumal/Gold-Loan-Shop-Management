@@ -552,6 +552,7 @@ async function postLoan(req, res, next) {
       return next(cleanupError);
     }
     if (createError.code === 'CUSTOMER_NOT_FOUND') return res.status(404).json({ message: createError.message });
+    if (createError.code === 'CUSTOMER_HAS_ACTIVE_LOAN') return res.status(409).json({ message: createError.message });
     if (createError.code === 'INTEREST_TYPE_UNAVAILABLE') return res.status(400).json({ message: createError.message });
     if (createError.code === 'INVALID_LOAN_AMOUNT') return res.status(400).json({ message: createError.message });
     if (createError.code === 'INSUFFICIENT_FUNDS') {
