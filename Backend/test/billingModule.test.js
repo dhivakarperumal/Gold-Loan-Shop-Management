@@ -37,9 +37,10 @@ test('new bills are saved as fully collected without creating payment entries', 
     });
 
     assert.equal(insertedValues[5], 'UPI');
-    assert.equal(insertedValues[9], 250);
+    assert.equal(insertedValues[6], 'exclusive');
     assert.equal(insertedValues[10], 250);
-    assert.equal(insertedValues[11], 0);
+    assert.equal(insertedValues[11], 250);
+    assert.equal(insertedValues[12], 0);
     assert.equal(bill.payment_method, 'UPI');
     assert.equal(bill.paid_amount, 250);
     assert.equal(bill.balance_due, 0);
@@ -69,12 +70,14 @@ test('bill edits persist the selected payment method', async () => {
       exchanges: [],
       payment_type: 'FULL_PAYMENT',
       payment_method: 'Card',
+      tax_mode: 'inclusive',
       sub_total: 250,
       discount_amount: 0,
       gst_amount: 0,
       total_amount: 250
     });
     assert.equal(updateValues[4], 'Card');
+    assert.equal(updateValues[5], 'inclusive');
     assert.equal(bill.payment_method, 'Card');
   } finally {
     pool.execute = originalExecute;
