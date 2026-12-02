@@ -20,6 +20,7 @@ import {
     FiPackage,
     FiRefreshCw,
 } from "react-icons/fi";
+import StatCardGrid from "../Components/StatCardGrid";
 
 const AllProducts = () => {
     const navigate = useNavigate();
@@ -288,25 +289,66 @@ const AllProducts = () => {
             ) : (
                 <>
                     {/* Stats Cards */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                        {[
-                            { label: "Total Products", value: stats.total, sub: "All jewelry products",    icon: <FiBox size={22} />,          gradient: "from-[#240046] to-[#7b2cbf]" },
-                            { label: "Active",         value: stats.active, sub: "Active products",     icon: <FiCheckCircle />,             gradient: "from-emerald-400 to-teal-500" },
-                            { label: "Inactive",       value: stats.outOfStock || 0, sub: "Inactive products", icon: <FiAlertCircle />,      gradient: "from-orange-400 to-amber-500" },
-                            { label: "Low Stock",      value: stats.lowStock, sub: "Products low in stock", icon: <FiXCircle />,             gradient: "from-rose-400 to-pink-500" },
-                        ].map((stat, i) => (
-                            <div key={i} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex items-center gap-4 hover:shadow-md transition-all">
-                                <div className={`w-14 h-14 rounded-2xl bg-gradient-to-br ${stat.gradient} flex items-center justify-center text-white shadow-lg shrink-0`}>
-                                    {stat.icon}
-                                </div>
-                                <div>
-                                    <p className="text-xs text-gray-400 font-medium">{stat.label}</p>
-                                    <p className="text-3xl font-black text-slate-800 leading-none my-0.5">{stat.value}</p>
-                                    <p className="text-[10px] text-gray-400">{stat.sub}</p>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
+                    <StatCardGrid
+                        cards={[
+                            {
+                                id: "total",
+                                label: "Total Products",
+                                value: Number(stats.total ?? 0).toLocaleString("en-IN"),
+                                trend: "All jewelry products",
+                                sub: "Catalog inventory",
+                                icon: <FiBox />,
+                                iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+                                cardStyle: { backgroundColor: "#123B32", borderColor: "#2C6A55" },
+                                trendColor: "#86EFAC",
+                                pulse: true,
+                                chartColor: "#6EE7B7",
+                                onAction: () => setStockFilter(""),
+                            },
+                            {
+                                id: "active",
+                                label: "Active",
+                                value: Number(stats.active ?? 0).toLocaleString("en-IN"),
+                                trend: "Active products",
+                                sub: "Available in store",
+                                icon: <FiCheckCircle />,
+                                iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+                                cardStyle: { backgroundColor: "#3D3019", borderColor: "#8B6D2E" },
+                                trendColor: "#86EFAC",
+                                pulse: true,
+                                chartColor: "#FCD36B",
+                                onAction: () => setStockFilter((prev) => (prev === "in-stock" ? "" : "in-stock")),
+                            },
+                            {
+                                id: "inactive",
+                                label: "Inactive",
+                                value: Number(stats.outOfStock ?? 0).toLocaleString("en-IN"),
+                                trend: "Out of stock",
+                                sub: "Inactive products",
+                                icon: <FiAlertCircle />,
+                                iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+                                cardStyle: { backgroundColor: "#14324A", borderColor: "#35719A" },
+                                trendColor: "#FCD34D",
+                                pulse: false,
+                                chartColor: "#7DD3FC",
+                                onAction: () => setStockFilter((prev) => (prev === "out-of-stock" ? "" : "out-of-stock")),
+                            },
+                            {
+                                id: "low_stock",
+                                label: "Low Stock",
+                                value: Number(stats.lowStock ?? 0).toLocaleString("en-IN"),
+                                trend: "Below 10 units",
+                                sub: "Products low in stock",
+                                icon: <FiXCircle />,
+                                iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+                                cardStyle: { backgroundColor: "#482A24", borderColor: "#9A533D" },
+                                trendColor: Number(stats.lowStock) > 0 ? "#FDA4AF" : "#86EFAC",
+                                pulse: false,
+                                chartColor: "#FDBA9A",
+                                onAction: () => setStockFilter((prev) => (prev === "low-stock" ? "" : "low-stock")),
+                            },
+                        ]}
+                    />
 
                     {/* Filter Bar */}
                     <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex flex-wrap gap-3 items-center">

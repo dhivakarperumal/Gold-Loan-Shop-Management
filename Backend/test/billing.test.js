@@ -41,7 +41,15 @@ test('defaults GST to 0% for full-payment billing totals', () => {
   assert.equal(result.billing.sub_total, 15000);
   assert.equal(result.billing.gst_amount, 0);
   assert.equal(result.billing.total_amount, 15000);
+  assert.equal(result.billing.payment_method, 'Cash');
   assert.match(result.billing.invoice_no, /^BILL-\d{8}-[A-F0-9]{8}$/);
+});
+
+test('stores a valid payment method and rejects unsupported methods', () => {
+  const result = normalizeBilling(billingInput({ payment_method: 'UPI' }));
+  assert.equal(result.error, undefined);
+  assert.equal(result.billing.payment_method, 'UPI');
+  assert.match(normalizeBilling(billingInput({ payment_method: 'Crypto' })).error, /payment method/i);
 });
 
 test('preserves each customer address in the saved billing payload', () => {
