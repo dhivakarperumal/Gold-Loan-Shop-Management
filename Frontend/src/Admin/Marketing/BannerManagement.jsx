@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import imageCompression from "browser-image-compression";
 import api from "../../api";
 import useAdminCachedList from "../useAdminCachedList";
+import StatCardGrid from "../Components/StatCardGrid";
 import {
     FiPlus,
     FiSearch,
@@ -199,20 +200,56 @@ const BannerManagement = () => {
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 min-h-[600px]">
             {/* Header Section */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4 hover:shadow-md transition-all">
-                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#240046] to-[#7b2cbf] flex items-center justify-center text-white shadow-lg shrink-0"><FiImage size={22} /></div>
-                    <div><p className="text-xs text-gray-400 font-medium">Total Banners</p><h3 className="text-3xl font-black text-slate-800 leading-none my-0.5">{totalBanners.toLocaleString()}</h3><p className="text-[10px] text-gray-400">All uploaded banners</p></div>
-                </div>
-                <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4 hover:shadow-md transition-all">
-                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 flex items-center justify-center text-white shadow-lg shrink-0"><FiFileText size={22} /></div>
-                    <div><p className="text-xs text-gray-400 font-medium">Offer Banners</p><h3 className="text-3xl font-black text-slate-800 leading-none my-0.5">{offerBanners.toLocaleString()}</h3><p className="text-[10px] text-gray-400">Promotional sections</p></div>
-                </div>
-                <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4 hover:shadow-md transition-all">
-                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-rose-400 to-pink-500 flex items-center justify-center text-white shadow-lg shrink-0"><FiLink size={22} /></div>
-                    <div><p className="text-xs text-gray-400 font-medium">Hero Section</p><h3 className="text-3xl font-black text-slate-800 leading-none my-0.5">{heroBanners.toLocaleString()}</h3><p className="text-[10px] text-gray-400">Primary page banners</p></div>
-                </div>
-            </div>
+            <StatCardGrid
+                gridClassName="grid grid-cols-1 gap-x-2 gap-y-[20px] md:grid-cols-3"
+                cards={[
+                    {
+                        id: "total_banners",
+                        label: "Total Banners",
+                        value: totalBanners.toLocaleString("en-IN"),
+                        trend: "All uploaded banners",
+                        sub: "Storefront visuals",
+                        icon: <FiImage />,
+                        iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+                        cardStyle: { backgroundColor: "#123B32", borderColor: "#2C6A55" },
+                        trendColor: "#86EFAC",
+                        pulse: true,
+                        chartColor: "#6EE7B7",
+                        onAction: () => {
+                            setTypeFilter("all");
+                            setActiveFilter("all");
+                        },
+                    },
+                    {
+                        id: "offer_banners",
+                        label: "Offer Banners",
+                        value: offerBanners.toLocaleString("en-IN"),
+                        trend: "Promotional sections",
+                        sub: "Campaign placements",
+                        icon: <FiFileText />,
+                        iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+                        cardStyle: { backgroundColor: "#3D3019", borderColor: "#8B6D2E" },
+                        trendColor: "#86EFAC",
+                        pulse: true,
+                        chartColor: "#FCD36B",
+                        onAction: () => setTypeFilter((prev) => (prev === "offer" ? "all" : "offer")),
+                    },
+                    {
+                        id: "hero_banners",
+                        label: "Hero Section",
+                        value: heroBanners.toLocaleString("en-IN"),
+                        trend: "Primary page banners",
+                        sub: "Homepage hero slides",
+                        icon: <FiLink />,
+                        iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+                        cardStyle: { backgroundColor: "#14324A", borderColor: "#35719A" },
+                        trendColor: "#7DD3FC",
+                        pulse: false,
+                        chartColor: "#7DD3FC",
+                        onAction: () => setTypeFilter((prev) => (prev === "hero" ? "all" : "hero")),
+                    },
+                ]}
+            />
             <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
                 <div className="relative w-full xl:max-w-md">
                     <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
