@@ -1,13 +1,8 @@
 const express = require('express');
-const requireAdmin = require('../middleware/requireAdmin');
 const requireAuthenticatedUser = require('../middleware/requireAuthenticatedUser');
 const { MAX_FILES, removeKycFiles, uploadKycDocuments } = require('../middleware/kycUpload');
 const {
-  adminStats,
-  getApplicationDetails,
   getCustomerStatus,
-  listApplications,
-  reviewApplication,
   serveDocument,
   submitApplication
 } = require('../controllers/kycController');
@@ -56,12 +51,6 @@ router.get('/status', requireAuthenticatedUser, getCustomerStatus);
 router.post('/', requireAuthenticatedUser, limitCustomerUploads, handleDocumentUpload, submitApplication);
 router.post('/resubmit', requireAuthenticatedUser, limitCustomerUploads, handleDocumentUpload, submitApplication);
 router.get('/documents/:documentId', requireAuthenticatedUser, serveDocument);
-
-router.get('/admin/stats', requireAdmin, adminStats);
-router.get('/admin/applications', requireAdmin, listApplications);
-router.get('/admin/applications/:id', requireAdmin, getApplicationDetails);
-router.patch('/admin/applications/:id/review', requireAdmin, reviewApplication);
-router.get('/admin/documents/:documentId', requireAdmin, serveDocument);
 
 router.use((error, req, res, next) => {
   if (Number.isInteger(error.statusCode) && error.statusCode >= 400 && error.statusCode < 500) {
