@@ -5,6 +5,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import api from "../../api";
 import useGoldRates from "../../PrivateRouter/useGoldRates";
 import { formatCurrency as currency } from "../../utils/currency";
+import { getProductImageUrl } from "../../Components/Home/productDisplay";
 
 const EMPTY_EXCHANGE = {
   category: "",
@@ -258,6 +259,8 @@ export default function CreateTakeOrderBill() {
   const originalGst = moneyValue(order?.gst_amount);
   const originalTotal = moneyValue(order?.total_amount);
   const advance = moneyValue(order?.advance_amount);
+  const gstIncluded = Boolean(order?.gst_included);
+  const gstRate = gstIncluded ? Math.min(100, Math.max(0, Number(order?.gst_rate) || 0)) : 0;
   const taxableSubtotal = Math.max(0, subtotal - discount);
   const exchangeCredit = useMemo(() => exchanges.reduce((sum, item) => {
     const rate = findRate(rates, item.metal_type, item.purity);
@@ -269,8 +272,9 @@ export default function CreateTakeOrderBill() {
     return sum + roundMoney(netWeight * enteredRate);
   }, 0), [exchanges, rates]);
   const exchangeSubtotal = Math.max(0, taxableSubtotal - exchangeCredit);
-  const gstRate = taxableSubtotal > 0 ? Math.round((originalGst / taxableSubtotal) * 10000) / 100 : 0;
-  const exchangeGst = Math.round((exchangeSubtotal * gstRate) + Number.EPSILON) / 100;
+  const exchangeGst = gstIncluded
+    ? Math.round((exchangeSubtotal * gstRate / 100 + Number.EPSILON) * 100) / 100
+    : 0;
   const billGst = paymentType === "EXCHANGE_GOLD" ? exchangeGst : originalGst;
   const billTotal = paymentType === "EXCHANGE_GOLD"
     ? roundMoney(exchangeSubtotal + billGst)
@@ -476,6 +480,10 @@ export default function CreateTakeOrderBill() {
               <div className="flex justify-between gap-3"><dt>Subtotal</dt><dd className="font-semibold">{currency(subtotal)}</dd></div>
               <div className="flex justify-between gap-3"><dt>Discount</dt><dd className="font-semibold">{currency(discount)}</dd></div>
               <div className="flex justify-between gap-3"><dt>Advance paid</dt><dd className="font-semibold">{currency(advance)}</dd></div>
+              <div className="flex justify-between gap-3">
+                <dt>GST</dt>
+                <dd className="font-semibold">{gstIncluded ? `${gstRate}% Included` : "Not included"}</dd>
+              </div>
               {paymentType === "EXCHANGE_GOLD" && (
                 <div className="flex justify-between gap-3 text-emerald-800"><dt>Exchange credit</dt><dd className="font-semibold">−{currency(exchangeCredit)}</dd></div>
               )}
@@ -495,6 +503,7 @@ export default function CreateTakeOrderBill() {
             <table className="w-full min-w-[720px] border-collapse text-left text-sm">
               <thead className="bg-[#07564B] text-xs uppercase tracking-wide text-white">
                 <tr>
+                  <th className="w-16 px-4 py-3"><span className="sr-only">Image</span></th>
                   <th className="px-4 py-3">Product</th>
                   <th className="px-4 py-3 text-right">Quantity</th>
                   <th className="px-4 py-3">Category</th>
@@ -503,15 +512,32 @@ export default function CreateTakeOrderBill() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {order.items.map((item, index) => (
-                  <tr key={`${item.product_id || item.product_name}-${index}`}>
-                    <td className="px-4 py-3 font-medium text-slate-800">{item.product_name}</td>
-                    <td className="px-4 py-3 text-right">{Number(item.quantity) || 1}</td>
-                    <td className="px-4 py-3">{item.category || "—"}</td>
-                    <td className="px-4 py-3">{item.purity || "—"}</td>
-                    <td className="px-4 py-3 text-right font-semibold">{currency(item.total_price)}</td>
-                  </tr>
-                ))}
+                {order.items.map((item, index) => {
+                  const imageUrl = getProductImageUrl({ images: item.image ? [item.image] : [] });
+                  return (
+                    <tr key={`${item.product_id || item.product_name}-${index}`}>
+                      <td className="px-4 py-3">
+                        <div className="relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-lg font-black text-slate-400">
+                          {(item.product_name || "P").charAt(0)}
+                          {imageUrl && (
+                            <img
+                              src={imageUrl}
+                              alt={item.product_name || "Product"}
+                              loading="lazy"
+                              onError={(event) => { event.currentTarget.style.display = "none"; }}
+                              className="absolute inset-0 h-full w-full object-cover"
+                            />
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 font-medium text-slate-800">{item.product_name}</td>
+                      <td className="px-4 py-3 text-right">{Number(item.quantity) || 1}</td>
+                      <td className="px-4 py-3">{item.category || "—"}</td>
+                      <td className="px-4 py-3">{item.purity || "—"}</td>
+                      <td className="px-4 py-3 text-right font-semibold">{currency(item.total_price)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -568,7 +594,10 @@ export default function CreateTakeOrderBill() {
           <div className="flex justify-between text-sm text-slate-600"><span>Subtotal</span><span>{currency(subtotal)}</span></div>
           {discount > 0 && <div className="flex justify-between text-sm text-slate-600"><span>Discount</span><span>−{currency(discount)}</span></div>}
           {paymentType === "EXCHANGE_GOLD" && <div className="flex justify-between text-sm text-emerald-700"><span>Exchange credit</span><span>−{currency(exchangeCredit)}</span></div>}
-          <div className="flex justify-between text-sm text-slate-600"><span>GST</span><span>{currency(billGst)}</span></div>
+          <div className="flex justify-between text-sm text-slate-600">
+            <span>GST {gstIncluded ? `(${gstRate}% included)` : "(not included)"}</span>
+            <span>{currency(billGst)}</span>
+          </div>
           <div className="flex justify-between border-t border-slate-100 pt-3 text-base font-extrabold text-slate-900"><span>Total bill</span><span>{currency(billTotal)}</span></div>
           <div className="flex justify-between text-sm font-semibold text-emerald-700"><span>Paid (advance)</span><span>{currency(advance)}</span></div>
           <div className="flex justify-between text-base font-extrabold text-slate-900"><span>Remaining due</span><span className="text-rose-700">{currency(balanceDue)}</span></div>

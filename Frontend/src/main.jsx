@@ -120,6 +120,8 @@ const router = createHashRouter([
       { index: true, element: <Dashboard /> },
       { path: "users/all", element: <Users /> },
       { path: "billings", element: <BillingManagement /> },
+      { path: "billings/new", element: <BillingManagement /> },
+      { path: "billings/:id/edit", element: <BillingManagement /> },
       {
         path: "tack-orders",
         element: <TakeOrdersRouteLayout />,

@@ -587,6 +587,8 @@ export default function BillingManagement() {
   const [importing, setImporting] = useState(false);
   const importFileRef = useRef(null);
   const [showForm, setShowForm] = useState(() => Boolean(initialTakeOrderBill)
+    || location.pathname.endsWith("/new")
+    || /\/billings\/[^/]+\/edit$/.test(location.pathname)
     || new URLSearchParams(window.location.search).get("new") === "1");
   const [takeOrderBilling, setTakeOrderBilling] = useState(() => initialTakeOrderBill);
   const [editingBillId, setEditingBillId] = useState(null);
@@ -618,6 +620,39 @@ export default function BillingManagement() {
     if (!createdTakeOrderBill && !initialTakeOrderBill) return;
     navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
   }, [createdTakeOrderBill, initialTakeOrderBill, location.pathname, location.search, navigate]);
+
+  useEffect(() => {
+    const isDedicatedNewRoute = location.pathname.endsWith("/billings/new");
+    const isDedicatedEditRoute = /\/billings\/[^/]+\/edit$/.test(location.pathname);
+    if (isDedicatedNewRoute) {
+      resetForm();
+      setShowForm(true);
+    } else if (isDedicatedEditRoute) {
+      setShowForm(true);
+      const billFromNavigation = location.state?.billToEdit;
+      if (billFromNavigation) {
+        editBill(billFromNavigation);
+      } else {
+        const billId = location.pathname.split("/").at(-2);
+        api.get("/billings")
+          .then(({ data }) => {
+            const bill = (Array.isArray(data) ? data : []).find((item) => String(item.id) === String(billId));
+            if (bill?.id) editBill(bill);
+            else {
+              toast.error("This bill could not be found.");
+              navigate("/admin/billings", { replace: true });
+            }
+          })
+          .catch((error) => {
+            console.error("Failed to load bill for editing:", error);
+            toast.error("Could not load this bill.");
+            navigate("/admin/billings", { replace: true });
+          });
+      }
+    } else if (!initialTakeOrderBill) {
+      setShowForm(false);
+    }
+  }, [location.pathname]);
 
   const metalRates = useMemo(
     () => currentGoldRates?.rates || [],
@@ -1207,6 +1242,9 @@ export default function BillingManagement() {
   };
 
   const editBill = (bill) => {
+    if (location.pathname === "/admin/billings") {
+      navigate(`/admin/billings/${bill.id}/edit`, { state: { billToEdit: bill } });
+    }
     const billCustomers = decodeArray(bill.customers);
     const billProducts = decodeArray(bill.products);
     const billExchanges = decodeArray(bill.exchanges);
@@ -1393,6 +1431,9 @@ export default function BillingManagement() {
       setShowForm(false);
       setCurrentPage(1);
       await loadBills();
+      if (location.pathname.startsWith("/admin/billings/")) {
+        navigate("/admin/billings", { replace: true });
+      }
     } catch (error) {
       console.error("Failed to save bill:", error);
       toast.error(error.response?.data?.message || "Could not save bill.");
@@ -1414,7 +1455,7 @@ export default function BillingManagement() {
                 <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">Billing Overview</h1>
                 <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/75">Manage customer bills, payment methods, and collected totals.</p>
               </div>
-              <button type="button" onClick={() => setShowForm(true)} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/20">
+              <button type="button" onClick={() => navigate("/admin/billings/new")} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/20">
                 <FiPlus size={18} /> New Bill
               </button>
             </div>
@@ -1674,7 +1715,7 @@ export default function BillingManagement() {
             <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-1/2 bg-gradient-to-l from-white/[0.06] to-transparent" />
             <div className="relative flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-end">
               <div>
-                <button type="button" onClick={() => { setShowForm(false); resetForm(); }} className="mb-4 inline-flex min-h-9 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white/90 transition hover:border-white/35 hover:bg-white/15" aria-label="Back to bills"><FiArrowLeft /> Back to Bills</button>
+                <button type="button" onClick={() => { resetForm(); navigate("/admin/billings"); }} className="mb-4 inline-flex min-h-9 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white/90 transition hover:border-white/35 hover:bg-white/15" aria-label="Back to bills"><FiArrowLeft /> Back to Bills</button>
                 <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-200">Billing Management</p>
                 <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">{editingBillId ? "Edit Bill" : "Create New Bill"}</h1>
                 <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/75">{takeOrderBilling ? "Review the order details and save to create its bill." : "Add customer and product details, then choose the payment method."}</p>
