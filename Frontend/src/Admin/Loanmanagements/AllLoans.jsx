@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { FiAlertCircle, FiCheck, FiCheckCircle, FiChevronLeft, FiChevronRight, FiEdit2, FiEye, FiGrid, FiLayers, FiList, FiPauseCircle, FiPlus, FiPrinter, FiSearch, FiTrash2 } from "react-icons/fi";
 import { toast } from "react-hot-toast";
 import api from "../../api";
 import { printLoanAgreement } from "./loanPrint";
 import DateRangeFilter from "../Components/DateRangeFilter";
+import StatCardGrid from "../Components/StatCardGrid";
 import { isLoanReviewDue } from "./loanPolicy";
 import { formatCurrency } from "../../utils/currency";
 import useAdminCachedList, { invalidateAdminListCache } from "../useAdminCachedList";
@@ -46,6 +47,7 @@ function displayStatus(loan) {
 }
 
 export default function AllLoans() {
+  const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [viewMode, setViewMode] = useState("table");
@@ -114,11 +116,93 @@ export default function AllLoans() {
   const overdueLoansCount = loans.filter((loan) => isOverdueActiveLoan(loan, todayUtc)).length;
   const reviewRequiredCount = loans.filter((loan) => isLoanReviewDue(loan, todayUtc)).length;
   const summaryCards = [
-    { label: "Total Loans", value: loans.length, icon: FiLayers, color: "bg-teal-50 text-[#008577]", accent: "from-teal-500/10" },
-    { label: "Active Loans", value: loanCounts.active, icon: FiCheckCircle, color: "bg-emerald-50 text-emerald-700", accent: "from-emerald-500/10" },
-    { label: "Inactive Loans", value: loanCounts.inactive, icon: FiPauseCircle, color: "bg-amber-50 text-amber-700", accent: "from-amber-500/10" },
-    { label: "Completed Loans", value: loanCounts.completed, icon: FiCheck, color: "bg-slate-100 text-slate-600", accent: "from-slate-500/10" },
-    { label: "Overdue Loans", value: overdueLoansCount, icon: FiAlertCircle, color: "bg-rose-50 text-rose-700", accent: "from-rose-500/10" }
+    {
+      id: "total_loans",
+      label: "Total Loans",
+      value: loading ? "—" : loans.length.toLocaleString("en-IN"),
+      trend: "All gold loans",
+      sub: "Loan portfolio",
+      icon: <FiLayers />,
+      iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+      cardStyle: { backgroundColor: "#123B32", borderColor: "#2C6A55" },
+      trendColor: "#86EFAC",
+      pulse: true,
+      chartColor: "#6EE7B7",
+      actionLabel: "Show all loans",
+      onAction: () => {
+        setStatusFilter("All");
+        setCurrentPage(1);
+      }
+    },
+    {
+      id: "active_loans",
+      label: "Active Loans",
+      value: loading ? "—" : loanCounts.active.toLocaleString("en-IN"),
+      trend: "Currently running",
+      sub: "Active accounts",
+      icon: <FiCheckCircle />,
+      iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+      cardStyle: { backgroundColor: "#3D3019", borderColor: "#8B6D2E" },
+      trendColor: "#86EFAC",
+      pulse: true,
+      chartColor: "#FCD36B",
+      actionLabel: "Filter active loans",
+      onAction: () => {
+        setStatusFilter((prev) => (prev === "Active" ? "All" : "Active"));
+        setCurrentPage(1);
+      }
+    },
+    {
+      id: "inactive_loans",
+      label: "Inactive Loans",
+      value: loading ? "—" : loanCounts.inactive.toLocaleString("en-IN"),
+      trend: "Paused accounts",
+      sub: "Inactive records",
+      icon: <FiPauseCircle />,
+      iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+      cardStyle: { backgroundColor: "#14324A", borderColor: "#35719A" },
+      trendColor: "#FCD34D",
+      pulse: false,
+      chartColor: "#7DD3FC",
+      actionLabel: "Filter inactive loans",
+      onAction: () => {
+        setStatusFilter((prev) => (prev === "Inactive" ? "All" : "Inactive"));
+        setCurrentPage(1);
+      }
+    },
+    {
+      id: "completed_loans",
+      label: "Completed Loans",
+      value: loading ? "—" : loanCounts.completed.toLocaleString("en-IN"),
+      trend: "Closed & released",
+      sub: "Settled accounts",
+      icon: <FiCheck />,
+      iconStyle: { backgroundColor: "#0F766E", color: "#FFFFFF" },
+      cardStyle: { backgroundColor: "#163B3A", borderColor: "#34736B" },
+      trendColor: "#5EEAD4",
+      pulse: false,
+      chartColor: "#5EEAD4",
+      actionLabel: "Filter completed loans",
+      onAction: () => {
+        setStatusFilter((prev) => (prev === "Completed" ? "All" : "Completed"));
+        setCurrentPage(1);
+      }
+    },
+    {
+      id: "overdue_loans",
+      label: "Overdue Loans",
+      value: loading ? "—" : overdueLoansCount.toLocaleString("en-IN"),
+      trend: overdueLoansCount > 0 ? "Past maturity" : "No overdue",
+      sub: "Requires attention",
+      icon: <FiAlertCircle />,
+      iconStyle: { backgroundColor: "#BE123C", color: "#FFFFFF" },
+      cardStyle: { backgroundColor: "#472333", borderColor: "#98445D" },
+      trendColor: overdueLoansCount > 0 ? "#FDA4AF" : "#86EFAC",
+      pulse: false,
+      chartColor: "#FDA4AF",
+      actionLabel: "View overdue loans",
+      onAction: () => navigate("/admin/loans/overdueloans")
+    }
   ];
   const query = searchTerm.trim().toLowerCase();
   const filteredLoans = loans.filter((loan) => {
@@ -147,17 +231,11 @@ export default function AllLoans() {
   return (
     <main className="space-y-6 p-2 sm:p-2">
 
-      <section aria-label="Loan summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        {summaryCards.map(({ label, value, icon: Icon, color, accent }) => (
-          <article key={label} className="group relative isolate flex min-h-28 items-center justify-between overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-900/[0.06]">
-            <div className={`pointer-events-none absolute inset-y-0 right-0 -z-10 w-2/3 bg-gradient-to-l ${accent} to-transparent opacity-70`} />
-            <div>
-              <p className="text-sm font-semibold text-slate-500">{label}</p>
-              <p className="mt-2 text-3xl font-extrabold tracking-tight text-[#064A41]">{loading ? "—" : value}</p>
-            </div>
-            <span className={`rounded-2xl p-3.5 ring-1 ring-inset ring-black/[0.03] ${color}`}><Icon size={22} aria-hidden="true" /></span>
-          </article>
-        ))}
+      <section aria-label="Loan summary">
+        <StatCardGrid
+          gridClassName="grid grid-cols-1 gap-x-2 gap-y-[20px] sm:grid-cols-2 xl:grid-cols-5"
+          cards={summaryCards}
+        />
       </section>
 
       {!loading && (overdueLoansCount > 0 || reviewRequiredCount > 0) && (

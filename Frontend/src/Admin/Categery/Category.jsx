@@ -24,6 +24,7 @@ import imageCompression from "browser-image-compression";
 import { toast, Toaster } from "react-hot-toast";
 import { useAuth } from "../../PrivateRouter/AuthContext";
 import useAdminCachedList from "../useAdminCachedList";
+import StatCardGrid from "../Components/StatCardGrid";
 import { resolveBackendImageUrl } from "../../Components/Home/productDisplay";
 
 const getCategoryImageUrl = (images) => {
@@ -283,37 +284,63 @@ const Category = () => {
            
 
             {/* Stats Cards Row */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-                <div className="bg-white rounded-2xl p-6 border border-gray-200 shadow-sm flex items-center gap-5">
-                    <div className="w-16 h-16 rounded-[20px] bg-[#003B3B] flex items-center justify-center shrink-0 shadow-lg shadow-emerald-200">
-                        <FiBox className="text-white text-2xl" />
-                    </div>
-                    <div>
-                        <p className="text-xs font-bold text-gray-400 mb-1">Total Categories</p>
-                        <h3 className="text-3xl font-black text-slate-800 leading-none mb-1">{categories.length}</h3>
-                        <p className="text-[11px] text-gray-400 font-medium">All category collections</p>
-                    </div>
-                </div>
-                <div className="bg-white rounded-2xl p-6 border border-gray-200 shadow-sm flex items-center gap-5">
-                    <div className="w-16 h-16 rounded-[20px] bg-[#D4AF37] flex items-center justify-center shrink-0 shadow-lg shadow-amber-200">
-                        <FiCheckCircle className="text-white text-2xl" />
-                    </div>
-                    <div>
-                        <p className="text-xs font-bold text-gray-400 mb-1">Active</p>
-                        <h3 className="text-3xl font-black text-slate-800 leading-none mb-1">{activeCount}</h3>
-                        <p className="text-[11px] text-gray-400 font-medium">Active collections</p>
-                    </div>
-                </div>
-                <div className="bg-white rounded-2xl p-6 border border-gray-200 shadow-sm flex items-center gap-5">
-                    <div className="w-16 h-16 rounded-[20px] bg-[#9A6B2F] flex items-center justify-center shrink-0 shadow-lg shadow-orange-200">
-                        <FiAlertCircle className="text-white text-2xl" />
-                    </div>
-                    <div>
-                        <p className="text-xs font-bold text-gray-400 mb-1">Inactive</p>
-                        <h3 className="text-3xl font-black text-slate-800 leading-none mb-1">{inactiveCount}</h3>
-                        <p className="text-[11px] text-gray-400 font-medium">Inactive collections</p>
-                    </div>
-                </div>
+            <div className="mb-6">
+                <StatCardGrid
+                    gridClassName="grid grid-cols-1 gap-x-2 gap-y-[20px] md:grid-cols-3"
+                    cards={[
+                        {
+                            id: "total_categories",
+                            label: "Total Categories",
+                            value: Number(categories.length).toLocaleString("en-IN"),
+                            trend: "All category collections",
+                            sub: "Catalog groups",
+                            icon: <FiBox />,
+                            iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+                            cardStyle: { backgroundColor: "#123B32", borderColor: "#2C6A55" },
+                            trendColor: "#86EFAC",
+                            pulse: true,
+                            chartColor: "#6EE7B7",
+                            onAction: () => {
+                                setStatusFilter("All");
+                                setCurrentPage(1);
+                            },
+                        },
+                        {
+                            id: "active_categories",
+                            label: "Active",
+                            value: Number(activeCount).toLocaleString("en-IN"),
+                            trend: "Active collections",
+                            sub: "Visible in store",
+                            icon: <FiCheckCircle />,
+                            iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+                            cardStyle: { backgroundColor: "#3D3019", borderColor: "#8B6D2E" },
+                            trendColor: "#86EFAC",
+                            pulse: true,
+                            chartColor: "#FCD36B",
+                            onAction: () => {
+                                setStatusFilter((prev) => (prev === "Active" ? "All" : "Active"));
+                                setCurrentPage(1);
+                            },
+                        },
+                        {
+                            id: "inactive_categories",
+                            label: "Inactive",
+                            value: Number(inactiveCount).toLocaleString("en-IN"),
+                            trend: "Inactive collections",
+                            sub: "Hidden from store",
+                            icon: <FiAlertCircle />,
+                            iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+                            cardStyle: { backgroundColor: "#14324A", borderColor: "#35719A" },
+                            trendColor: "#FCD34D",
+                            pulse: false,
+                            chartColor: "#7DD3FC",
+                            onAction: () => {
+                                setStatusFilter((prev) => (prev === "Inactive" ? "All" : "Inactive"));
+                                setCurrentPage(1);
+                            },
+                        },
+                    ]}
+                />
             </div>
 
             {/* Filter Bar */}

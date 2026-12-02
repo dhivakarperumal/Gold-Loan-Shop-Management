@@ -6,6 +6,7 @@ import api, { getPrivateFile } from "../../api";
 import { isLoanReviewDue, loanReviewDate } from "./loanPolicy";
 import { formatCurrency as money } from "../../utils/currency";
 import DateRangeFilter from "../Components/DateRangeFilter";
+import StatCardGrid from "../Components/StatCardGrid";
 
 function dateText(value) {
   if (!value) return "—";
@@ -307,14 +308,73 @@ export default function LoanRenewal() {
     return matchesSearch && matchesStatus;
   });
   const todayKey = localDateKey(new Date());
+  const maturingTodayCount = loans.filter((item) => String(item.maturity_date || "").slice(0, 10) === todayKey).length;
+  const pastMaturityCount = loans.filter((item) => {
+    const maturityDate = String(item.maturity_date || "").slice(0, 10);
+    return Boolean(maturityDate) && maturityDate < todayKey;
+  }).length;
+  const reviewDueCount = loans.filter((item) => isLoanReviewDue(item)).length;
   const renewalSummary = [
-    { label: "Total Loans", value: loans.length, icon: FiLayers, color: "border-slate-200 text-[#008577]", iconColor: "bg-teal-50 text-[#008577]" },
-    { label: "Maturing Today", value: loans.filter((item) => String(item.maturity_date || "").slice(0, 10) === todayKey).length, icon: FiCalendar, color: "border-amber-100 text-amber-700", iconColor: "bg-amber-50 text-amber-700" },
-    { label: "Past Maturity", value: loans.filter((item) => {
-      const maturityDate = String(item.maturity_date || "").slice(0, 10);
-      return Boolean(maturityDate) && maturityDate < todayKey;
-    }).length, icon: FiAlertCircle, color: "border-rose-100 text-rose-700", iconColor: "bg-rose-50 text-rose-700" },
-    { label: "15-Month Reviews", value: loans.filter((item) => isLoanReviewDue(item)).length, icon: FiShield, color: "border-emerald-100 text-emerald-700", iconColor: "bg-emerald-50 text-emerald-700" }
+    {
+      id: "total_renewal_loans",
+      label: "Total Loans",
+      value: loading ? "—" : loans.length.toLocaleString("en-IN"),
+      trend: "Eligible for renewal",
+      sub: "Active & suspended loans",
+      icon: <FiLayers />,
+      iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+      cardStyle: { backgroundColor: "#123B32", borderColor: "#2C6A55" },
+      trendColor: "#86EFAC",
+      pulse: true,
+      chartColor: "#6EE7B7",
+      actionLabel: "Show all renewal loans",
+      onAction: () => setStatusFilter("All")
+    },
+    {
+      id: "maturing_today",
+      label: "Maturing Today",
+      value: loading ? "—" : maturingTodayCount.toLocaleString("en-IN"),
+      trend: "Due today",
+      sub: "Maturity date matches today",
+      icon: <FiCalendar />,
+      iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+      cardStyle: { backgroundColor: "#3D3019", borderColor: "#8B6D2E" },
+      trendColor: "#86EFAC",
+      pulse: true,
+      chartColor: "#FCD36B",
+      actionLabel: "Filter active loans",
+      onAction: () => setStatusFilter((prev) => (prev === "Active" ? "All" : "Active"))
+    },
+    {
+      id: "past_maturity",
+      label: "Past Maturity",
+      value: loading ? "—" : pastMaturityCount.toLocaleString("en-IN"),
+      trend: pastMaturityCount > 0 ? "Overdue attention" : "On schedule",
+      sub: "View overdue accounts",
+      icon: <FiAlertCircle />,
+      iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+      cardStyle: { backgroundColor: "#14324A", borderColor: "#35719A" },
+      trendColor: pastMaturityCount > 0 ? "#FCD34D" : "#7DD3FC",
+      pulse: false,
+      chartColor: "#7DD3FC",
+      actionLabel: "View overdue loans",
+      onAction: () => navigate("/admin/loans/overdueloans")
+    },
+    {
+      id: "renewal_reviews",
+      label: "15-Month Reviews",
+      value: loading ? "—" : reviewDueCount.toLocaleString("en-IN"),
+      trend: "Manual review check",
+      sub: "15-month milestone",
+      icon: <FiShield />,
+      iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+      cardStyle: { backgroundColor: "#482A24", borderColor: "#9A533D" },
+      trendColor: reviewDueCount > 0 ? "#FDA4AF" : "#86EFAC",
+      pulse: false,
+      chartColor: "#FDBA9A",
+      actionLabel: "Filter suspended loans",
+      onAction: () => setStatusFilter((prev) => (prev === "Suspended" ? "All" : "Suspended"))
+    }
   ];
 
   const amount = Number(paymentAmount);
@@ -393,16 +453,8 @@ export default function LoanRenewal() {
   if (!id) {
     return (
       <main className="space-y-6 p-2">
-        <section aria-label="Loan renewal summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {renewalSummary.map(({ label, value, icon: Icon, color, iconColor }) => (
-            <article key={label} className={`flex items-center justify-between rounded-2xl border bg-white p-5 shadow-sm ${color}`}>
-              <div>
-                <p className="text-sm font-semibold text-slate-500">{label}</p>
-                <p className="mt-2 text-2xl font-extrabold">{loading ? "—" : value}</p>
-              </div>
-              <span className={`rounded-xl p-3 ${iconColor}`}><Icon size={21} /></span>
-            </article>
-          ))}
+        <section aria-label="Loan renewal summary">
+          <StatCardGrid cards={renewalSummary} />
         </section>
         <section aria-label="Loan renewal filters" className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_2px_10px_rgba(15,23,42,0.04)] sm:flex-row sm:items-center sm:justify-between sm:p-4">
           <label className="relative min-w-0 sm:w-1/3 sm:min-w-[280px] sm:flex-none">

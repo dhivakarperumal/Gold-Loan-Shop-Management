@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import api from "../../api";
 import { toast } from "react-hot-toast";
 import useAdminCachedList from "../useAdminCachedList";
+import StatCardGrid from "../Components/StatCardGrid";
 import imageCompression from "browser-image-compression";
 import {
   FiAlertCircle,
@@ -171,35 +172,53 @@ const Metals = () => {
 
   return (
     <section className="min-h-screen space-y-6 pb-12 font-sans">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="flex items-center gap-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#003B3B] text-white">
-            <FiLayers size={22} />
-          </div>
-          <div>
-            <p className="text-xs font-bold text-gray-400">Total Metals</p>
-            <p className="mt-1 text-2xl font-black text-slate-800">{metals.length}</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#D4AF37] text-white">
-            <FiCheckCircle size={22} />
-          </div>
-          <div>
-            <p className="text-xs font-bold text-gray-400">Active</p>
-            <p className="mt-1 text-2xl font-black text-slate-800">{activeCount}</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-4 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#9A6B2F] text-white">
-            <FiAlertCircle size={22} />
-          </div>
-          <div>
-            <p className="text-xs font-bold text-gray-400">Inactive</p>
-            <p className="mt-1 text-2xl font-black text-slate-800">{inactiveCount}</p>
-          </div>
-        </div>
-      </div>
+      <StatCardGrid
+        gridClassName="grid grid-cols-1 gap-x-2 gap-y-[20px] md:grid-cols-3"
+        cards={[
+          {
+            id: "total_metals",
+            label: "Total Metals",
+            value: Number(metals.length).toLocaleString("en-IN"),
+            trend: "All metal types",
+            sub: "Catalog metals",
+            icon: <FiLayers />,
+            iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+            cardStyle: { backgroundColor: "#123B32", borderColor: "#2C6A55" },
+            trendColor: "#86EFAC",
+            pulse: true,
+            chartColor: "#6EE7B7",
+            onAction: () => setStatusFilter("All")
+          },
+          {
+            id: "active_metals",
+            label: "Active",
+            value: Number(activeCount).toLocaleString("en-IN"),
+            trend: "Active metals",
+            sub: "Enabled for products",
+            icon: <FiCheckCircle />,
+            iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+            cardStyle: { backgroundColor: "#3D3019", borderColor: "#8B6D2E" },
+            trendColor: "#86EFAC",
+            pulse: true,
+            chartColor: "#FCD36B",
+            onAction: () => setStatusFilter((prev) => (prev === "Active" ? "All" : "Active"))
+          },
+          {
+            id: "inactive_metals",
+            label: "Inactive",
+            value: Number(inactiveCount).toLocaleString("en-IN"),
+            trend: "Inactive metals",
+            sub: "Disabled from store",
+            icon: <FiAlertCircle />,
+            iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+            cardStyle: { backgroundColor: "#14324A", borderColor: "#35719A" },
+            trendColor: "#FCD34D",
+            pulse: false,
+            chartColor: "#7DD3FC",
+            onAction: () => setStatusFilter((prev) => (prev === "Inactive" ? "All" : "Inactive"))
+          }
+        ]}
+      />
 
       <div className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm xl:flex-row xl:items-center xl:justify-between">
         <div className="relative w-full sm:max-w-md">

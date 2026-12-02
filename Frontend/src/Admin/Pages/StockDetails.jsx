@@ -17,6 +17,7 @@ import {
     FiList,
 } from "react-icons/fi";
 import AddStock from "../Products/AddStock";
+import StatCardGrid from "../Components/StatCardGrid";
 import { getProductImageUrl } from "../../Components/Home/productDisplay";
 
 const StockDetails = () => {
@@ -248,25 +249,83 @@ const StockDetails = () => {
       
 
             {/* Stats Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                {[
-                    { label: "Total Products", value: stats.total || 0, sub: "All products",    icon: <FiBox size={22} />,          gradient: "from-[#003B3B] to-[#008577]" },
-                    { label: "Active",         value: stats.active || 0, sub: "Active products",     icon: <FiCheckCircle />,             gradient: "from-emerald-400 to-teal-500" },
-                    { label: "Out of Stock",   value: stats.outOfStock || 0, sub: "No units available", icon: <FiAlertCircle />,      gradient: "from-orange-400 to-amber-500" },
-                    { label: "Low Stock",      value: stats.lowStock || 0, sub: "Products below 10 units", icon: <FiTrendingDown />,             gradient: "from-rose-400 to-pink-500" },
-                ].map((stat, i) => (
-                    <div key={i} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex items-center gap-4 hover:shadow-md transition-all">
-                        <div className={`w-14 h-14 rounded-2xl bg-gradient-to-br ` + stat.gradient + ` flex items-center justify-center text-white shadow-lg shrink-0`}>
-                            {stat.icon}
-                        </div>
-                        <div>
-                            <p className="text-xs text-gray-400 font-medium">{stat.label}</p>
-                            <p className="text-3xl font-black text-slate-800 leading-none my-0.5">{stat.value}</p>
-                            <p className="text-[10px] text-gray-400">{stat.sub}</p>
-                        </div>
-                    </div>
-                ))}
-            </div>
+            <StatCardGrid
+                cards={[
+                    {
+                        id: "total",
+                        label: "Total Products",
+                        value: Number(stats.total || 0).toLocaleString("en-IN"),
+                        trend: "All products",
+                        sub: "Catalog inventory",
+                        icon: <FiBox />,
+                        iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+                        cardStyle: { backgroundColor: "#123B32", borderColor: "#2C6A55" },
+                        trendColor: "#86EFAC",
+                        pulse: true,
+                        chartColor: "#6EE7B7",
+                        onAction: () => {
+                            if (statusFilter === "All") return;
+                            setLoading(true);
+                            setCurrentPage(1);
+                            setStatusFilter("All");
+                        },
+                    },
+                    {
+                        id: "active",
+                        label: "Active",
+                        value: Number(stats.active || 0).toLocaleString("en-IN"),
+                        trend: "Active products",
+                        sub: "Available in store",
+                        icon: <FiCheckCircle />,
+                        iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+                        cardStyle: { backgroundColor: "#3D3019", borderColor: "#8B6D2E" },
+                        trendColor: "#86EFAC",
+                        pulse: true,
+                        chartColor: "#FCD36B",
+                        onAction: () => {
+                            setLoading(true);
+                            setCurrentPage(1);
+                            setStatusFilter((prev) => (prev === "In Stock" ? "All" : "In Stock"));
+                        },
+                    },
+                    {
+                        id: "out_of_stock",
+                        label: "Out of Stock",
+                        value: Number(stats.outOfStock || 0).toLocaleString("en-IN"),
+                        trend: "No units available",
+                        sub: "Restock required",
+                        icon: <FiAlertCircle />,
+                        iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+                        cardStyle: { backgroundColor: "#14324A", borderColor: "#35719A" },
+                        trendColor: "#FCD34D",
+                        pulse: false,
+                        chartColor: "#7DD3FC",
+                        onAction: () => {
+                            setLoading(true);
+                            setCurrentPage(1);
+                            setStatusFilter((prev) => (prev === "Out of Stock" ? "All" : "Out of Stock"));
+                        },
+                    },
+                    {
+                        id: "low_stock",
+                        label: "Low Stock",
+                        value: Number(stats.lowStock || 0).toLocaleString("en-IN"),
+                        trend: "Below 10 units",
+                        sub: "Products below 10 units",
+                        icon: <FiTrendingDown />,
+                        iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+                        cardStyle: { backgroundColor: "#482A24", borderColor: "#9A533D" },
+                        trendColor: Number(stats.lowStock) > 0 ? "#FDA4AF" : "#86EFAC",
+                        pulse: false,
+                        chartColor: "#FDBA9A",
+                        onAction: () => {
+                            setLoading(true);
+                            setCurrentPage(1);
+                            setStatusFilter((prev) => (prev === "Low Stock" ? "All" : "Low Stock"));
+                        },
+                    },
+                ]}
+            />
 
             {/* Filter Bar */}
             <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex flex-wrap gap-3 items-center">

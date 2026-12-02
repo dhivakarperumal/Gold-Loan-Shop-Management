@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import api from "../../api";
 import useAdminCachedList from "../useAdminCachedList";
+import StatCardGrid from "../Components/StatCardGrid";
 import {
     FiPlus,
     FiSearch,
@@ -58,6 +59,7 @@ const VideoManagement = () => {
     const [thumbUploading, setThumbUploading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [viewMode, setViewMode] = useState("table");
+    const [statusFilter, setStatusFilter] = useState("all");
 
     const handleDelete = async (id) => {
         if (refreshing) return;
@@ -165,29 +167,66 @@ const VideoManagement = () => {
         }
     };
 
-    const filteredVideos = videos.filter((video) =>
-        (video.title || "").toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    const filteredVideos = videos.filter((video) => {
+        const matchesSearch = (video.title || "").toLowerCase().includes(searchTerm.toLowerCase());
+        const isActive = video.active !== false;
+        const matchesStatus =
+            statusFilter === "all" || (statusFilter === "active" ? isActive : !isActive);
+        return matchesSearch && matchesStatus;
+    });
     const totalVideos = videos.length;
     const activeVideos = videos.filter((video) => video.active !== false).length;
     const inactiveVideos = videos.filter((video) => video.active === false).length;
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700 min-h-[600px]">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4 hover:shadow-md transition-all">
-                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#003B3B] to-[#008577] flex items-center justify-center text-white shadow-lg shrink-0"><FiVideo size={22} /></div>
-                    <div><p className="text-xs text-gray-400 font-medium">Total Videos</p><h3 className="text-3xl font-black text-slate-800 leading-none my-0.5">{totalVideos.toLocaleString()}</h3><p className="text-[10px] text-gray-400">All uploaded videos</p></div>
-                </div>
-                <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4 hover:shadow-md transition-all">
-                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center text-white shadow-lg shrink-0"><FiCheck size={22} /></div>
-                    <div><p className="text-xs text-gray-400 font-medium">Active Videos</p><h3 className="text-3xl font-black text-slate-800 leading-none my-0.5">{activeVideos.toLocaleString()}</h3><p className="text-[10px] text-gray-400">Available in showcase</p></div>
-                </div>
-                <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4 hover:shadow-md transition-all">
-                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-rose-400 to-pink-500 flex items-center justify-center text-white shadow-lg shrink-0"><FiSlash size={22} /></div>
-                    <div><p className="text-xs text-gray-400 font-medium">Inactive Videos</p><h3 className="text-3xl font-black text-slate-800 leading-none my-0.5">{inactiveVideos.toLocaleString()}</h3><p className="text-[10px] text-gray-400">Currently hidden</p></div>
-                </div>
-            </div>
+            <StatCardGrid
+                gridClassName="grid grid-cols-1 gap-x-2 gap-y-[20px] md:grid-cols-3"
+                cards={[
+                    {
+                        id: "total_videos",
+                        label: "Total Videos",
+                        value: totalVideos.toLocaleString("en-IN"),
+                        trend: "All uploaded videos",
+                        sub: "Media library",
+                        icon: <FiVideo />,
+                        iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+                        cardStyle: { backgroundColor: "#123B32", borderColor: "#2C6A55" },
+                        trendColor: "#86EFAC",
+                        pulse: true,
+                        chartColor: "#6EE7B7",
+                        onAction: () => setStatusFilter("all"),
+                    },
+                    {
+                        id: "active_videos",
+                        label: "Active Videos",
+                        value: activeVideos.toLocaleString("en-IN"),
+                        trend: "Available in showcase",
+                        sub: "Published reels",
+                        icon: <FiCheck />,
+                        iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+                        cardStyle: { backgroundColor: "#3D3019", borderColor: "#8B6D2E" },
+                        trendColor: "#86EFAC",
+                        pulse: true,
+                        chartColor: "#FCD36B",
+                        onAction: () => setStatusFilter((prev) => (prev === "active" ? "all" : "active")),
+                    },
+                    {
+                        id: "inactive_videos",
+                        label: "Inactive Videos",
+                        value: inactiveVideos.toLocaleString("en-IN"),
+                        trend: "Currently hidden",
+                        sub: "Paused showcase items",
+                        icon: <FiSlash />,
+                        iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+                        cardStyle: { backgroundColor: "#14324A", borderColor: "#35719A" },
+                        trendColor: "#FCD34D",
+                        pulse: false,
+                        chartColor: "#7DD3FC",
+                        onAction: () => setStatusFilter((prev) => (prev === "inactive" ? "all" : "inactive")),
+                    },
+                ]}
+            />
             {/* Header Section */}
             <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
                 <div className="relative w-full xl:max-w-md">

@@ -1,6 +1,7 @@
 const { pool } = require('../config/db');
 const { insertTransaction } = require('./fundModule');
 const { addDateRangeCondition } = require('../utils/dateRange');
+const AUTO_COLLECT_MIGRATION_KEY = 'mark-existing-bills-collected-v1';
 
 async function initializeBillingModule() {
   await pool.query(`
@@ -11,6 +12,7 @@ async function initializeBillingModule() {
       products JSON NOT NULL,
       exchanges JSON NOT NULL,
       payment_type ENUM('FULL_PAYMENT', 'EXCHANGE_GOLD') NOT NULL,
+      payment_method VARCHAR(40) NOT NULL DEFAULT 'Not specified',
       sub_total DECIMAL(12,2) NOT NULL,
       discount_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
       gst_amount DECIMAL(12,2) NOT NULL,
@@ -30,6 +32,10 @@ async function initializeBillingModule() {
   if (balanceColumns.length === 0) {
     await pool.query('ALTER TABLE billings ADD COLUMN balance_due DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER paid_amount');
     await pool.query('UPDATE billings SET balance_due = total_amount');
+  }
+  const [paymentMethodColumns] = await pool.query("SHOW COLUMNS FROM billings LIKE 'payment_method'");
+  if (paymentMethodColumns.length === 0) {
+    await pool.query("ALTER TABLE billings ADD COLUMN payment_method VARCHAR(40) NOT NULL DEFAULT 'Not specified' AFTER payment_type");
   }
   await pool.query(`
     CREATE TABLE IF NOT EXISTS billing_payments (
@@ -52,6 +58,35 @@ async function initializeBillingModule() {
       INDEX idx_billing_payments_bill (billing_id, payment_date, id)
     )
   `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS billing_migrations (
+      migration_key VARCHAR(100) NOT NULL PRIMARY KEY,
+      applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  await markExistingBillsCollectedOnce();
+}
+
+async function markExistingBillsCollectedOnce() {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [migration] = await connection.execute(
+      'INSERT IGNORE INTO billing_migrations (migration_key) VALUES (?)',
+      [AUTO_COLLECT_MIGRATION_KEY]
+    );
+    if (migration.affectedRows === 1) {
+      await connection.execute(
+        'UPDATE billings SET paid_amount = total_amount, balance_due = 0 WHERE balance_due > 0 OR paid_amount < total_amount'
+      );
+    }
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
 }
 
 async function listBillings(dateRange = {}) {
@@ -60,7 +95,7 @@ async function listBillings(dateRange = {}) {
   addDateRangeCondition(conditions, values, 'created_at', dateRange);
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const [rows] = await pool.execute(`
-    SELECT id, invoice_no, customers, products, exchanges, payment_type,
+    SELECT id, invoice_no, customers, products, exchanges, payment_type, payment_method,
       sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due, created_at
     FROM billings ${where}
     ORDER BY created_at DESC, id DESC
@@ -70,7 +105,7 @@ async function listBillings(dateRange = {}) {
 
 async function getBillingById(id) {
   const [rows] = await pool.execute(
-    `SELECT id, invoice_no, customers, products, exchanges, payment_type,
+    `SELECT id, invoice_no, customers, products, exchanges, payment_type, payment_method,
       sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due, created_at
      FROM billings WHERE id = ?`,
     [id]
@@ -95,19 +130,21 @@ async function getBillingProductsByIds(productIds) {
 async function createBilling(billing) {
   const [result] = await pool.execute(
     `INSERT INTO billings
-      (invoice_no, customers, products, exchanges, payment_type, sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+      (invoice_no, customers, products, exchanges, payment_type, payment_method, sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       billing.invoice_no,
       JSON.stringify(billing.customers),
       JSON.stringify(billing.products),
       JSON.stringify(billing.exchanges),
       billing.payment_type,
+      billing.payment_method || 'Cash',
       billing.sub_total,
       billing.discount_amount,
       billing.gst_amount,
       billing.total_amount,
-      billing.total_amount
+      billing.total_amount,
+      0
     ]
   );
   return getBillingById(result.insertId);
@@ -116,7 +153,7 @@ async function createBilling(billing) {
 async function updateBilling(id, billing) {
   await pool.execute(
     `UPDATE billings
-     SET customers = ?, products = ?, exchanges = ?, payment_type = ?,
+     SET customers = ?, products = ?, exchanges = ?, payment_type = ?, payment_method = ?,
        sub_total = ?, discount_amount = ?, gst_amount = ?, total_amount = ?,
        balance_due = GREATEST(? - paid_amount, 0)
      WHERE id = ?`,
@@ -125,6 +162,7 @@ async function updateBilling(id, billing) {
       JSON.stringify(billing.products),
       JSON.stringify(billing.exchanges),
       billing.payment_type,
+      billing.payment_method || 'Cash',
       billing.sub_total,
       billing.discount_amount,
       billing.gst_amount,
@@ -235,6 +273,7 @@ module.exports = {
   getBillingProductsByIds,
   initializeBillingModule,
   listBillings,
+  markExistingBillsCollectedOnce,
   recordBillingPayment,
   updateBilling
 };

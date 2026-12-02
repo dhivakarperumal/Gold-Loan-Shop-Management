@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import {
-  AlertTriangle, ArrowLeft, ArrowRightLeft, Building2, Check, ChevronRight,
+  AlertTriangle, ArrowLeft, ArrowRightLeft, Building2, Check, ChevronRight, CircleX,
   ClipboardList, Coins, Download, FileText, LoaderCircle, Plus, Printer,
   LayoutGrid, List, Search, ShieldCheck, Truck, Wallet, X
 } from "lucide-react";
@@ -487,19 +487,27 @@ const Dealers = () => {
     ].some((value) => String(value || "").toLowerCase().includes(query)));
   }, [purchases, search]);
   const openJobs = jobs.filter((job) => !["Reconciled", "Cancelled"].includes(job.status));
+  const summaryCards = [
+    { group: "dealer-count", label: "Total dealers", value: summary?.dealers?.total ?? "—", note: "All registered dealers", Icon: Building2, theme: "border-teal-700 bg-[#173c46]", accent: "text-teal-300" },
+    { group: "dealer-count", label: "Active dealers", value: summary?.dealers?.active ?? "—", note: "Currently active", Icon: Truck, theme: "border-emerald-700 bg-[#103d34]", accent: "text-emerald-300" },
+    { group: "dealer-count", label: "Inactive dealers", value: summary?.dealers?.inactive ?? "—", note: "Status marked inactive", Icon: CircleX, theme: "border-slate-600 bg-[#303744]", accent: "text-slate-300" },
+    { label: "Supplier payables", value: summary ? currency(summary.payables) : "—", note: "Outstanding balance", Icon: Wallet, theme: "border-amber-700 bg-[#40331b]", accent: "text-amber-300" },
+    { label: "Dealer receivables", value: summary ? currency(summary.receivables) : "—", note: "Amount to receive", Icon: ArrowRightLeft, theme: "border-sky-700 bg-[#15354b]", accent: "text-sky-300" },
+    { group: "purchase-only", label: "Purchases today", value: summary ? currency(summary.purchases_today) : "—", note: "Today's invoice total", Icon: Coins, theme: "border-cyan-700 bg-[#164451]", accent: "text-cyan-300" },
+    { label: "Purchases this month", value: summary ? currency(summary.purchases_this_month) : "—", note: "Monthly total", Icon: Coins, theme: "border-orange-700 bg-[#4a2a22]", accent: "text-orange-300" },
+    { label: "Overdue invoices", value: summary ? currency(summary.overdue.amount) : "—", note: "Invoices past due", Icon: AlertTriangle, theme: "border-rose-700 bg-[#422333]", accent: "text-rose-300" },
+    { label: "Open job orders", value: summary?.pending_jobs ?? "—", note: "Awaiting completion", Icon: ClipboardList, theme: "border-teal-700 bg-[#173c46]", accent: "text-teal-300" }
+  ];
 
   return <div className="space-y-6">
     {!["dealers", "purchases"].includes(section) && <DateRangeFilter onApply={(range) => { setPage(1); setDateRange(range); }} />}
 
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      {[
-        { label: "Active dealers", value: summary?.dealers?.active ?? "—", note: "Currently active", Icon: Truck, theme: "border-emerald-700 bg-[#103d34]", accent: "text-emerald-300" },
-        { label: "Supplier payables", value: summary ? currency(summary.payables) : "—", note: "Outstanding balance", Icon: Wallet, theme: "border-amber-700 bg-[#40331b]", accent: "text-amber-300" },
-        { label: "Dealer receivables", value: summary ? currency(summary.receivables) : "—", note: "Amount to receive", Icon: ArrowRightLeft, theme: "border-sky-700 bg-[#15354b]", accent: "text-sky-300" },
-        { label: "Purchases this month", value: summary ? currency(summary.purchases_this_month) : "—", note: "Monthly total", Icon: Coins, theme: "border-orange-700 bg-[#4a2a22]", accent: "text-orange-300" },
-        { label: "Overdue invoices", value: summary ? `${summary.overdue.count} · ${currency(summary.overdue.amount)}` : "—", note: "Invoices past due", Icon: AlertTriangle, theme: "border-rose-700 bg-[#422333]", accent: "text-rose-300" },
-        { label: "Open job orders", value: summary?.pending_jobs ?? "—", note: "Awaiting completion", Icon: ClipboardList, theme: "border-teal-700 bg-[#173c46]", accent: "text-teal-300" }
-      ].map(({ label, value, note, Icon, theme, accent }) => <article key={label} className={`relative flex min-h-32 items-center gap-4 overflow-hidden rounded-2xl border-l-4 p-4 text-white shadow-md transition duration-200 hover:-translate-y-0.5 hover:shadow-lg ${theme}`}>
+      {summaryCards.filter((card) => {
+        if (section === "dealers") return card.group === "dealer-count";
+        if (section === "purchases") return card.group !== "dealer-count";
+        return card.group !== "purchase-only";
+      }).map(({ label, value, note, Icon, theme, accent }) => <article key={label} className={`relative flex min-h-32 items-center gap-4 overflow-hidden rounded-2xl border-l-4 p-4 text-white shadow-md transition duration-200 hover:-translate-y-0.5 hover:shadow-lg ${theme}`}>
         <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-black/20 text-white shadow-inner">
           <Icon size={24} aria-hidden="true" />
         </span>

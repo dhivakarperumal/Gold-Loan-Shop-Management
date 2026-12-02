@@ -5,6 +5,7 @@ import { toast } from "react-hot-toast";
 import api, { getPrivateFile } from "../../api";
 import { printLoanAgreement } from "./loanPrint";
 import { formatCurrency as money } from "../../utils/currency";
+import StatCardGrid from "../Components/StatCardGrid";
 
 function dateText(value) {
   if (!value) return "—";
@@ -380,17 +381,57 @@ export default function GoldRelease() {
   if (!id) {
     return (
       <main className="space-y-6 p-2">
-        <section aria-label="Gold release summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {[
-            { label: completionPage ? "Completion Records" : "Eligible for Release", value: loans.length, icon: FiCheckCircle, style: "border-slate-200 text-[#008577]", iconStyle: "bg-teal-50 text-[#008577]" },
-            { label: "Awaiting Handover", value: awaitingReleaseCount, icon: FiCalendar, style: "border-amber-100 text-amber-700", iconStyle: "bg-amber-50 text-amber-700" },
-            { label: "Customers", value: customerCount, icon: FiUsers, style: "border-emerald-100 text-emerald-700", iconStyle: "bg-emerald-50 text-emerald-700" }
-          ].map(({ label, value, icon: Icon, style, iconStyle }) => (
-            <article key={label} className={`flex items-center justify-between rounded-2xl border bg-white p-5 shadow-sm ${style}`}>
-              <div><p className="text-sm font-semibold text-slate-500">{label}</p><p className="mt-2 text-2xl font-extrabold">{loading ? "—" : value}</p></div>
-              <span className={`rounded-xl p-3 ${iconStyle}`}><Icon size={21} /></span>
-            </article>
-          ))}
+        <section aria-label="Gold release summary">
+          <StatCardGrid
+            gridClassName="grid grid-cols-1 gap-x-2 gap-y-[20px] md:grid-cols-3"
+            cards={[
+              {
+                id: "release_records",
+                label: completionPage ? "Completion Records" : "Eligible for Release",
+                value: loading ? "—" : loans.length.toLocaleString("en-IN"),
+                trend: completionPage ? "Zero-balance loans" : "Paid in full",
+                sub: completionPage ? "Completed & pending release" : "Ready for gold release",
+                icon: <FiCheckCircle />,
+                iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+                cardStyle: { backgroundColor: "#123B32", borderColor: "#2C6A55" },
+                trendColor: "#86EFAC",
+                pulse: true,
+                chartColor: "#6EE7B7",
+                actionLabel: "Show all records",
+                onAction: () => setStatusFilter("All")
+              },
+              {
+                id: "awaiting_handover",
+                label: "Awaiting Handover",
+                value: loading ? "—" : awaitingReleaseCount.toLocaleString("en-IN"),
+                trend: "Pending gold release",
+                sub: "Signed form required",
+                icon: <FiCalendar />,
+                iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+                cardStyle: { backgroundColor: "#3D3019", borderColor: "#8B6D2E" },
+                trendColor: awaitingReleaseCount > 0 ? "#FCD34D" : "#86EFAC",
+                pulse: true,
+                chartColor: "#FCD36B",
+                actionLabel: "Filter awaiting gold release",
+                onAction: () => setStatusFilter((prev) => (prev === "Awaiting Gold Release" ? "All" : "Awaiting Gold Release"))
+              },
+              {
+                id: "release_customers",
+                label: "Customers",
+                value: loading ? "—" : customerCount.toLocaleString("en-IN"),
+                trend: completionPage ? `${completedCount} completed` : "Unique borrowers",
+                sub: completionPage ? "Settled accounts" : "Awaiting collection",
+                icon: <FiUsers />,
+                iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+                cardStyle: { backgroundColor: "#14324A", borderColor: "#35719A" },
+                trendColor: "#7DD3FC",
+                pulse: false,
+                chartColor: "#7DD3FC",
+                actionLabel: completionPage ? "Filter completed loans" : "Show all records",
+                onAction: () => setStatusFilter((prev) => (completionPage ? (prev === "Completed" ? "All" : "Completed") : "All"))
+              }
+            ]}
+          />
         </section>
         <section aria-label="Gold release filters" className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_2px_10px_rgba(15,23,42,0.04)] sm:flex-row sm:items-center sm:justify-between sm:p-4">
           <label className="relative min-w-0 sm:w-1/3 sm:min-w-[280px] sm:flex-none">
