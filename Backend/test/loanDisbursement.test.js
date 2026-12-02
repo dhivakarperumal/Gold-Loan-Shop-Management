@@ -213,6 +213,27 @@ test('rejects a second active loan for the same customer', async (context) => {
   assert.equal(state.statements.some((sql) => sql.startsWith('INSERT INTO loans')), false);
 });
 
+test('allows an explicitly confirmed admin loan for a customer with an active loan', async (context) => {
+  const originalGetConnection = pool.getConnection;
+  const { connection, state } = fakeConnection({ activeLoan: true });
+  pool.getConnection = async () => connection;
+  context.after(() => { pool.getConnection = originalGetConnection; });
+
+  const loan = await createLoan({
+    customer_id: '1',
+    interest_type: 'simple',
+    loan_date: '2026-10-20',
+    principal_amount: '50.0000',
+    created_by: 7
+  }, { idempotencyKey: 'test-confirmed-request-key', allowActiveLoan: true });
+
+  assert.equal(loan.id, 25);
+  assert.equal(state.committed, true);
+  assert.equal(state.rolledBack, false);
+  assert.equal(state.fundInserts, 2);
+  assert.equal(state.statements.some((sql) => sql.startsWith('INSERT INTO loans')), true);
+});
+
 test('serializes concurrent loans so they cannot spend the same available funds', async (context) => {
   const originalGetConnection = pool.getConnection;
   const shared = {

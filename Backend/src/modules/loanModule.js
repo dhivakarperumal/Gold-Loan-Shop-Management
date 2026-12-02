@@ -899,7 +899,7 @@ function allocateLoanDisbursement(amount, accounts) {
   return allocations;
 }
 
-async function createLoan(loan, { idempotencyKey = crypto.randomUUID() } = {}) {
+async function createLoan(loan, { idempotencyKey = crypto.randomUUID(), allowActiveLoan = false } = {}) {
   const connection = await pool.getConnection();
   let loanId;
   try {
@@ -944,7 +944,7 @@ async function createLoan(loan, { idempotencyKey = crypto.randomUUID() } = {}) {
        LIMIT 1`,
       [loan.customer_id]
     );
-    if (activeLoans.length) {
+    if (activeLoans.length && !allowActiveLoan) {
       const error = new Error('This customer already has an active loan. Complete and release it before creating another loan.');
       error.code = 'CUSTOMER_HAS_ACTIVE_LOAN';
       throw error;
