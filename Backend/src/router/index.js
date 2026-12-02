@@ -20,6 +20,7 @@ const homeSectionRouter = require('./homeSectionRouter');
 const fundRouter = require('./fundRouter');
 const enquiryRouter = require('./enquiryRouter');
 const reportsRouter = require('./reportsRouter');
+const tackOrderRouter = require('./tackOrderRouter');
 
 const router = express.Router();
 
@@ -31,6 +32,7 @@ router.use('/home-sections', homeSectionRouter);
 router.use('/funds', fundRouter);
 router.use('/enquiries', enquiryRouter);
 router.use('/reports', reportsRouter);
+router.use('/tack-orders', tackOrderRouter);
 router.use('/auth', authRouter);
 router.use('/categories', categoryRouter);
 router.use('/metals', metalRouter);
