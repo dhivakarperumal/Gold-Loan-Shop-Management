@@ -364,19 +364,38 @@ const Enquiries = ({ isPopup = false, onClose, initialProduct = null, isPublicEn
           ? "relative max-h-[calc(100vh-1.5rem)] w-full max-w-4xl overflow-y-auto rounded-2xl bg-slate-50 p-4 shadow-2xl sm:max-h-[calc(100vh-3rem)] sm:p-6"
           : ""}
       >
-      <header className={`flex w-full flex-wrap items-end justify-between gap-3 ${isPopup ? "w-[calc(100%+2rem)] -mx-4 -mt-4 mb-5 rounded-t-2xl bg-white px-4 pb-2 pt-3 pr-16 shadow-sm sm:w-[calc(100%+3rem)] sm:-mx-6 sm:-mt-6 sm:px-6 sm:pb-3 sm:pt-4 sm:pr-16" : ""}`}>
-        <div className={isPopup ? "mt-1" : ""}>
-         
-          <h1 id={isPopup ? "enquiry-form-title" : undefined} className="mt-0  text-2xl font-black tracking-tight text-slate-900">{isEditing ? "Edit Gold Enquiry" : isPublicEnquiry ? "Enquire About This Product" : "Add Gold Enquiry"}</h1>
-          <p className="mt-1 mb-5 text-sm text-slate-500">{isEditing ? "Update customer and product enquiry details." : isPublicEnquiry ? "Share your contact details and we’ll get back to you." : isPopup ? "Enter customer and product details below." : "Add a new customer enquiry for gold jewellery, coins, or other products."}</p>
-        </div>
-        {isPopup
-          ? <button type="button" onClick={onClose} aria-label="Close add enquiry dialog" className="absolute right-4 top-4 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:bg-slate-100 hover:text-slate-900 sm:right-6 sm:top-6"><X size={18} /></button>
-          : <Link to="/admin/enquiries" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 mb-5 text-xs font-bold text-slate-700 hover:bg-slate-50"><ArrowLeft size={15} />Back to Enquiries</Link>}
-      </header>
+      {!isPopup && !isPublicEnquiry ? (
+        <header className="relative isolate overflow-hidden mb-5 rounded-3xl bg-gradient-to-br from-[#064A41] via-[#056458] to-[#087568] px-5 py-7 text-white shadow-lg shadow-emerald-950/10 sm:px-8 sm:py-8">
+          <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[30px] border-white/5" />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-1/2 bg-gradient-to-l from-white/[0.06] to-transparent" />
+          <div className="relative flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-end">
+            <div>
+              <Link to="/admin/enquiries" className="relative mb-4 inline-flex min-h-9 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white/90 transition hover:border-white/35 hover:bg-white/15">
+                <ArrowLeft size={15} /> Back to Enquiries
+              </Link>
+              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-200">Enquiry Management</p>
+              <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">{isEditing ? "Edit Gold Enquiry" : "Add Gold Enquiry"}</h1>
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/75">{isEditing ? "Update customer and product enquiry details." : "Add a new customer enquiry for gold jewellery, coins, or other products."}</p>
+            </div>
+            <button type="submit" form="admin-enquiry-form" disabled={saving || editLoading} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/20 disabled:cursor-not-allowed disabled:opacity-60">
+              <CheckCircle2 size={16} />{saving ? (isEditing ? "Updating..." : "Saving...") : (isEditing ? "Update Enquiry" : "Save Enquiry")}
+            </button>
+          </div>
+        </header>
+      ) : (
+        <header className={`flex w-full flex-wrap items-end justify-between gap-3 ${isPopup ? "w-[calc(100%+2rem)] -mx-4 -mt-4 mb-5 rounded-t-2xl bg-white px-4 pb-2 pt-3 pr-16 shadow-sm sm:w-[calc(100%+3rem)] sm:-mx-6 sm:-mt-6 sm:px-6 sm:pb-3 sm:pt-4 sm:pr-16" : ""}`}>
+          <div className={isPopup ? "mt-1" : ""}>
+            <h1 id={isPopup ? "enquiry-form-title" : undefined} className="mt-0 text-2xl font-black tracking-tight text-slate-900">{isEditing ? "Edit Gold Enquiry" : isPublicEnquiry ? "Enquire About This Product" : "Add Gold Enquiry"}</h1>
+            <p className="mt-1 mb-5 text-sm text-slate-500">{isEditing ? "Update customer and product enquiry details." : isPublicEnquiry ? "Share your contact details and we’ll get back to you." : "Enter customer and product details below."}</p>
+          </div>
+          {isPopup
+            ? <button type="button" onClick={onClose} aria-label="Close add enquiry dialog" className="absolute right-4 top-4 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:bg-slate-100 hover:text-slate-900 sm:right-6 sm:top-6"><X size={18} /></button>
+            : <Link to="/admin/enquiries" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 mb-5 text-xs font-bold text-slate-700 hover:bg-slate-50"><ArrowLeft size={15} />Back to Enquiries</Link>}
+        </header>
+      )}
 
       {editLoading ? <section className="rounded-2xl border border-slate-100 bg-white p-10 text-center text-sm text-slate-500 shadow-sm">Loading enquiry details…</section> :
-      <form onSubmit={(event) => void submitEnquiry(event)} className={`grid items-start gap-3 ${isPublicEnquiry ? "" : "xl:grid-cols-[minmax(0,1fr)_280px]"}`}>
+      <form id={!isPopup && !isPublicEnquiry ? "admin-enquiry-form" : undefined} onSubmit={(event) => void submitEnquiry(event)} className={`grid items-start gap-3 ${isPublicEnquiry ? "" : "xl:grid-cols-[minmax(0,1fr)_280px]"}`}>
         <div className="space-y-3">
           <section className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
             <div className="mb-4 flex items-center gap-2.5"><span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-100 text-amber-700"><UserRound size={17} /></span><span><h2 className="text-xs font-extrabold text-slate-900">Customer Information</h2><p className="text-[10px] text-slate-500">Enter customer personal details.</p></span></div>

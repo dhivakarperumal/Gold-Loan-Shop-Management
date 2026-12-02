@@ -6,6 +6,7 @@ import api from "../../api";
 import { isLoanReviewDue } from "./loanPolicy";
 import { formatCurrency as money } from "../../utils/currency";
 import DateRangeFilter from "../Components/DateRangeFilter";
+import StatCardGrid from "../Components/StatCardGrid";
 import { LoanPaymentModal } from "./LoanRenewal";
 import useAdminCachedList from "../useAdminCachedList";
 
@@ -101,23 +102,71 @@ export default function OverdueLoans() {
     <main className="space-y-6 p-2 sm:p-2">
       
 
-      <section aria-label="Overdue loan summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <article className="flex items-center justify-between rounded-2xl border border-rose-100 bg-white p-5 shadow-sm">
-          <div><p className="text-sm font-semibold text-slate-500">Overdue Loans</p><p className="mt-2 text-2xl font-extrabold text-rose-700">{loading ? "—" : overdueLoans.length}</p></div>
-          <span className="rounded-xl bg-rose-50 p-3 text-rose-700"><FiAlertCircle size={21} /></span>
-        </article>
-        <article className="flex items-center justify-between rounded-2xl border border-amber-100 bg-white p-5 shadow-sm">
-          <div><p className="text-sm font-semibold text-slate-500">Customers to Follow Up</p><p className="mt-2 text-2xl font-extrabold text-amber-700">{loading ? "—" : customerCount}</p></div>
-          <span className="rounded-xl bg-amber-50 p-3 text-amber-700"><FiUsers size={21} /></span>
-        </article>
-        <article className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div><p className="text-sm font-semibold text-slate-500">Total Outstanding Principal</p><p className="mt-2 text-2xl font-extrabold text-[#064A41]">{loading ? "—" : money(outstandingTotal)}</p></div>
-          <span className="rounded-xl bg-emerald-50 p-3 text-[#087263]"><FiClock size={21} /></span>
-        </article>
-        <article className="flex items-center justify-between rounded-2xl border border-amber-100 bg-white p-5 shadow-sm">
-          <div><p className="text-sm font-semibold text-slate-500">15-Month Reviews</p><p className="mt-2 text-2xl font-extrabold text-amber-700">{loading ? "—" : reviewRequiredCount}</p><p className="mt-1 text-xs text-slate-500">Authorized manual review only</p></div>
-          <span className="rounded-xl bg-amber-50 p-3 text-amber-700"><FiAlertCircle size={21} /></span>
-        </article>
+      <section aria-label="Overdue loan summary">
+        <StatCardGrid
+          cards={[
+            {
+              id: "overdue_loans",
+              label: "Overdue Loans",
+              value: loading ? "—" : overdueLoans.length.toLocaleString("en-IN"),
+              trend: overdueLoans.length > 0 ? "Past maturity" : "No overdue",
+              sub: "Requires follow-up",
+              icon: <FiAlertCircle />,
+              iconStyle: { backgroundColor: "#BE123C", color: "#FFFFFF" },
+              cardStyle: { backgroundColor: "#482A24", borderColor: "#9A533D" },
+              trendColor: overdueLoans.length > 0 ? "#FDA4AF" : "#86EFAC",
+              pulse: false,
+              chartColor: "#FDBA9A",
+              actionLabel: "Show all overdue loans",
+              onAction: () => setStatusFilter("All")
+            },
+            {
+              id: "overdue_customers",
+              label: "Customers to Follow Up",
+              value: loading ? "—" : customerCount.toLocaleString("en-IN"),
+              trend: "Unique borrowers",
+              sub: "Contact required",
+              icon: <FiUsers />,
+              iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+              cardStyle: { backgroundColor: "#3D3019", borderColor: "#8B6D2E" },
+              trendColor: "#86EFAC",
+              pulse: true,
+              chartColor: "#FCD36B",
+              actionLabel: "Filter active overdue loans",
+              onAction: () => setStatusFilter((prev) => (prev === "Active" ? "All" : "Active"))
+            },
+            {
+              id: "outstanding_total",
+              label: "Total Outstanding Principal",
+              value: loading ? "—" : money(outstandingTotal),
+              trend: "Principal balance",
+              sub: "Across overdue loans",
+              icon: <FiClock />,
+              iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+              cardStyle: { backgroundColor: "#123B32", borderColor: "#2C6A55" },
+              trendColor: "#86EFAC",
+              pulse: true,
+              chartColor: "#6EE7B7",
+              actionLabel: "Show all overdue loans",
+              onAction: () => setStatusFilter("All")
+            },
+            {
+              id: "fifteen_month_reviews",
+              label: "15-Month Reviews",
+              value: loading ? "—" : reviewRequiredCount.toLocaleString("en-IN"),
+              trend: "Authorized manual review only",
+              sub: "15-month milestone",
+              icon: <FiAlertCircle />,
+              iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+              cardStyle: { backgroundColor: "#14324A", borderColor: "#35719A" },
+              trendColor: reviewRequiredCount > 0 ? "#FCD34D" : "#7DD3FC",
+              pulse: false,
+              chartColor: "#7DD3FC",
+              actionLabel: "Filter suspended overdue loans",
+              onAction: () => setStatusFilter((prev) => (prev === "Suspended" ? "All" : "Suspended"))
+            }
+          ]}
+        />
       </section>
 
       <section aria-label="Overdue loan filters" className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 sm:flex-row sm:items-center sm:p-4">

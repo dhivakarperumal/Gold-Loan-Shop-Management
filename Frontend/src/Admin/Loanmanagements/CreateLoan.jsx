@@ -46,6 +46,12 @@ const JEWELLERY_TYPE_OPTIONS = [
   ["Coins & Bars", "Coins & Bars"],
   ["Other", "Other"]
 ];
+const LOAN_TABS = [
+  { id: "customer", label: "Customer" },
+  { id: "jewellery", label: "Jewellery" },
+  { id: "terms", label: "Loan Terms" },
+  { id: "review", label: "Review" }
+];
 const fieldClass = "mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 outline-none transition placeholder:font-normal placeholder:text-slate-400 hover:border-slate-300 focus:border-[#008577] focus:ring-4 focus:ring-emerald-700/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
 const labelClass = "block text-[13px] font-semibold leading-5 text-slate-700";
 
@@ -225,6 +231,8 @@ export default function CreateLoan() {
   const [fundBalanceError, setFundBalanceError] = useState("");
   const [loanAmountError, setLoanAmountError] = useState("");
   const [form, setForm] = useState(initialLoan);
+  const [activeLoanTab, setActiveLoanTab] = useState("customer");
+  const loanFormRef = useRef(null);
   const [otherJewelleryType, setOtherJewelleryType] = useState("");
   const [loanAmountMode, setLoanAmountMode] = useState("auto");
   const [loadingCustomers, setLoadingCustomers] = useState(true);
@@ -515,6 +523,7 @@ export default function CreateLoan() {
 
   const handleReset = () => {
     setForm(initialLoan());
+    setActiveLoanTab("customer");
     setLoanAmountError("");
     loanRequestKey.current = null;
     setOtherJewelleryType("");
@@ -529,8 +538,84 @@ export default function CreateLoan() {
     if (goldImageInput.current) goldImageInput.current.value = "";
   };
 
+  const isLoanTabComplete = (tabId) => {
+    if (tabId === "customer") return Boolean(customer);
+    if (tabId === "jewellery") {
+      const grossWeight = Number(form.gross_weight);
+      const stoneWeight = Number(form.stone_weight || 0);
+      const requestedAmount = Number(loanAmountInput);
+      return Boolean(
+        form.jewellery_type
+        && form.gold_purity
+        && grossWeight > 0
+        && stoneWeight >= 0
+        && stoneWeight < grossWeight
+        && (form.jewellery_type !== "Other" || otherJewelleryType.trim())
+        && (loanRecord || appliedGoldRate > 0)
+        && Number.isFinite(requestedAmount)
+        && requestedAmount > 0
+      );
+    }
+    if (tabId === "terms") {
+      return Boolean(
+        form.interest_type
+        && (form.interest_type === "fixed"
+          ? Number(form.fixed_interest_amount) > 0
+          : String(form.interest_rate).trim() !== ""
+            && Number.isFinite(Number(form.interest_rate))
+            && Number(form.interest_rate) >= 0)
+        && form.interest_frequency
+        && (form.interest_frequency !== "custom_period" || Number(form.custom_period_days) > 0)
+        && (form.interest_type !== "compound" || form.compounding_frequency)
+        && form.interest_calculation_start_date
+        && form.loan_status
+        && form.loan_date
+        && form.maturity_date
+        && form.payment_frequency
+      );
+    }
+    return true;
+  };
+
+  const validateLoanTab = (tabId) => {
+    if (tabId === "customer" && !customer) {
+      toast.error("Select a registered customer before continuing.");
+      return false;
+    }
+    const requiredFields = loanFormRef.current?.querySelectorAll(`[data-loan-tab="${tabId}"] [required]`) || [];
+    for (const field of requiredFields) {
+      if (!field.checkValidity()) {
+        field.reportValidity();
+        return false;
+      }
+    }
+    if (!isLoanTabComplete(tabId)) {
+      toast.error(`Complete the required fields in ${LOAN_TABS.find((tab) => tab.id === tabId)?.label || "this tab"} before continuing.`);
+      return false;
+    }
+    return true;
+  };
+
+  const moveToLoanTab = (tabId) => {
+    const currentIndex = LOAN_TABS.findIndex((tab) => tab.id === activeLoanTab);
+    const targetIndex = LOAN_TABS.findIndex((tab) => tab.id === tabId);
+    if (targetIndex <= currentIndex) {
+      setActiveLoanTab(tabId);
+      return;
+    }
+    if (targetIndex === currentIndex + 1 && validateLoanTab(activeLoanTab)) {
+      setActiveLoanTab(tabId);
+    }
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
+    const firstIncompleteTab = LOAN_TABS.find((tab) => !isLoanTabComplete(tab.id));
+    if (firstIncompleteTab) {
+      setActiveLoanTab(firstIncompleteTab.id);
+      toast.error(`Complete the required fields in ${firstIncompleteTab.label} before saving.`);
+      return;
+    }
     if (!customer || loadingCustomer) {
       toast.error("Select a registered customer before saving the loan.");
       return;
@@ -711,9 +796,31 @@ export default function CreateLoan() {
         </div>
       </header>
 
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2 lg:items-stretch lg:gap-6">
+      <form ref={loanFormRef} onSubmit={handleSubmit} className="space-y-5">
+        <nav aria-label="Create loan steps" role="tablist" className="flex gap-1 overflow-x-auto rounded-xl border border-emerald-100 bg-white p-1.5 shadow-sm">
+          {LOAN_TABS.map((tab, index) => {
+            const active = activeLoanTab === tab.id;
+            const currentIndex = LOAN_TABS.findIndex((item) => item.id === activeLoanTab);
+            return (
+              <button
+                key={tab.id}
+                id={`loan-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-controls={`loan-panel-${tab.id}`}
+                disabled={index > currentIndex + 1}
+                onClick={() => moveToLoanTab(tab.id)}
+                className={`shrink-0 rounded-lg px-3 py-2.5 text-xs font-bold transition sm:px-4 sm:text-sm ${active ? "bg-[#064A41] text-white shadow-sm" : "text-slate-600 hover:bg-emerald-50 hover:text-emerald-900 disabled:cursor-not-allowed disabled:opacity-40"}`}
+              >
+                <span className="mr-2 inline-grid h-5 w-5 place-items-center rounded-full bg-black/10 text-[11px]">{index + 1}</span>
+                {tab.label}
+              </button>
+            );
+          })}
+        </nav>
         <div className="contents">
-        <section className="order-1 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)] sm:p-6 lg:col-span-2">
+        {activeLoanTab === "customer" && <section id="loan-panel-customer" role="tabpanel" aria-labelledby="loan-tab-customer" data-loan-tab="customer" className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)] sm:p-6">
           <div className="mb-5 flex items-center gap-3 border-b border-slate-100 pb-4">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-sm font-black text-[#006b62]">01</span>
             <div>
@@ -824,9 +931,9 @@ export default function CreateLoan() {
               )}
             </div>
           )}
-        </section>
+        </section>}
 
-        <section className="order-3 h-full rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)] sm:p-6 lg:col-start-1 lg:row-start-3">
+        {activeLoanTab === "terms" && <section id="loan-panel-terms" role="tabpanel" aria-labelledby="loan-tab-terms" data-loan-tab="terms" className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)] sm:p-6">
           <div className="mb-5 flex items-center gap-3 border-b border-slate-100 pb-4">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-sky-50 text-sm font-black text-sky-700">03</span>
             <div>
@@ -867,8 +974,8 @@ export default function CreateLoan() {
                 : "Enter the authorized custom rate and record the governing terms in Notes."}
             </p>
           )}
-        </section>
-        <section className="order-5 rounded-2xl border border-amber-200/80 bg-gradient-to-br from-amber-50/70 to-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)] sm:p-6 lg:col-span-2">
+        </section>}
+        {activeLoanTab === "review" && <section id="loan-panel-review" role="tabpanel" aria-labelledby="loan-tab-review" className="rounded-2xl border border-amber-200/80 bg-gradient-to-br from-amber-50/70 to-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)] sm:p-6">
           <div className="mb-5 flex items-center gap-3 border-b border-amber-100 pb-4">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-100 text-sm font-black text-amber-800">05</span>
             <div>
@@ -910,11 +1017,11 @@ export default function CreateLoan() {
               </div>
             </div>
           ) : <p className="text-sm text-slate-500">Enter the loan amount, interest rate, and dates to see the estimate.</p>}
-        </section>
+        </section>}
         </div>
 
         <div className="contents">
-        <section className="order-2 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)] sm:p-6 lg:col-span-2 lg:row-start-2">
+        {activeLoanTab === "jewellery" && <section id="loan-panel-jewellery" role="tabpanel" aria-labelledby="loan-tab-jewellery" data-loan-tab="jewellery" className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)] sm:p-6">
           <div className="mb-5 flex items-center gap-3 border-b border-slate-100 pb-4">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-sm font-black text-amber-700">02</span>
             <div>
@@ -1080,9 +1187,9 @@ export default function CreateLoan() {
               )}
             </div>
           </div>
-        </section>
+        </section>}
 
-        <section className="order-4 h-full rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)] sm:p-6 lg:col-start-2 lg:row-start-3">
+        {activeLoanTab === "terms" && <section data-loan-tab="terms" className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)] sm:p-6">
           <div className="mb-5 flex items-center gap-3 border-b border-slate-100 pb-4">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-50 text-sm font-black text-violet-700">04</span>
             <div>
@@ -1097,15 +1204,27 @@ export default function CreateLoan() {
             <FormSelect label="Payment Frequency" name="payment_frequency" form={form} onChange={handleChange} options={PAYMENT_FREQUENCIES} required />
           </div>
           <label className={`${labelClass} mt-4`}>Notes<textarea className={fieldClass} name="notes" rows="3" maxLength="5000" value={form.notes} onChange={handleChange} placeholder="Enter any additional loan notes (optional)" /></label>
-        </section>
+        </section>}
         </div>
 
-        <div className="sticky bottom-3 z-10 order-6 flex flex-wrap justify-end gap-2 rounded-2xl border border-slate-200/90 bg-white/95 p-3 shadow-xl shadow-slate-900/10 backdrop-blur-md sm:p-4 lg:col-span-2">
+        <div className="sticky bottom-3 z-10 flex flex-wrap justify-between gap-2 rounded-2xl border border-slate-200/90 bg-white/95 p-3 shadow-xl shadow-slate-900/10 backdrop-blur-md sm:p-4">
+          <div className="flex gap-2">
+            {activeLoanTab !== LOAN_TABS[0].id && (
+              <button type="button" onClick={() => moveToLoanTab(LOAN_TABS[LOAN_TABS.findIndex((tab) => tab.id === activeLoanTab) - 1].id)} disabled={saving} className="min-h-11 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50">Previous</button>
+            )}
+            {activeLoanTab !== LOAN_TABS[LOAN_TABS.length - 1].id && (
+              <button type="button" onClick={() => moveToLoanTab(LOAN_TABS[LOAN_TABS.findIndex((tab) => tab.id === activeLoanTab) + 1].id)} disabled={saving} className="min-h-11 rounded-xl bg-[#064A41] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#087263] disabled:opacity-50">Continue</button>
+            )}
+          </div>
+          <div className="flex flex-wrap justify-end gap-2">
           <button type="button" onClick={() => navigate("/admin/loans/allloans")} disabled={saving} className="min-h-11 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
           {!loanRecord && <button type="button" onClick={handleReset} disabled={saving} className="min-h-11 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50">Reset</button>}
-          <button type="submit" disabled={saving || compressingGoldImage || loadingCustomer || !customer || interestTypes.length === 0} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#064A41] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#087263] focus:outline-none focus:ring-4 focus:ring-emerald-700/20 disabled:cursor-not-allowed disabled:opacity-50">
-            <FiCheck /> {saving ? (loanRecord ? "Updating Loan..." : "Saving Loan...") : (loanRecord ? "Update Loan" : "Save Loan")}
-          </button>
+          {activeLoanTab === LOAN_TABS[LOAN_TABS.length - 1].id && (
+            <button type="submit" disabled={saving || compressingGoldImage || loadingCustomer || !customer || interestTypes.length === 0} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#064A41] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#087263] focus:outline-none focus:ring-4 focus:ring-emerald-700/20 disabled:cursor-not-allowed disabled:opacity-50">
+              <FiCheck /> {saving ? (loanRecord ? "Updating Loan..." : "Saving Loan...") : (loanRecord ? "Update Loan" : "Save Loan")}
+            </button>
+          )}
+          </div>
         </div>
       </form>
     </main>

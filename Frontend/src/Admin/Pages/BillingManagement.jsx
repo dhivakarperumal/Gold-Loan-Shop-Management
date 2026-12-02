@@ -1410,15 +1410,14 @@ export default function BillingManagement() {
                     <th className="px-4 py-4">Payment Method</th>
                     <th className="px-4 py-4">Date</th>
                     <th className="px-4 py-4 text-right">Total</th>
-                    <th className="px-4 py-4 text-right">Paid / Due</th>
                     <th className="px-4 py-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {loading ? (
-                    <tr><td colSpan="10" className="px-4 py-12 text-center text-sm text-slate-500">Loading bills...</td></tr>
+                    <tr><td colSpan="9" className="px-4 py-12 text-center text-sm text-slate-500">Loading bills...</td></tr>
                   ) : visibleBills.length === 0 ? (
-                    <tr><td colSpan="10" className="px-4 py-12 text-center text-sm text-slate-500">{bills.length === 0 ? "No bills yet. Create your first bill." : "No bills match your search or payment filter."}</td></tr>
+                    <tr><td colSpan="9" className="px-4 py-12 text-center text-sm text-slate-500">{bills.length === 0 ? "No bills yet. Create your first bill." : "No bills match your search or payment filter."}</td></tr>
                   ) : paginatedBills.map((bill, index) => {
                     const billCustomers = decodeArray(bill.customers);
                     const billProducts = decodeArray(bill.products);
@@ -1432,7 +1431,6 @@ export default function BillingManagement() {
                         <td className="px-4 py-4 text-slate-600">{bill.payment_method || "Not specified"}</td>
                         <td className="px-4 py-4 text-slate-500">{bill.created_at ? new Date(bill.created_at).toLocaleDateString("en-IN") : "—"}</td>
                         <td className="px-4 py-4 text-right font-bold text-slate-900">{currency(bill.total_amount)}</td>
-                        <td className="px-4 py-4 text-right"><span className="block font-semibold text-emerald-700">{currency(bill.paid_amount)}</span><span className="mt-1 block text-xs text-slate-500">Due {currency(bill.balance_due)}</span></td>
                         <td className="px-4 py-4">
                           <div className="flex justify-end gap-1">
                             <button type="button" onClick={() => setViewingBill(bill)} className="rounded-md p-2 text-sky-700 hover:bg-sky-50" aria-label={`View bill ${bill.invoice_no}`} title="View"><FiEye /></button>
@@ -1472,7 +1470,7 @@ export default function BillingManagement() {
                         <p className="text-slate-500">{billProducts.length} item{billProducts.length === 1 ? "" : "s"} · {bill.created_at ? new Date(bill.created_at).toLocaleDateString("en-IN") : "—"}</p>
                         <p className="text-xs text-slate-600">Method: {bill.payment_method || "Not specified"}</p>
                         <p className="text-lg font-extrabold text-slate-900">{currency(bill.total_amount)}</p>
-                        <p className="text-xs text-slate-600">Paid {currency(bill.paid_amount)} · Due {currency(bill.balance_due)}</p>
+                        <p className="text-xs text-slate-600">Paid {currency(bill.paid_amount)}</p>
                       </div>
                       <div className="mt-3 flex justify-end gap-1 border-t border-slate-100 pt-2">
                         <button type="button" onClick={() => setViewingBill(bill)} className="rounded-md p-2 text-sky-700 hover:bg-sky-50" aria-label={`View bill ${bill.invoice_no}`} title="View"><FiEye /></button>
@@ -1848,7 +1846,6 @@ export default function BillingManagement() {
               <div className="flex justify-between text-slate-600"><span>GST</span><span>{currency(viewingBill.gst_amount)}</span></div>
               <div className="flex justify-between border-t border-slate-200 pt-2 text-lg font-extrabold text-slate-900"><span>Total</span><span>{currency(viewingBill.total_amount)}</span></div>
               <div className="flex justify-between text-emerald-700"><span>Paid</span><span>{currency(viewingBill.paid_amount)}</span></div>
-              <div className="flex justify-between font-bold text-rose-700"><span>Balance due</span><span>{currency(viewingBill.balance_due)}</span></div>
             </div>
           </section>
         </div>
