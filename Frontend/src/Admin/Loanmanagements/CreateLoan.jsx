@@ -458,6 +458,11 @@ export default function CreateLoan() {
     [form, loanAmountMode, calculatedLoanAmount]
   );
   const selectCustomer = async (selected) => {
+    const hasActiveLoan = Number(selected.has_active_loan) === 1;
+    if (hasActiveLoan) {
+      toast.error("This customer already has an active loan and cannot receive another loan yet.");
+      return;
+    }
     setCustomer(selected);
     setCustomerQuery(`${selected.customer_code || selected.id} · ${selected.full_name}`);
     setShowCustomerMenu(false);
@@ -467,7 +472,7 @@ export default function CreateLoan() {
         api.get(`/customers/${selected.id}`),
         api.get(`/customers/${selected.id}/loans`)
       ]);
-      setCustomer(customerResponse.data);
+      setCustomer({ ...customerResponse.data, has_active_loan: hasActiveLoan });
       setCustomerLoans(loansResponse.data);
     } catch (error) {
       console.error("Failed to load selected customer details:", error);
@@ -529,6 +534,10 @@ export default function CreateLoan() {
     event.preventDefault();
     if (!customer || loadingCustomer) {
       toast.error("Select a registered customer before saving the loan.");
+      return;
+    }
+    if (!loanRecord && customer.has_active_loan) {
+      toast.error("This customer already has an active loan and cannot receive another loan yet.");
       return;
     }
     const gross = Number(form.gross_weight);
@@ -612,7 +621,8 @@ export default function CreateLoan() {
       navigate(`/admin/loans/details/${response.data.id}`);
     } catch (error) {
       console.error(loanRecord ? "Failed to update loan:" : "Failed to create loan:", error);
-      if (!loanRecord && error.response?.status === 409) {
+      if (!loanRecord && error.response?.status === 409
+        && error.response?.data?.message?.includes("Insufficient available funds")) {
         setLoanAmountError(error.response?.data?.message || "Insufficient available funds.");
       }
       toast.error(error.response?.data?.message || `Could not ${loanRecord ? "update" : "create"} loan. Please try again.`);
@@ -751,20 +761,28 @@ export default function CreateLoan() {
                   </div>
                 ) : filteredCustomers.length === 0 ? (
                   <p className="p-3 text-sm text-slate-500">No customers match your search.</p>
-                ) : filteredCustomers.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => selectCustomer(item)}
-                    className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-emerald-50"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-semibold text-slate-800">{item.full_name}</span>
-                      <span className="block text-xs text-slate-500">{item.customer_code || `ID ${item.id}`} · {item.mobile}</span>
-                    </span>
-                    <span className="shrink-0 text-xs text-slate-400">ID {item.id}</span>
-                  </button>
-                ))}
+                ) : filteredCustomers.map((item) => {
+                  const hasActiveLoan = Number(item.has_active_loan) === 1;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => selectCustomer(item)}
+                      disabled={hasActiveLoan}
+                      className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition ${
+                        hasActiveLoan ? "cursor-not-allowed bg-slate-50 opacity-60" : "hover:bg-emerald-50"
+                      }`}
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold text-slate-800">{item.full_name}</span>
+                        <span className="block text-xs text-slate-500">{item.customer_code || `ID ${item.id}`} · {item.mobile}</span>
+                      </span>
+                      <span className={`shrink-0 text-xs ${hasActiveLoan ? "font-semibold text-amber-700" : "text-slate-400"}`}>
+                        {hasActiveLoan ? "Active loan" : `ID ${item.id}`}
+                      </span>
+                    </button>
+                  );
+                })}
                         {customers.length > 0 && (
                   <Link to="/admin/loans/customermanagement" className="flex items-center gap-2 border-t border-slate-100 px-3 py-2.5 text-sm font-bold text-[#008577] hover:bg-emerald-50">
                     <FiUserPlus /> + Add New Customer
