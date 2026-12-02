@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FiArrowLeft, FiCalendar, FiChevronDown, FiChevronLeft, FiChevronRight, FiCheckCircle, FiCreditCard, FiDollarSign, FiDownload, FiEdit2, FiEye, FiGrid, FiImage, FiList, FiPlus, FiPrinter, FiRepeat, FiSave, FiSearch, FiTrash2, FiUpload, FiX } from "react-icons/fi";
+import { FiArrowLeft, FiCalendar, FiChevronDown, FiChevronLeft, FiChevronRight, FiCheckCircle, FiCreditCard, FiDollarSign, FiDownload, FiEdit2, FiEye, FiFileText, FiGrid, FiImage, FiList, FiPlus, FiPrinter, FiRepeat, FiSave, FiSearch, FiTrash2, FiUpload, FiX } from "react-icons/fi";
 import { toast } from "react-hot-toast";
 import api from "../../api";
 import DateRangeFilter from "../Components/DateRangeFilter";
@@ -577,7 +577,9 @@ export default function BillingManagement() {
   const [products, setProducts] = useState([]);
   const [productToAdd, setProductToAdd] = useState({ ...EMPTY_PRODUCT });
   const [gstRateInput, setGstRateInput] = useState("0");
+  const [taxMode, setTaxMode] = useState("exclusive");
   const [discountInput, setDiscountInput] = useState("");
+  const [cashCollectedInput, setCashCollectedInput] = useState("");
   const [exchanges, setExchanges] = useState([]);
   const [paymentType, setPaymentType] = useState("FULL_PAYMENT");
   const [paymentMethod, setPaymentMethod] = useState("Cash");
@@ -831,10 +833,19 @@ export default function BillingManagement() {
     && discountAmount + exchangeCredit <= subtotal;
   const gstRate = gstRateInput.trim() === "" ? 0 : Number(gstRateInput);
   const validGst = Number.isFinite(gstRate) && gstRate >= 0 && gstRate <= 100;
+  const taxableAmount = Math.max(0, subtotal - discountAmount - exchangeCredit);
   const gst = validGst && validDiscount
-    ? Math.round(Math.max(0, subtotal - discountAmount - exchangeCredit) * gstRate) / 100
+    ? Math.round(taxableAmount * (taxMode === "inclusive" ? gstRate / (100 + gstRate) : gstRate / 100) * 100) / 100
     : 0;
-  const total = Math.round((subtotal - discountAmount - exchangeCredit + gst) * 100) / 100;
+  const total = Math.round((taxableAmount + (taxMode === "inclusive" ? 0 : gst)) * 100) / 100;
+  const cashCollected = cashCollectedInput.trim() === "" ? 0 : Number(cashCollectedInput);
+  const validCashCollected = Number.isFinite(cashCollected)
+    && cashCollected >= 0
+    && cashCollected <= total;
+  const balanceDue = Math.round(Math.max(0, total - cashCollected) * 100) / 100;
+  useEffect(() => {
+    if (!editingBillId) setCashCollectedInput(String(total));
+  }, [editingBillId, total]);
   const totalBilled = bills.reduce((sum, bill) => sum + (Number(bill.total_amount) || 0), 0);
   const todayBilled = bills.reduce((sum, bill) => {
     if (!bill.created_at || new Date(bill.created_at).toLocaleDateString("en-CA") !== todayKey) return sum;
@@ -1069,7 +1080,9 @@ export default function BillingManagement() {
     setProducts([]);
     setProductToAdd({ ...EMPTY_PRODUCT });
     setGstRateInput("0");
+    setTaxMode("exclusive");
     setDiscountInput("");
+    setCashCollectedInput("");
     setExchanges([]);
     setPaymentType("FULL_PAYMENT");
     setPaymentMethod("Cash");
@@ -1083,8 +1096,9 @@ export default function BillingManagement() {
     const billDiscount = Number(bill.discount_amount) || 0;
     const exchangeTotal = billExchanges.reduce((sum, exchange) => sum + (Number(exchange.credit_amount) || 0), 0);
     const taxableSubtotal = Math.max(0, billSubtotal - billDiscount - exchangeTotal);
+    const savedTaxMode = bill.tax_mode === "inclusive" ? "inclusive" : "exclusive";
     const savedGstRate = taxableSubtotal > 0
-      ? Math.round((Number(bill.gst_amount || 0) / taxableSubtotal) * 10000) / 100
+      ? Math.round((Number(bill.gst_amount || 0) / (savedTaxMode === "inclusive" ? taxableSubtotal - Number(bill.gst_amount || 0) : taxableSubtotal)) * 10000) / 100
       : 0;
 
     setEditingBillId(bill.id);
@@ -1105,7 +1119,9 @@ export default function BillingManagement() {
     setPaymentType(bill.payment_type);
     setPaymentMethod(PAYMENT_METHODS.includes(bill.payment_method) ? bill.payment_method : "Cash");
     setGstRateInput(String(savedGstRate));
+    setTaxMode(savedTaxMode);
     setDiscountInput(billDiscount ? String(billDiscount) : "");
+    setCashCollectedInput(String(Number(bill.paid_amount) || 0));
     setShowForm(true);
   };
 
@@ -1207,6 +1223,10 @@ export default function BillingManagement() {
       toast.error("Enter a valid GST percentage between 0 and 100.");
       return;
     }
+    if (!validCashCollected) {
+      toast.error("Cash collected cannot exceed the total bill.");
+      return;
+    }
     setSaving(true);
     try {
       const billingPayload = {
@@ -1229,7 +1249,9 @@ export default function BillingManagement() {
         payment_type: paymentType,
         payment_method: paymentMethod,
         gst_rate: gstRate,
-        discount_amount: discountAmount
+        tax_mode: taxMode,
+        discount_amount: discountAmount,
+        paid_amount: validCashCollected ? cashCollected : 0
       };
       if (editingBillId) {
         await api.put(`/billings/${editingBillId}`, billingPayload);
@@ -1696,48 +1718,109 @@ export default function BillingManagement() {
             )}
           </section>
 
-          <section className="ml-auto max-w-lg space-y-3 rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
-            <h2 className="font-bold text-slate-900">Bill Summary</h2>
-            <div className="flex justify-between text-sm text-slate-600"><span>Sub-Total</span><span>{currency(subtotal)}</span></div>
-            <label className="flex items-center justify-between gap-4 text-sm font-medium text-slate-600">
-              Discount (₹)
-              <input
-                className={`${inputClass} mt-0 max-w-40 text-right`}
-                type="number"
-                min="0"
-                max={subtotal}
-                step="0.01"
-                value={discountInput}
-                onChange={(event) => setDiscountInput(event.target.value)}
-                placeholder="0.00"
-                aria-invalid={!validDiscount}
-              />
-            </label>
-            {!validDiscount && <p className="text-xs font-semibold text-rose-600">Discount and exchange credit cannot exceed the products subtotal.</p>}
-            {paymentType === "EXCHANGE_GOLD" && <div className="flex justify-between text-sm text-amber-700"><span>Exchange Amount</span><span>−{currency(exchangeCredit)}</span></div>}
-            <label className="flex items-center justify-between gap-4 text-sm font-medium text-slate-600">
-              GST Rate (%)
-              <input
-                className={`${inputClass} mt-0 max-w-40 text-right`}
-                type="number"
-                min="0"
-                max="100"
-                step="0.01"
-                value={gstRateInput}
-                onChange={(event) => setGstRateInput(event.target.value)}
-                placeholder="0"
-                aria-invalid={!validGst}
-              />
-            </label>
-            <div className="flex justify-between text-sm text-slate-600">
-              <span>GST Amount ({gstRateInput || "0"}%)</span>
-              <span>{validDiscount && validGst ? currency(gst) : "—"}</span>
+          <section className="ml-auto w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_16px_40px_rgba(15,23,42,0.12)]">
+            <div className="flex items-center justify-between bg-gradient-to-r from-[#00655d] to-[#0b7d72] px-6 py-5 text-white">
+              <div>
+                <p className="text-[11px] font-black uppercase tracking-[0.22em] text-white/75">Final review</p>
+                <h2 className="mt-1 text-xl font-black">Bill Summary</h2>
+              </div>
+              <span className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 bg-white/10">
+                <FiFileText size={21} aria-hidden="true" />
+              </span>
             </div>
-            <div className="flex justify-between border-t border-slate-100 pt-3 text-lg font-extrabold text-slate-900"><span>Total Bill</span><span>{validDiscount && validGst ? currency(total) : "—"}</span></div>
-            {paymentType === "EXCHANGE_GOLD" && exchangeCredit > subtotal && <p className="text-xs font-semibold text-rose-600">Exchange amount cannot exceed subtotal.</p>}
+            <div className="space-y-4 p-6">
+              <div className="flex items-center justify-between text-base text-slate-600">
+                <span>Sub-Total</span>
+                <span className="font-medium text-slate-800">{currency(subtotal)}</span>
+              </div>
+              <label className="flex items-center justify-between gap-5 text-sm font-medium text-slate-600">
+                <span>Discount (₹)</span>
+                <input
+                  className="h-12 w-44 rounded-xl border border-slate-200 bg-white px-4 text-right text-base font-semibold text-slate-500 outline-none transition focus:border-[#008577] focus:ring-2 focus:ring-emerald-100"
+                  type="number"
+                  min="0"
+                  max={subtotal}
+                  step="0.01"
+                  value={discountInput}
+                  onChange={(event) => setDiscountInput(event.target.value)}
+                  placeholder="0.00"
+                  aria-invalid={!validDiscount}
+                />
+              </label>
+              {!validDiscount && <p className="text-xs font-semibold text-rose-600">Discount and exchange credit cannot exceed the products subtotal.</p>}
+              {paymentType === "EXCHANGE_GOLD" && <div className="flex justify-between text-sm text-emerald-700"><span>Exchange Amount</span><span>−{currency(exchangeCredit)}</span></div>}
+              <div className="flex justify-between text-sm font-medium text-emerald-700">
+                <span>Discount applied</span>
+                <span>−{currency(validDiscount ? discountAmount : 0)}</span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-4 sm:grid-cols-2">
+                <label className="text-sm font-medium text-slate-600">
+                  <span>GST percentage</span>
+                  <span className="mt-2 flex h-12 items-center rounded-xl border border-slate-200 bg-white px-3 focus-within:border-[#008577] focus-within:ring-2 focus-within:ring-emerald-100">
+                    <input
+                      className="min-w-0 flex-1 bg-transparent text-right text-base font-semibold text-slate-800 outline-none"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      value={gstRateInput}
+                      onChange={(event) => setGstRateInput(event.target.value)}
+                      placeholder="0"
+                      aria-invalid={!validGst}
+                    />
+                    <span className="ml-2 font-bold text-slate-400">%</span>
+                  </span>
+                </label>
+                <label className="text-sm font-medium text-slate-600">
+                  <span>Tax mode</span>
+                  <select
+                    value={taxMode}
+                    onChange={(event) => setTaxMode(event.target.value)}
+                    className="mt-2 h-12 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-800 outline-none"
+                    aria-label="Tax mode"
+                  >
+                    <option value="exclusive">Tax Exclusive</option>
+                    <option value="inclusive">Tax Inclusive</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="flex justify-between text-sm text-slate-600">
+                <span>GST ({gstRateInput || "0"}%, Tax {taxMode === "inclusive" ? "Inclusive" : "Exclusive"})</span>
+                <span>{validDiscount && validGst ? currency(gst) : "—"}</span>
+              </div>
+              <div className="flex items-center justify-between rounded-2xl border border-emerald-100 bg-emerald-50/70 px-5 py-4">
+                <div>
+                  <p className="text-sm font-black uppercase tracking-wide text-slate-700">Total Bill</p>
+                  <p className="mt-1 text-xs text-slate-500">Including applicable taxes</p>
+                </div>
+                <p className="text-2xl font-black text-[#00695C]">{validDiscount && validGst ? currency(total) : "—"}</p>
+              </div>
+              <label className="flex items-center justify-between gap-5 text-sm font-medium text-slate-600">
+                <span>Cash collected now</span>
+                <input
+                  className="h-12 w-44 rounded-xl border border-slate-200 bg-white px-4 text-right text-base font-semibold text-slate-800 outline-none transition focus:border-[#008577] focus:ring-2 focus:ring-emerald-100"
+                  type="number"
+                  min="0"
+                  max={total}
+                  step="0.01"
+                  value={cashCollectedInput}
+                  onChange={(event) => setCashCollectedInput(event.target.value)}
+                  placeholder="0.00"
+                  aria-invalid={!validCashCollected}
+                />
+              </label>
+              {!validCashCollected && <p className="text-xs font-semibold text-rose-600">Cash collected cannot exceed the total bill.</p>}
+              <div className="flex justify-between border-t border-slate-100 pt-4 text-base font-extrabold text-slate-900">
+                <span>Balance Due</span>
+                <span>{validDiscount && validGst && validCashCollected ? currency(balanceDue) : "—"}</span>
+              </div>
+              {paymentType === "EXCHANGE_GOLD" && exchangeCredit > subtotal && <p className="text-xs font-semibold text-rose-600">Exchange amount cannot exceed subtotal.</p>}
+            </div>
           </section>
           <footer className="flex justify-end">
-            <button type="submit" disabled={saving || !validGst || !validDiscount || (paymentType === "EXCHANGE_GOLD" && exchangeCredit > subtotal)} className="inline-flex items-center gap-2 rounded-lg bg-[#00695C] px-5 py-3 text-sm font-bold text-white hover:bg-[#008577] disabled:cursor-not-allowed disabled:opacity-60"><FiSave />{saving ? (editingBillId ? "Updating Bill..." : "Saving Bill...") : (editingBillId ? "Update Bill" : "Save Bill")}</button>
+            <button type="submit" disabled={saving || !validGst || !validDiscount || !validCashCollected || (paymentType === "EXCHANGE_GOLD" && exchangeCredit > subtotal)} className="inline-flex items-center gap-2 rounded-lg bg-[#00695C] px-5 py-3 text-sm font-bold text-white hover:bg-[#008577] disabled:cursor-not-allowed disabled:opacity-60"><FiSave />{saving ? (editingBillId ? "Updating Bill..." : "Saving Bill...") : (editingBillId ? "Update Bill" : "Save Bill")}</button>
           </footer>
         </form>
       )}

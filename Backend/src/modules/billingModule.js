@@ -13,6 +13,7 @@ async function initializeBillingModule() {
       exchanges JSON NOT NULL,
       payment_type ENUM('FULL_PAYMENT', 'EXCHANGE_GOLD') NOT NULL,
       payment_method VARCHAR(40) NOT NULL DEFAULT 'Not specified',
+      tax_mode ENUM('exclusive', 'inclusive') NOT NULL DEFAULT 'exclusive',
       sub_total DECIMAL(12,2) NOT NULL,
       discount_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
       gst_amount DECIMAL(12,2) NOT NULL,
@@ -36,6 +37,10 @@ async function initializeBillingModule() {
   const [paymentMethodColumns] = await pool.query("SHOW COLUMNS FROM billings LIKE 'payment_method'");
   if (paymentMethodColumns.length === 0) {
     await pool.query("ALTER TABLE billings ADD COLUMN payment_method VARCHAR(40) NOT NULL DEFAULT 'Not specified' AFTER payment_type");
+  }
+  const [taxModeColumns] = await pool.query("SHOW COLUMNS FROM billings LIKE 'tax_mode'");
+  if (taxModeColumns.length === 0) {
+    await pool.query("ALTER TABLE billings ADD COLUMN tax_mode ENUM('exclusive', 'inclusive') NOT NULL DEFAULT 'exclusive' AFTER payment_method");
   }
   await pool.query(`
     CREATE TABLE IF NOT EXISTS billing_payments (
@@ -95,7 +100,7 @@ async function listBillings(dateRange = {}) {
   addDateRangeCondition(conditions, values, 'created_at', dateRange);
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const [rows] = await pool.execute(`
-    SELECT id, invoice_no, customers, products, exchanges, payment_type, payment_method,
+    SELECT id, invoice_no, customers, products, exchanges, payment_type, payment_method, tax_mode,
       sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due, created_at
     FROM billings ${where}
     ORDER BY created_at DESC, id DESC
@@ -105,7 +110,7 @@ async function listBillings(dateRange = {}) {
 
 async function getBillingById(id) {
   const [rows] = await pool.execute(
-    `SELECT id, invoice_no, customers, products, exchanges, payment_type, payment_method,
+    `SELECT id, invoice_no, customers, products, exchanges, payment_type, payment_method, tax_mode,
       sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due, created_at
      FROM billings WHERE id = ?`,
     [id]
@@ -130,8 +135,8 @@ async function getBillingProductsByIds(productIds) {
 async function createBilling(billing) {
   const [result] = await pool.execute(
     `INSERT INTO billings
-      (invoice_no, customers, products, exchanges, payment_type, payment_method, sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (invoice_no, customers, products, exchanges, payment_type, payment_method, tax_mode, sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       billing.invoice_no,
       JSON.stringify(billing.customers),
@@ -139,12 +144,13 @@ async function createBilling(billing) {
       JSON.stringify(billing.exchanges),
       billing.payment_type,
       billing.payment_method || 'Cash',
+      billing.tax_mode || 'exclusive',
       billing.sub_total,
       billing.discount_amount,
       billing.gst_amount,
       billing.total_amount,
-      billing.total_amount,
-      0
+      billing.paid_amount == null ? billing.total_amount : billing.paid_amount,
+      billing.balance_due == null ? 0 : billing.balance_due
     ]
   );
   return getBillingById(result.insertId);
@@ -154,8 +160,8 @@ async function updateBilling(id, billing) {
   await pool.execute(
     `UPDATE billings
      SET customers = ?, products = ?, exchanges = ?, payment_type = ?, payment_method = ?,
-       sub_total = ?, discount_amount = ?, gst_amount = ?, total_amount = ?,
-       balance_due = GREATEST(? - paid_amount, 0)
+       tax_mode = ?, sub_total = ?, discount_amount = ?, gst_amount = ?, total_amount = ?,
+         paid_amount = ?, balance_due = ?
      WHERE id = ?`,
     [
       JSON.stringify(billing.customers),
@@ -163,11 +169,13 @@ async function updateBilling(id, billing) {
       JSON.stringify(billing.exchanges),
       billing.payment_type,
       billing.payment_method || 'Cash',
+      billing.tax_mode || 'exclusive',
       billing.sub_total,
       billing.discount_amount,
       billing.gst_amount,
       billing.total_amount,
-      billing.total_amount,
+      billing.paid_amount,
+      billing.balance_due,
       id
     ]
   );

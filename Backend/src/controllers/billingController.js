@@ -13,6 +13,7 @@ const { parseDateRange } = require('../utils/dateRange');
 
 const PAYMENT_TYPES = new Set(['FULL_PAYMENT', 'EXCHANGE_GOLD']);
 const PAYMENT_METHODS = new Set(['Cash', 'UPI', 'Card', 'Bank Transfer', 'Cheque', 'Other']);
+const TAX_MODES = new Set(['exclusive', 'inclusive']);
 const MAX_ITEMS = 100;
 const GST_RATE = 0;
 
@@ -215,10 +216,18 @@ function normalizeBilling(body, currentRateSet = null) {
   if (!Number.isFinite(rawGstRate) || rawGstRate < 0 || rawGstRate > 100) {
     return { error: 'GST rate must be a valid percentage between 0 and 100' };
   }
+  const taxMode = body.tax_mode == null ? 'exclusive' : body.tax_mode;
+  if (!TAX_MODES.has(taxMode)) return { error: 'Select a valid tax mode' };
   const gstRate = Math.round(rawGstRate * 100) / 100;
   const netSubtotal = subTotal - discount.value - exchangeCredit;
-  const gstAmount = Math.round(netSubtotal * gstRate) / 100;
-  const totalAmount = Math.round((netSubtotal + gstAmount) * 100) / 100;
+  const gstAmount = Math.round(netSubtotal * (taxMode === 'inclusive' ? gstRate / (100 + gstRate) : gstRate / 100) * 100) / 100;
+  const totalAmount = Math.round((netSubtotal + (taxMode === 'inclusive' ? 0 : gstAmount)) * 100) / 100;
+  const paid = body.paid_amount == null || body.paid_amount === ''
+    ? { value: totalAmount }
+    : normalizeMoney(body.paid_amount, 'Cash collected', false);
+  if (paid.error) return paid;
+  if (paid.value > totalAmount) return { error: 'Cash collected cannot exceed the total bill' };
+  const balanceDue = Math.round(Math.max(0, totalAmount - paid.value) * 100) / 100;
   if (subTotal > 9999999999.99 || totalAmount > 9999999999.99) {
     return { error: 'Bill total exceeds the supported limit' };
   }
@@ -231,10 +240,13 @@ function normalizeBilling(body, currentRateSet = null) {
       exchanges,
       payment_type: paymentType,
       payment_method: paymentMethod,
+      tax_mode: taxMode,
       sub_total: subTotal,
       discount_amount: discount.value,
       gst_amount: gstAmount,
-      total_amount: totalAmount
+      total_amount: totalAmount,
+      paid_amount: paid.value,
+      balance_due: balanceDue
     }
   };
 }

@@ -144,6 +144,27 @@ test('accepts a custom GST rate and calculates the GST amount and total', () => 
   assert.equal(result.billing.total_amount, 15499.5);
 });
 
+test('calculates inclusive GST without adding tax on top of the bill total', () => {
+  const result = normalizeBilling(billingInput({ gst_rate: 18, tax_mode: 'inclusive' }));
+  assert.equal(result.error, undefined);
+  assert.equal(result.billing.tax_mode, 'inclusive');
+  assert.equal(result.billing.gst_amount, 2288.14);
+  assert.equal(result.billing.total_amount, 15000);
+});
+
+test('defaults cash collected to the total and rejects collection above the total', () => {
+  const fullPayment = normalizeBilling(billingInput({ gst_rate: 18 }));
+  assert.equal(fullPayment.billing.paid_amount, 17700);
+  assert.equal(fullPayment.billing.balance_due, 0);
+
+  const overpaid = normalizeBilling(billingInput({ paid_amount: 17700.01, gst_rate: 18 }));
+  assert.match(overpaid.error, /cash collected cannot exceed/i);
+});
+
+test('rejects unsupported tax modes', () => {
+  assert.match(normalizeBilling(billingInput({ tax_mode: 'somewhere-else' })).error, /tax mode/i);
+});
+
 test('applies a fixed discount before exchange credit and GST', () => {
   const result = normalizeBilling(billingInput({
     discount_amount: 1000,
