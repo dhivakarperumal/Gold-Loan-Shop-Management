@@ -9,7 +9,6 @@ import {
   User,
   LogOut,
   ChevronDown,
-  ShoppingBag,
   Package,
   X,
   AlertTriangle,
@@ -61,6 +60,8 @@ const pageTitles = {
   "/admin/products/stock/add": "Add Stock",
   "/admin/products": "Inventory",
   "/admin/billings": "Billing",
+  "/admin/tack-orders": "Create Take Order",
+  "/admin/tackAllOrders": "All Take Orders",
   "/admin/loans/customermanagement": "Customer Management",
   "/admin/loans/customers": "Customer Management",
   "/admin/loans/allloans": "All Loans",
@@ -135,6 +136,7 @@ const Header = ({ onMenuClick }) => {
   }, [showSearch]);
 
   const getPageTitle = () => {
+    if (/^\/admin\/loans\/customers\/[^/]+$/.test(location.pathname)) return "Customer Details";
     if (pageTitles[location.pathname]) return pageTitles[location.pathname];
     if (location.pathname.startsWith("/admin/enquiries/edit/")) return pageTitles["/admin/enquiries/edit"];
     if (/^\/admin\/products\/[^/]+$/.test(location.pathname)

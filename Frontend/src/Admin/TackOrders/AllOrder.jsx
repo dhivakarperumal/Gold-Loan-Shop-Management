@@ -260,7 +260,7 @@ export default function AllTackOrders() {
   const [dateRange, setDateRange] = useState(() => resolveDatePreset("today"));
   const [paymentFilter, setPaymentFilter] = useState("ALL");
   const [orderStatusFilter, setOrderStatusFilter] = useState("ALL");
-  const [viewMode, setViewMode] = useState("grid");
+  const [viewMode, setViewMode] = useState("table");
   const [retryCount, setRetryCount] = useState(0);
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
 

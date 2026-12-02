@@ -12,6 +12,13 @@ const inrWholeCurrencyFormatter = new Intl.NumberFormat("en-IN", {
   maximumFractionDigits: 2
 });
 
+const inrCompactCurrencyFormatter = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  notation: "compact",
+  maximumFractionDigits: 1
+});
+
 const inrAmountFormatter = new Intl.NumberFormat("en-IN", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2
@@ -31,6 +38,11 @@ export function formatCurrency(value) {
 export function formatCurrencyRounded(value) {
   const number = numericValue(value);
   return number == null ? "—" : inrWholeCurrencyFormatter.format(Math.round(number));
+}
+
+export function formatCompactCurrency(value) {
+  const number = numericValue(value);
+  return number == null ? "—" : inrCompactCurrencyFormatter.format(number);
 }
 
 export function formatAmount(value) {

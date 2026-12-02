@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 const { pool } = require('../config/db');
 const { insertTransaction } = require('./fundModule');
 const { addDateRangeCondition } = require('../utils/dateRange');
@@ -100,7 +101,7 @@ async function listBillings(dateRange = {}) {
   addDateRangeCondition(conditions, values, 'created_at', dateRange);
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const [rows] = await pool.execute(`
-    SELECT id, invoice_no, customers, products, exchanges, payment_type, payment_method, tax_mode,
+    SELECT id, invoice_no, customers, products, exchanges, payment_type, payment_method,
       sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due, created_at
     FROM billings ${where}
     ORDER BY created_at DESC, id DESC
@@ -110,7 +111,7 @@ async function listBillings(dateRange = {}) {
 
 async function getBillingById(id) {
   const [rows] = await pool.execute(
-    `SELECT id, invoice_no, customers, products, exchanges, payment_type, payment_method, tax_mode,
+    `SELECT id, invoice_no, customers, products, exchanges, payment_type, payment_method,
       sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due, created_at
      FROM billings WHERE id = ?`,
     [id]
@@ -154,6 +155,160 @@ async function createBilling(billing) {
     ]
   );
   return getBillingById(result.insertId);
+}
+
+function storedJSON(value) {
+  return typeof value === 'string' ? JSON.parse(value) : value;
+}
+
+function orderBillingError(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
+function billingFromTackOrder(order) {
+  const customer = storedJSON(order.customer);
+  const items = storedJSON(order.items);
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)
+    || !Array.isArray(items) || items.length < 1 || items.length > 100) {
+    throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Take order details are incomplete.');
+  }
+  const name = typeof customer.name === 'string' ? customer.name.trim() : '';
+  const phone = typeof customer.phone === 'string' ? customer.phone.trim() : '';
+  if (!name || !phone) {
+    throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Take order customer details are incomplete.');
+  }
+  const address = [
+    customer.address,
+    [customer.city, customer.district, customer.state, customer.pincode].filter(Boolean).join(', ')
+  ].filter(Boolean).join(', ');
+  const products = items.map((item) => {
+    const productId = Number(item.product_id);
+    const quantity = Number(item.quantity);
+    const price = Number(item.total_price);
+    if (!Number.isSafeInteger(productId) || productId < 1 || !Number.isSafeInteger(quantity)
+      || quantity < 1 || !Number.isFinite(price) || price < 0
+      || typeof item.product_name !== 'string' || !item.product_name.trim()) {
+      throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Take order product details are incomplete.');
+    }
+    return {
+      product_id: productId,
+      product_name: item.product_name.trim(),
+      category: item.category || 'Product',
+      purity: item.purity || '',
+      gross_weight: item.gross_weight ?? null,
+      net_gold_weight: item.net_gold_weight ?? null,
+      making_charge_type: item.making_charge_type || '',
+      making_charge: item.making_charge ?? null,
+      rate_per_gram: item.rate_per_gram ?? null,
+      rate_unit: 'gram',
+      gold_value: item.gold_value ?? null,
+      mrp: item.mrp ?? null,
+      offer_type: item.offer_type || 'None',
+      offer_price: item.offer_price ?? null,
+      discount_amount: item.discount_amount ?? 0,
+      tax_amount: item.tax_amount ?? 0,
+      images: item.image ? [item.image] : [],
+      quantity,
+      price
+    };
+  });
+  const subTotal = Number(order.sub_total);
+  const discountAmount = Number(order.discount_amount);
+  const gstAmount = Number(order.gst_amount);
+  const totalAmount = Number(order.total_amount);
+  const paidAmount = Number(order.advance_amount);
+  const lineTotal = Math.round((products.reduce((sum, product) => sum + product.price, 0) + Number.EPSILON) * 100) / 100;
+  const expectedTotal = Math.round((subTotal - discountAmount + gstAmount + Number.EPSILON) * 100) / 100;
+  if (![subTotal, discountAmount, gstAmount, totalAmount, paidAmount].every(Number.isFinite)
+    || [subTotal, discountAmount, gstAmount, totalAmount, paidAmount].some((value) => value < 0)
+    || Math.abs(lineTotal - subTotal) > 0.01 || Math.abs(expectedTotal - totalAmount) > 0.01
+    || paidAmount > totalAmount) {
+    throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Take order totals are invalid.');
+  }
+  const balanceDue = Math.round((totalAmount - paidAmount + Number.EPSILON) * 100) / 100;
+  return {
+    invoice_no: `BILL-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomUUID().slice(0, 8).toUpperCase()}`,
+    customers: [{
+      name,
+      phone,
+      email: customer.email || '',
+      address
+    }],
+    products,
+    exchanges: [],
+    payment_type: 'FULL_PAYMENT',
+    payment_method: 'Not specified',
+    sub_total: subTotal,
+    discount_amount: discountAmount,
+    gst_amount: gstAmount,
+    total_amount: totalAmount,
+    paid_amount: paidAmount,
+    balance_due: balanceDue
+  };
+}
+
+async function createBillingFromTackOrder(orderId) {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [orders] = await connection.execute(
+      'SELECT id, order_status, customer, items, sub_total, discount_amount, gst_amount, total_amount, advance_amount FROM tack_orders WHERE id = ? FOR UPDATE',
+      [orderId]
+    );
+    if (!orders.length) {
+      throw orderBillingError('TACK_ORDER_NOT_FOUND', 'Take order not found.');
+    }
+    const order = orders[0];
+    const [existingBills] = await connection.execute(
+      'SELECT id FROM billings WHERE tack_order_id = ? FOR UPDATE',
+      [orderId]
+    );
+    if (existingBills.length) {
+      await connection.commit();
+      return { bill: await getBillingById(existingBills[0].id), created: false };
+    }
+    if (order.order_status !== 'Ready') {
+      throw orderBillingError('TACK_ORDER_NOT_READY', 'Mark the take order Ready before creating its bill.');
+    }
+    const billing = billingFromTackOrder(order);
+    const [result] = await connection.execute(
+      `INSERT INTO billings
+       (invoice_no, customers, products, exchanges, payment_type, payment_method, sub_total,
+        discount_amount, gst_amount, total_amount, paid_amount, balance_due, tack_order_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        billing.invoice_no,
+        JSON.stringify(billing.customers),
+        JSON.stringify(billing.products),
+        JSON.stringify(billing.exchanges),
+        billing.payment_type,
+        billing.payment_method,
+        billing.sub_total,
+        billing.discount_amount,
+        billing.gst_amount,
+        billing.total_amount,
+        billing.paid_amount,
+        billing.balance_due,
+        orderId
+      ]
+    );
+    const [updateResult] = await connection.execute(
+      "UPDATE tack_orders SET order_status = 'Bill Completed' WHERE id = ? AND order_status = 'Ready'",
+      [orderId]
+    );
+    if (updateResult.affectedRows !== 1) {
+      throw orderBillingError('TACK_ORDER_NOT_READY', 'The take order status changed before its bill was created.');
+    }
+    await connection.commit();
+    return { bill: await getBillingById(result.insertId), created: true };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
 }
 
 async function updateBilling(id, billing) {
@@ -270,12 +425,19 @@ async function recordBillingPayment(id, payment) {
 }
 
 async function deleteBilling(id) {
-  const [result] = await pool.execute('DELETE FROM billings WHERE id = ?', [id]);
+  const [result] = await pool.execute('DELETE FROM billings WHERE id = ? AND tack_order_id IS NULL', [id]);
+  if (result.affectedRows === 0) {
+    const [bills] = await pool.execute('SELECT id, tack_order_id FROM billings WHERE id = ?', [id]);
+    if (bills[0]?.tack_order_id != null) {
+      throw orderBillingError('TACK_ORDER_BILL_PROTECTED', 'A bill created from a take order cannot be deleted.');
+    }
+  }
   return result.affectedRows > 0;
 }
 
 module.exports = {
   createBilling,
+  createBillingFromTackOrder,
   deleteBilling,
   getBillingById,
   getBillingProductsByIds,

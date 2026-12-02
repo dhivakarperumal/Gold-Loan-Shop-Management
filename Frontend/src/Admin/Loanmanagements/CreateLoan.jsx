@@ -247,6 +247,7 @@ export default function CreateLoan() {
   const [compressingGoldImage, setCompressingGoldImage] = useState(false);
   const goldImageInput = useRef(null);
   const goldImageCameraInput = useRef(null);
+  const customerPickerRef = useRef(null);
   const selectedGoldImagePreview = useRef("");
   const loanRequestKey = useRef(null);
   const { current: activeRateSet, loading: ratesLoading, error: ratesError } = useGoldRates();
@@ -364,6 +365,22 @@ export default function CreateLoan() {
       });
     return () => { active = false; };
   }, [id]);
+
+  useEffect(() => {
+    if (!showCustomerMenu) return undefined;
+    const closeWhenOutside = (event) => {
+      if (!customerPickerRef.current?.contains(event.target)) setShowCustomerMenu(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setShowCustomerMenu(false);
+    };
+    document.addEventListener("pointerdown", closeWhenOutside);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeWhenOutside);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [showCustomerMenu]);
 
   useEffect(() => {
     let active = true;
@@ -819,7 +836,7 @@ export default function CreateLoan() {
                 aria-controls={`loan-panel-${tab.id}`}
                 disabled={index > currentIndex + 1}
                 onClick={() => moveToLoanTab(tab.id)}
-                className={`shrink-0 rounded-lg px-3 py-2.5 text-xs font-bold transition sm:px-4 sm:text-sm ${active ? "bg-[#064A41] text-white shadow-sm" : "text-slate-600 hover:bg-emerald-50 hover:text-emerald-900 disabled:cursor-not-allowed disabled:opacity-40"}`}
+                className={`inline-flex min-w-[7rem] flex-1 items-center justify-center rounded-lg px-3 py-2.5 text-xs font-bold transition sm:px-4 sm:text-sm ${active ? "bg-[#064A41] text-white shadow-sm" : "text-slate-600 hover:bg-emerald-50 hover:text-emerald-900 disabled:cursor-not-allowed disabled:opacity-40"}`}
               >
                 <span className="mr-2 inline-grid h-5 w-5 place-items-center rounded-full bg-black/10 text-[11px]">{index + 1}</span>
                 {tab.label}
@@ -829,14 +846,17 @@ export default function CreateLoan() {
         </nav>
         <div className="contents">
         {activeLoanTab === "customer" && <section id="loan-panel-customer" role="tabpanel" aria-labelledby="loan-tab-customer" data-loan-tab="customer" className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,0.04)] sm:p-6">
-          <div className="mb-5 flex items-center gap-3 border-b border-slate-100 pb-4">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-sm font-black text-[#006b62]">01</span>
-            <div>
-              <h2 className="text-base font-bold text-[#003B3B]">Customer</h2>
-              <p className="mt-0.5 text-xs text-slate-500">Choose the registered customer for this loan.</p>
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div className="flex items-center gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-sm font-black text-[#006b62]">01</span>
+              <div>
+                <h2 className="text-base font-bold text-[#003B3B]">Customer</h2>
+                <p className="mt-0.5 text-xs text-slate-500">Choose the registered customer for this loan.</p>
+              </div>
             </div>
+            {!id && <Link to="/admin/loans/customermanagement" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-bold text-[#006b62] transition hover:bg-emerald-100"><FiUserPlus /> Add New Customer</Link>}
           </div>
-          <div className="relative max-w-2xl">
+          <div ref={customerPickerRef} className="relative max-w-2xl">
             <label className={labelClass}>
               Select Customer<span className="ml-1 text-rose-500">*</span>
               <div className="relative mt-1.5">
@@ -1222,7 +1242,7 @@ export default function CreateLoan() {
         </section>}
         </div>
 
-        <div className={`sticky bottom-3 z-10 flex flex-wrap justify-between gap-2 rounded-2xl border border-slate-200/90 bg-white/95 p-3 shadow-xl shadow-slate-900/10 backdrop-blur-md sm:p-4 ${activeLoanTab === "terms" ? "lg:col-span-2" : ""}`}>
+        <div className={`sticky bottom-3 z-10 mt-4 flex flex-wrap justify-between gap-2 rounded-2xl border border-slate-200/90 bg-white/95 p-3 shadow-xl shadow-slate-900/10 backdrop-blur-md sm:p-4 ${activeLoanTab === "terms" ? "lg:col-span-2" : ""}`}>
           <div className="flex gap-2">
             {activeLoanTab !== LOAN_TABS[0].id && (
               <button type="button" onClick={() => moveToLoanTab(LOAN_TABS[LOAN_TABS.findIndex((tab) => tab.id === activeLoanTab) - 1].id)} disabled={saving} className="min-h-11 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50">Previous</button>

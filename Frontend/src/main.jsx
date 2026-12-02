@@ -11,6 +11,7 @@ import { AdminProvider } from "./PrivateRouter/AdminContext.jsx";
 import { GoldRatesProvider } from "./PrivateRouter/GoldRatesContext.jsx";
 import { Toaster } from "react-hot-toast";
 import Loader from "./Components/CommenComponents/Loader.jsx";
+import TakeOrdersRouteLayout from "./Admin/TackOrders/TakeOrdersRouteLayout.jsx";
 
 // Lazy Load Main Components
 const Home = React.lazy(() => import("./Components/Home/Home.jsx"));
@@ -36,6 +37,9 @@ const ProductDetail = React.lazy(() => import("./Admin/Products/ProductDetail.js
 const StockDetails = React.lazy(() => import("./Admin/Pages/StockDetails.jsx"));
 const LoanCustomerManagement = React.lazy(() => import("./Admin/Loanmanagements/LoanCustomerManagement.jsx"));
 const LoanCustomerDetails = React.lazy(() => import("./Admin/Loanmanagements/LoanCustomerDetails.jsx"));
+const TackOrders = React.lazy(() => import("./Admin/TackOrders/Tackorders.jsx"));
+const AllTackOrders = React.lazy(() => import("./Admin/TackOrders/AllOrder.jsx"));
+const TackOrderDetails = React.lazy(() => import("./Admin/TackOrders/OrdersViewdetails.jsx"));
 const CreateLoan = React.lazy(() => import("./Admin/Loanmanagements/CreateLoan.jsx"));
 const AllLoans = React.lazy(() => import("./Admin/Loanmanagements/AllLoans.jsx"));
 const LoanDetails = React.lazy(() => import("./Admin/Loanmanagements/LoanDetails.jsx"));
@@ -115,6 +119,13 @@ const router = createHashRouter([
       { index: true, element: <Dashboard /> },
       { path: "users/all", element: <Users /> },
       { path: "billings", element: <BillingManagement /> },
+      {
+        path: "tack-orders",
+        element: <TakeOrdersRouteLayout />,
+        children: [{ index: true, element: <TackOrders /> }]
+      },
+      { path: "tackAllOrders", element: <AllTackOrders /> },
+      { path: "tackAllOrders/:id", element: <TackOrderDetails /> },
       { path: "loans/customermanagement", element: <LoanCustomerManagement /> },
       { path: "loans/customers/:id", element: <LoanCustomerDetails /> },
       { path: "loans/createloan", element: <CreateLoan /> },

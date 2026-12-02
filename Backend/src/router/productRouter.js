@@ -4,6 +4,7 @@ const {
   getProductPricing,
   getProductPriceHistory,
   getProducts,
+  getTakeOrderProducts,
   latestProductCode,
   postProduct,
   postRecalculatePrices,
@@ -31,6 +32,7 @@ function receiveFiles(fields) {
 }
 
 router.get('/', getProducts);
+router.get('/mine', requireAdmin, getTakeOrderProducts);
 router.post('/recalculate-prices', requireAdmin, postRecalculatePrices);
 router.get('/latest-code', latestProductCode);
 router.get('/:id/pricing', getProductPricing);

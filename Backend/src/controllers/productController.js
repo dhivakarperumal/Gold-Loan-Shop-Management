@@ -129,6 +129,30 @@ async function getProducts(req, res, next) {
   }
 }
 
+async function getTakeOrderProducts(req, res, next) {
+  const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+  const limit = Math.min(100, Math.max(1, Math.floor(Number(req.query.limit) || 100)));
+  try {
+    const result = await listProducts({
+      page,
+      limit,
+      search: String(req.query.search || "").trim(),
+      status: "Active",
+      category: "",
+      purity: "",
+      offerStatus: "",
+      stockStatus: "",
+      lastPriceUpdate: "",
+      sortBy: "",
+      sortOrder: "",
+      summary: false
+    });
+    return res.json({ products: result.products, pagination: result.pagination });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 async function getProduct(req, res, next) {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ message: 'Product ID is invalid' });
@@ -332,6 +356,7 @@ module.exports = {
   getProductPricing,
   getProductPriceHistory,
   getProducts,
+  getTakeOrderProducts,
   latestProductCode,
   postProduct,
   postRecalculatePrices,

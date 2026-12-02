@@ -1,9 +1,11 @@
 import { useState, useEffect } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
 
 const AdminLayout = () => {
+    const { pathname } = useLocation();
+    const hideFooter = pathname.startsWith("/admin/tack-orders");
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [isLargeScreen, setIsLargeScreen] = useState(
@@ -51,9 +53,11 @@ const AdminLayout = () => {
                 </main>
 
                 {/* Footer */}
-                <footer className="glass-footer mt-10 border-t border-slate-200 bg-white/80 px-4 py-4 text-center text-xs font-medium text-slate-500">
-                    © {new Date().getFullYear()} Q-Techx Solutions. All rights reserved.
-                </footer>
+                {!hideFooter && (
+                    <footer className="glass-footer mt-10 border-t border-slate-200 bg-white/80 px-4 py-4 text-center text-xs font-medium text-slate-500">
+                        © {new Date().getFullYear()} Q-Techx Solutions. All rights reserved.
+                    </footer>
+                )}
 
             </div>
         </div>

@@ -26,7 +26,8 @@ import {
   Coins,
   CheckCircle2,
   Wallet,
-  MessageCircle
+  MessageCircle,
+  ShoppingBag
 } from "lucide-react";
 
 /* ================= NAV ITEMS ================= */
@@ -42,6 +43,20 @@ const navItems = [
    { path: "/admin/billings", label: "Billing", icon: Files },
  
    { path: "/admin/enquiries", label: "All Enquiries", icon: MessageCircle },
+
+   {
+     label: "Take Orders",
+     icon: ShoppingBag,
+     children: [
+       { path: "/admin/tack-orders", label: "Create Take Order", icon: PlusCircle },
+       {
+         path: "/admin/tackAllOrders",
+         activePaths: ["/admin/tackAllOrders/:id"],
+         label: "All Take Orders",
+         icon: Files
+       }
+     ]
+   },
 
    {
     label: "Loan Management",
