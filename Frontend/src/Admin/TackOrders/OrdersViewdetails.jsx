@@ -273,8 +273,7 @@ export default function OrdersViewdetails() {
           </DetailCard>
           <DetailCard title="Order reference" icon={CalendarDays}>
             <dl className="divide-y divide-slate-100">
-              <DetailRow label="Order number" value={order.order_no} />
-              <DetailRow label="Order ID" value={order.id} />
+              <DetailRow label="Order ID" value={order.order_no} />
               <DetailRow label="Created" value={formatDateTime(order.created_at)} />
               <DetailRow label="GST" value={order.gst_included ? "Applied to order" : "Not applied"} />
             </dl>

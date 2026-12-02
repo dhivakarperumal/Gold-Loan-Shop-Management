@@ -198,7 +198,7 @@ async function printTackOrder(order) {
             </div>
           </header>
           <div class="invoice-meta">
-            <p>Order No: <strong>${escapeHtml(order.order_no || "—")}</strong></p>
+            <p>Order ID: <strong>${escapeHtml(order.order_no || "—")}</strong></p>
             <div class="invoice-meta-right">
               <p>Date: ${escapeHtml(date)}</p>
               <p>Payment: ${escapeHtml(order.payment_status || "Pending")}</p>
@@ -557,7 +557,7 @@ export default function AllTackOrders() {
                     <header className="space-y-3 border-b border-emerald-100 bg-gradient-to-r from-emerald-50 via-white to-amber-50 p-3">
                       <div className="flex min-w-0 items-start justify-between gap-2">
                         <div className="min-w-0 flex-1">
-                          <p className="text-[9px] font-bold uppercase tracking-wider text-orange-600">Take order</p>
+                          <p className="text-[9px] font-bold uppercase tracking-wider text-orange-600">Order ID</p>
                           <h2 className="truncate text-sm font-black leading-snug text-slate-800" title={order.order_no}>{order.order_no}</h2>
                         </div>
                         <CustomSelect
@@ -792,7 +792,7 @@ export default function AllTackOrders() {
                     </div>
                   </header>
 
-                  <div className={`grid gap-5 p-5 ${viewMode === "list" ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_220px]" : "grid-cols-1"}`}>
+                  <div className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.8fr)]">
                     <section>
                       <h3 className="mb-3 text-xs font-extrabold uppercase tracking-wider text-slate-400">Customer</h3>
                       <p className="flex items-center gap-2 font-bold text-slate-800">
@@ -812,7 +812,7 @@ export default function AllTackOrders() {
                       )}
                     </section>
 
-                    <section>
+                    <section className="lg:col-span-2 lg:row-start-2">
                       <h3 className="mb-3 text-xs font-extrabold uppercase tracking-wider text-slate-400">
                         Products · {itemCount} item{itemCount === 1 ? "" : "s"}
                       </h3>
@@ -856,7 +856,7 @@ export default function AllTackOrders() {
                       </div>
                     </section>
 
-                    <section className="rounded-xl bg-[#2c160c] p-4 text-white">
+                    <section className="rounded-xl bg-[#2c160c] p-4 text-white lg:col-start-2 lg:row-start-1">
                       <h3 className="mb-3 text-xs font-extrabold uppercase tracking-wider text-orange-200">Payment summary</h3>
                       <div className="space-y-2 text-sm">
                         <div className="flex justify-between gap-2 text-white/65">

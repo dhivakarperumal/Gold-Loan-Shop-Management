@@ -5,6 +5,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import api from "../../api";
 import useGoldRates from "../../PrivateRouter/useGoldRates";
 import { formatCurrency as currency } from "../../utils/currency";
+import { getProductImageUrl } from "../../Components/Home/productDisplay";
 
 const EMPTY_EXCHANGE = {
   category: "",
@@ -258,6 +259,8 @@ export default function CreateTakeOrderBill() {
   const originalGst = moneyValue(order?.gst_amount);
   const originalTotal = moneyValue(order?.total_amount);
   const advance = moneyValue(order?.advance_amount);
+  const gstIncluded = Boolean(order?.gst_included);
+  const gstRate = gstIncluded ? Math.min(100, Math.max(0, Number(order?.gst_rate) || 0)) : 0;
   const taxableSubtotal = Math.max(0, subtotal - discount);
   const exchangeCredit = useMemo(() => exchanges.reduce((sum, item) => {
     const rate = findRate(rates, item.metal_type, item.purity);
@@ -269,8 +272,9 @@ export default function CreateTakeOrderBill() {
     return sum + roundMoney(netWeight * enteredRate);
   }, 0), [exchanges, rates]);
   const exchangeSubtotal = Math.max(0, taxableSubtotal - exchangeCredit);
-  const gstRate = taxableSubtotal > 0 ? Math.round((originalGst / taxableSubtotal) * 10000) / 100 : 0;
-  const exchangeGst = Math.round((exchangeSubtotal * gstRate) + Number.EPSILON) / 100;
+  const exchangeGst = gstIncluded
+    ? Math.round((exchangeSubtotal * gstRate / 100 + Number.EPSILON) * 100) / 100
+    : 0;
   const billGst = paymentType === "EXCHANGE_GOLD" ? exchangeGst : originalGst;
   const billTotal = paymentType === "EXCHANGE_GOLD"
     ? roundMoney(exchangeSubtotal + billGst)
@@ -405,30 +409,8 @@ export default function CreateTakeOrderBill() {
     );
   }
 
-  if (savedBill) {
-    return (
-      <section className="mx-auto max-w-3xl space-y-5 rounded-2xl border border-emerald-200 bg-white p-6 shadow-sm">
-        <div className="flex items-start gap-3">
-          <CheckCircle2 className="mt-0.5 shrink-0 text-emerald-700" aria-hidden="true" />
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Bill created</p>
-            <h1 className="mt-1 text-xl font-black text-slate-900">{savedBill.invoice_no}</h1>
-            <p className="mt-2 text-sm text-slate-600">The take order is now marked as billed.</p>
-          </div>
-        </div>
-        <dl className="grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-3">
-          <div><dt className="text-slate-500">Total</dt><dd className="mt-1 font-bold">{currency(savedBill.total_amount)}</dd></div>
-          <div><dt className="text-slate-500">Advance paid</dt><dd className="mt-1 font-bold">{currency(savedBill.paid_amount)}</dd></div>
-          <div><dt className="text-slate-500">Remaining due</dt><dd className="mt-1 font-bold text-rose-700">{currency(savedBill.balance_due)}</dd></div>
-        </dl>
-        <button type="button" onClick={() => navigate("/admin/tackAllOrders")} className="rounded-lg bg-[#00695C] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#008577]">
-          Back to Take Orders
-        </button>
-      </section>
-    );
-  }
-
   return (
+    <>
     <main className="mx-auto max-w-6xl space-y-5 pb-8">
       <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-[#063f36] via-[#075348] to-[#0b6b5b] px-5 py-5 text-white shadow-sm sm:px-7">
         <div className="flex items-start gap-3">
@@ -438,11 +420,12 @@ export default function CreateTakeOrderBill() {
           <div>
             <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-emerald-200">Take order billing</p>
             <h1 className="mt-1 text-xl font-black tracking-tight sm:text-2xl">Create Bill</h1>
-            <p className="mt-1 text-xs text-white/75">Order {order.order_no || `#${order.id}`}</p>
+            <p className="mt-1 text-xs text-white/75">Order ID: {order.order_no || `#${order.id}`}</p>
           </div>
         </div>
         <span className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold">
-          <CheckCircle2 size={16} aria-hidden="true" /> Advance applied; remainder due
+          <CheckCircle2 size={16} aria-hidden="true" />
+          {balanceDue > 0 ? "Advance applied; remainder due" : "Fully paid"}
         </span>
       </header>
 
@@ -475,12 +458,26 @@ export default function CreateTakeOrderBill() {
             <dl className="space-y-2 border-t border-emerald-100 pt-3 text-sm">
               <div className="flex justify-between gap-3"><dt>Subtotal</dt><dd className="font-semibold">{currency(subtotal)}</dd></div>
               <div className="flex justify-between gap-3"><dt>Discount</dt><dd className="font-semibold">{currency(discount)}</dd></div>
-              <div className="flex justify-between gap-3"><dt>Advance paid</dt><dd className="font-semibold">{currency(advance)}</dd></div>
+              <div className="flex justify-between gap-3">
+                <dt>Advance paid</dt>
+                <dd className="font-semibold">{currency(advance)}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt>GST</dt>
+                <dd className="font-semibold">{gstIncluded ? `${gstRate}% Included` : "Not included"}</dd>
+              </div>
               {paymentType === "EXCHANGE_GOLD" && (
                 <div className="flex justify-between gap-3 text-emerald-800"><dt>Exchange credit</dt><dd className="font-semibold">−{currency(exchangeCredit)}</dd></div>
               )}
               <div className="flex justify-between gap-3 border-t border-emerald-100 pt-2 font-bold">
-                <dt>Remaining due</dt><dd className="text-rose-700">{currency(balanceDue)}</dd>
+                <dt>Payment Status</dt>
+                <dd className={balanceDue > 0 ? "text-amber-700" : "text-emerald-700"}>
+                  {balanceDue > 0 ? "Partially Paid" : "Full Paid"}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3 font-bold">
+                <dt>Due Amount</dt>
+                <dd className={balanceDue > 0 ? "text-rose-700" : "text-emerald-700"}>{currency(balanceDue)}</dd>
               </div>
             </dl>
           </section>
@@ -495,6 +492,7 @@ export default function CreateTakeOrderBill() {
             <table className="w-full min-w-[720px] border-collapse text-left text-sm">
               <thead className="bg-[#07564B] text-xs uppercase tracking-wide text-white">
                 <tr>
+                  <th className="w-16 px-4 py-3"><span className="sr-only">Image</span></th>
                   <th className="px-4 py-3">Product</th>
                   <th className="px-4 py-3 text-right">Quantity</th>
                   <th className="px-4 py-3">Category</th>
@@ -503,15 +501,32 @@ export default function CreateTakeOrderBill() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {order.items.map((item, index) => (
-                  <tr key={`${item.product_id || item.product_name}-${index}`}>
-                    <td className="px-4 py-3 font-medium text-slate-800">{item.product_name}</td>
-                    <td className="px-4 py-3 text-right">{Number(item.quantity) || 1}</td>
-                    <td className="px-4 py-3">{item.category || "—"}</td>
-                    <td className="px-4 py-3">{item.purity || "—"}</td>
-                    <td className="px-4 py-3 text-right font-semibold">{currency(item.total_price)}</td>
-                  </tr>
-                ))}
+                {order.items.map((item, index) => {
+                  const imageUrl = getProductImageUrl({ images: item.image ? [item.image] : [] });
+                  return (
+                    <tr key={`${item.product_id || item.product_name}-${index}`}>
+                      <td className="px-4 py-3">
+                        <div className="relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-lg font-black text-slate-400">
+                          {(item.product_name || "P").charAt(0)}
+                          {imageUrl && (
+                            <img
+                              src={imageUrl}
+                              alt={item.product_name || "Product"}
+                              loading="lazy"
+                              onError={(event) => { event.currentTarget.style.display = "none"; }}
+                              className="absolute inset-0 h-full w-full object-cover"
+                            />
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 font-medium text-slate-800">{item.product_name}</td>
+                      <td className="px-4 py-3 text-right">{Number(item.quantity) || 1}</td>
+                      <td className="px-4 py-3">{item.category || "—"}</td>
+                      <td className="px-4 py-3">{item.purity || "—"}</td>
+                      <td className="px-4 py-3 text-right font-semibold">{currency(item.total_price)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -568,10 +583,25 @@ export default function CreateTakeOrderBill() {
           <div className="flex justify-between text-sm text-slate-600"><span>Subtotal</span><span>{currency(subtotal)}</span></div>
           {discount > 0 && <div className="flex justify-between text-sm text-slate-600"><span>Discount</span><span>−{currency(discount)}</span></div>}
           {paymentType === "EXCHANGE_GOLD" && <div className="flex justify-between text-sm text-emerald-700"><span>Exchange credit</span><span>−{currency(exchangeCredit)}</span></div>}
-          <div className="flex justify-between text-sm text-slate-600"><span>GST</span><span>{currency(billGst)}</span></div>
+          <div className="flex justify-between text-sm text-slate-600">
+            <span>GST {gstIncluded ? `(${gstRate}% included)` : "(not included)"}</span>
+            <span>{currency(billGst)}</span>
+          </div>
           <div className="flex justify-between border-t border-slate-100 pt-3 text-base font-extrabold text-slate-900"><span>Total bill</span><span>{currency(billTotal)}</span></div>
-          <div className="flex justify-between text-sm font-semibold text-emerald-700"><span>Paid (advance)</span><span>{currency(advance)}</span></div>
-          <div className="flex justify-between text-base font-extrabold text-slate-900"><span>Remaining due</span><span className="text-rose-700">{currency(balanceDue)}</span></div>
+          <div className="flex justify-between text-sm font-semibold text-emerald-700">
+            <span>Paid (advance)</span>
+            <span>{currency(advance)}</span>
+          </div>
+          <div className="flex justify-between text-base font-extrabold text-slate-900">
+            <span>Payment Status</span>
+            <span className={balanceDue > 0 ? "text-amber-700" : "text-emerald-700"}>
+              {balanceDue > 0 ? "Partially Paid" : "Full Paid"}
+            </span>
+          </div>
+          <div className="flex justify-between text-base font-extrabold text-slate-900">
+            <span>Due Amount</span>
+            <span className={balanceDue > 0 ? "text-rose-700" : "text-emerald-700"}>{currency(balanceDue)}</span>
+          </div>
         </section>
 
         <footer className="flex justify-end gap-3">
@@ -588,5 +618,37 @@ export default function CreateTakeOrderBill() {
         </footer>
       </form>
     </main>
+    {savedBill && (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-md">
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="created-bill-title"
+          className="w-full max-w-3xl space-y-5 rounded-2xl border border-emerald-200 bg-white p-6 shadow-2xl sm:p-8"
+        >
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="mt-0.5 shrink-0 text-emerald-700" aria-hidden="true" />
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Bill created</p>
+              <h2 id="created-bill-title" className="mt-1 text-xl font-black text-slate-900">{savedBill.invoice_no}</h2>
+              {savedBill.tack_order_no && <p className="mt-1 text-sm font-semibold text-emerald-700">Take Order No: {savedBill.tack_order_no}</p>}
+              <p className="mt-2 text-sm text-slate-600">The take order is now marked as billed.</p>
+            </div>
+          </div>
+          <dl className="grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-4">
+            <div><dt className="text-slate-500">Total</dt><dd className="mt-1 font-bold">{currency(savedBill.total_amount)}</dd></div>
+            <div><dt className="text-slate-500">Advance paid</dt><dd className="mt-1 font-bold">{currency(savedBill.paid_amount)}</dd></div>
+            <div><dt className="text-slate-500">Payment Status</dt><dd className={`mt-1 font-bold ${Number(savedBill.balance_due) > 0 ? "text-amber-700" : "text-emerald-700"}`}>{Number(savedBill.balance_due) > 0 ? "Partially Paid" : "Full Paid"}</dd></div>
+            <div><dt className="text-slate-500">Due Amount</dt><dd className={`mt-1 font-bold ${Number(savedBill.balance_due) > 0 ? "text-rose-700" : "text-emerald-700"}`}>{currency(savedBill.balance_due)}</dd></div>
+          </dl>
+          <div className="flex justify-end">
+            <button type="button" onClick={() => navigate("/admin/tackAllOrders")} className="rounded-lg bg-[#00695C] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#008577]">
+              Back to Take Orders
+            </button>
+          </div>
+        </section>
+      </div>
+    )}
+    </>
   );
 }

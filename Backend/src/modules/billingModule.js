@@ -71,6 +71,13 @@ async function initializeBillingModule() {
     )
   `);
   await markExistingBillsCollectedOnce();
+  await pool.query(`
+    UPDATE billings b
+    JOIN tack_orders t ON t.id = b.tack_order_id
+    SET b.paid_amount = GREATEST(0, LEAST(t.advance_amount, b.total_amount)),
+        b.balance_due = GREATEST(b.total_amount - GREATEST(0, LEAST(t.advance_amount, b.total_amount)), 0)
+    WHERE b.tack_order_id IS NOT NULL
+  `);
 }
 
 async function markExistingBillsCollectedOnce() {
@@ -95,28 +102,48 @@ async function markExistingBillsCollectedOnce() {
   }
 }
 
+function normalizeBillingAmounts(row) {
+  const totalAmount = Math.max(0, Number(row.total_amount) || 0);
+  const paidAmount = Math.max(0, Math.min(Number(row.paid_amount) || 0, totalAmount));
+  const balanceDue = Math.round((totalAmount - paidAmount + Number.EPSILON) * 100) / 100;
+  return {
+    ...row,
+    total_amount: totalAmount,
+    paid_amount: paidAmount,
+    balance_due: balanceDue
+  };
+}
+
 async function listBillings(dateRange = {}) {
   const conditions = [];
   const values = [];
-  addDateRangeCondition(conditions, values, 'created_at', dateRange);
+  addDateRangeCondition(conditions, values, 'b.created_at', dateRange);
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const [rows] = await pool.execute(`
-    SELECT id, invoice_no, customers, products, exchanges, payment_type, payment_method, tax_mode,
-      sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due, created_at
-    FROM billings ${where}
-    ORDER BY created_at DESC, id DESC
+    SELECT b.id, b.invoice_no, b.customers, b.products, b.exchanges, b.payment_type,
+      b.payment_method, b.tax_mode, b.sub_total, b.discount_amount, b.gst_amount,
+      b.total_amount, b.paid_amount, b.balance_due, b.created_at, b.tack_order_id,
+      t.order_no AS tack_order_no
+    FROM billings b
+    LEFT JOIN tack_orders t ON t.id = b.tack_order_id
+    ${where}
+    ORDER BY b.created_at DESC, b.id DESC
   `, values);
-  return rows;
+  return rows.map(normalizeBillingAmounts);
 }
 
 async function getBillingById(id) {
   const [rows] = await pool.execute(
-    `SELECT id, invoice_no, customers, products, exchanges, payment_type, payment_method, tax_mode,
-      sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due, created_at
-     FROM billings WHERE id = ?`,
+    `SELECT b.id, b.invoice_no, b.customers, b.products, b.exchanges, b.payment_type,
+      b.payment_method, b.tax_mode, b.sub_total, b.discount_amount, b.gst_amount,
+      b.total_amount, b.paid_amount, b.balance_due, b.created_at, b.tack_order_id,
+      t.order_no AS tack_order_no
+     FROM billings b
+     LEFT JOIN tack_orders t ON t.id = b.tack_order_id
+     WHERE b.id = ?`,
     [id]
   );
-  return rows[0] || null;
+  return rows[0] ? normalizeBillingAmounts(rows[0]) : null;
 }
 
 async function getBillingProductsByIds(productIds) {
@@ -225,13 +252,13 @@ function billingFromTackOrder(order, billingOptions = {}) {
   const discountAmount = Number(order.discount_amount);
   const gstAmount = Number(order.gst_amount);
   const totalAmount = Number(order.total_amount);
-  const paidAmount = Number(order.advance_amount);
+  const advancePaid = Number(order.advance_amount);
   const lineTotal = Math.round((products.reduce((sum, product) => sum + product.price, 0) + Number.EPSILON) * 100) / 100;
   const expectedTotal = Math.round((subTotal - discountAmount + gstAmount + Number.EPSILON) * 100) / 100;
-  if (![subTotal, discountAmount, gstAmount, totalAmount, paidAmount].every(Number.isFinite)
-    || [subTotal, discountAmount, gstAmount, totalAmount, paidAmount].some((value) => value < 0)
+  if (![subTotal, discountAmount, gstAmount, totalAmount, advancePaid].every(Number.isFinite)
+    || [subTotal, discountAmount, gstAmount, totalAmount, advancePaid].some((value) => value < 0)
     || Math.abs(lineTotal - subTotal) > 0.01 || Math.abs(expectedTotal - totalAmount) > 0.01
-    || paidAmount > totalAmount) {
+    || advancePaid > totalAmount) {
     throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Take order totals are invalid.');
   }
   const exchangeCredit = Math.round((exchanges.reduce((sum, exchange) => {
@@ -254,11 +281,15 @@ function billingFromTackOrder(order, billingOptions = {}) {
     const adjustedSubtotal = taxableSubtotal - exchangeCredit;
     billedGst = Math.round((adjustedSubtotal * gstRate) + Number.EPSILON) / 100;
     billedTotal = Math.round((adjustedSubtotal + billedGst + Number.EPSILON) * 100) / 100;
-    if (paidAmount > billedTotal) {
+    if (advancePaid > billedTotal) {
       throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Exchange credit cannot exceed the remaining balance after the advance.');
     }
   }
-  const balanceDue = Math.round((billedTotal - paidAmount + Number.EPSILON) * 100) / 100;
+  const paidAmount = advancePaid;
+  const balanceDue = Math.max(
+    0,
+    Math.round((billedTotal - paidAmount + Number.EPSILON) * 100) / 100
+  );
   return {
     invoice_no: `BILL-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomUUID().slice(0, 8).toUpperCase()}`,
     customers: [{

@@ -60,6 +60,7 @@ const pageTitles = {
   "/admin/products/stock/add": "Add Stock",
   "/admin/products": "Inventory",
   "/admin/billings": "Billing",
+  "/admin/billings/new": "Create New Bill",
   "/admin/tack-orders": "Create Take Order",
   "/admin/tackAllOrders": "All Take Orders",
   "/admin/loans/customermanagement": "Customer Management",
