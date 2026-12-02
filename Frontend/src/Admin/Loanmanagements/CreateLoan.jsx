@@ -239,6 +239,7 @@ export default function CreateLoan() {
   const [customerLoadError, setCustomerLoadError] = useState("");
   const [loadingCustomer, setLoadingCustomer] = useState(false);
   const [showCustomerMenu, setShowCustomerMenu] = useState(false);
+  const [pendingActiveLoanCustomer, setPendingActiveLoanCustomer] = useState(null);
   const [saving, setSaving] = useState(false);
   const [loanRecord, setLoanRecord] = useState(null);
   const [loadedFor, setLoadedFor] = useState(null);
@@ -452,7 +453,7 @@ export default function CreateLoan() {
 
   const filteredCustomers = useMemo(() => {
     const search = customerQuery.trim().toLowerCase();
-    return customers.filter((item) => Number(item.has_active_loan) !== 1).filter((item) => !search || [
+    return customers.filter((item) => !search || [
       item.id, item.customer_code, item.full_name, item.mobile, item.alternate_mobile
     ].some((value) => String(value || "").toLowerCase().includes(search)));
   }, [customers, customerQuery]);
@@ -481,13 +482,15 @@ export default function CreateLoan() {
     }, form.interest_type),
     [form, loanAmountMode, calculatedLoanAmount]
   );
-  const selectCustomer = async (selected) => {
+  const selectCustomer = async (selected, allowActiveLoan = false) => {
     const hasActiveLoan = Number(selected.has_active_loan) === 1;
-    if (hasActiveLoan) {
-      toast.error("This customer already has an active loan and cannot receive another loan yet.");
+    if (hasActiveLoan && !allowActiveLoan) {
+      setPendingActiveLoanCustomer(selected);
+      setShowCustomerMenu(false);
       return;
     }
-    setCustomer(selected);
+    setPendingActiveLoanCustomer(null);
+    setCustomer({ ...selected, allow_active_loan: allowActiveLoan });
     setCustomerQuery(`${selected.customer_code || selected.id} · ${selected.full_name}`);
     setShowCustomerMenu(false);
     setLoadingCustomer(true);
@@ -496,7 +499,11 @@ export default function CreateLoan() {
         api.get(`/customers/${selected.id}`),
         api.get(`/customers/${selected.id}/loans`)
       ]);
-      setCustomer({ ...customerResponse.data, has_active_loan: hasActiveLoan });
+      setCustomer({
+        ...customerResponse.data,
+        has_active_loan: hasActiveLoan,
+        allow_active_loan: allowActiveLoan
+      });
       setCustomerLoans(loansResponse.data);
     } catch (error) {
       console.error("Failed to load selected customer details:", error);
@@ -548,6 +555,7 @@ export default function CreateLoan() {
     setCustomer(null);
     setCustomerQuery("");
     setCustomerLoans([]);
+    setPendingActiveLoanCustomer(null);
     setGoldImageFile(null);
     if (selectedGoldImagePreview.current) URL.revokeObjectURL(selectedGoldImagePreview.current);
     selectedGoldImagePreview.current = "";
@@ -641,10 +649,6 @@ export default function CreateLoan() {
       toast.error("Upload or take a gold image before creating the loan.");
       return;
     }
-    if (!loanRecord && customer.has_active_loan) {
-      toast.error("This customer already has an active loan and cannot receive another loan yet.");
-      return;
-    }
     const gross = Number(form.gross_weight);
     const stone = Number(form.stone_weight || 0);
     if (gross <= 0 || stone < 0 || stone >= gross) {
@@ -700,6 +704,7 @@ export default function CreateLoan() {
         gold_valuation: estimatedGoldValuation.toFixed(2),
         principal_amount: loanAmountMode === "auto" ? calculatedLoanAmount : form.principal_amount,
         loan_amount_mode: loanAmountMode,
+        ...(!loanRecord && customer.allow_active_loan ? { allow_active_loan: true } : {}),
         ...(!loanRecord ? { idempotency_key: loanRequestKey.current } : {})
       };
       let payload = loanData;
@@ -894,10 +899,9 @@ export default function CreateLoan() {
                     </Link>
                   </div>
                 ) : filteredCustomers.length === 0 ? (
-                  <p className="p-3 text-sm text-slate-500">
-                    No eligible customers match your search. Customers with active loans are hidden until their loans are completed.
-                  </p>
+                  <p className="p-3 text-sm text-slate-500">No customers match your search.</p>
                 ) : filteredCustomers.map((item) => {
+                  const hasActiveLoan = Number(item.has_active_loan) === 1;
                   return (
                     <button
                       key={item.id}
@@ -909,7 +913,10 @@ export default function CreateLoan() {
                         <span className="block truncate text-sm font-semibold text-slate-800">{item.full_name}</span>
                         <span className="block text-xs text-slate-500">{item.customer_code || `ID ${item.id}`} · {item.mobile}</span>
                       </span>
-                      <span className="shrink-0 text-xs text-slate-400">ID {item.id}</span>
+                      <span className="flex shrink-0 items-center gap-2">
+                        {hasActiveLoan && <span className="rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-800">Active loan</span>}
+                        <span className="text-xs text-slate-400">ID {item.id}</span>
+                      </span>
                     </button>
                   );
                 })}
@@ -1262,6 +1269,38 @@ export default function CreateLoan() {
           </div>
         </div>
       </form>
+
+      {pendingActiveLoanCustomer && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="presentation">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="active-loan-confirmation-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <h2 id="active-loan-confirmation-title" className="text-lg font-bold text-slate-900">Customer already has an active loan</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              {pendingActiveLoanCustomer.full_name} already has an active loan. Do you want to continue and create another loan for this customer?
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setPendingActiveLoanCustomer(null)}
+                className="min-h-10 rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                No, cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => selectCustomer(pendingActiveLoanCustomer, true)}
+                className="min-h-10 rounded-xl bg-[#064A41] px-4 py-2 text-sm font-bold text-white hover:bg-[#087263]"
+              >
+                Yes, continue
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }
