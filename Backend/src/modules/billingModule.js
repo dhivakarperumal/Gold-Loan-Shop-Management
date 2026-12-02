@@ -101,7 +101,7 @@ async function listBillings(dateRange = {}) {
   addDateRangeCondition(conditions, values, 'created_at', dateRange);
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const [rows] = await pool.execute(`
-    SELECT id, invoice_no, customers, products, exchanges, payment_type, payment_method,
+    SELECT id, invoice_no, customers, products, exchanges, payment_type, payment_method, tax_mode,
       sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due, created_at
     FROM billings ${where}
     ORDER BY created_at DESC, id DESC
@@ -111,7 +111,7 @@ async function listBillings(dateRange = {}) {
 
 async function getBillingById(id) {
   const [rows] = await pool.execute(
-    `SELECT id, invoice_no, customers, products, exchanges, payment_type, payment_method,
+    `SELECT id, invoice_no, customers, products, exchanges, payment_type, payment_method, tax_mode,
       sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due, created_at
      FROM billings WHERE id = ?`,
     [id]
