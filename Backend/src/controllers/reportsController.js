@@ -1,9 +1,10 @@
 const { getReceiptSettings } = require('../modules/receiptSettingsModule');
-const { getBillingReport, getLoanReport } = require('../modules/reportsModule');
+const { getBillingReport, getDealerReport, getLoanReport } = require('../modules/reportsModule');
 const { parseDateRange } = require('../utils/dateRange');
 
 const LOAN_REPORT_TYPES = new Set(['all-loans', 'active-loans', 'pending-loans', 'overdue-loans', 'completed-loans']);
 const LOAN_STATUSES = new Set(['Active', 'Pending', 'Processing', 'Suspended', 'Inactive', 'Completed']);
+const DEALER_STATUSES = new Set(['Active', 'Inactive', 'On Hold']);
 const BILLING_STATUSES = new Set(['Received', 'Refunded', 'Pending']);
 const PAYMENT_METHODS = new Set(['Cash', 'UPI', 'Card', 'Bank Transfer', 'Cheque', 'Other']);
 const MAX_SEARCH_LENGTH = 100;
@@ -43,12 +44,15 @@ function readFilters(query) {
 
 async function getReport(req, res, next) {
   const type = req.query.type;
-  if (typeof type !== 'string' || (!LOAN_REPORT_TYPES.has(type) && type !== 'billing')) {
+  if (typeof type !== 'string' || (!LOAN_REPORT_TYPES.has(type) && type !== 'billing' && type !== 'dealers')) {
     return res.status(400).json({ message: 'Select a valid report type' });
   }
   const { filters, error } = readFilters(req.query);
   if (error) return res.status(400).json({ message: error });
-  if (filters.status && !(type === 'billing' ? BILLING_STATUSES : LOAN_STATUSES).has(filters.status)) {
+  const validStatuses = type === 'billing'
+    ? BILLING_STATUSES
+    : type === 'dealers' ? DEALER_STATUSES : LOAN_STATUSES;
+  if (filters.status && !validStatuses.has(filters.status)) {
     return res.status(400).json({ message: 'Select a valid report status' });
   }
   if (filters.paymentMethod && (type !== 'billing' || !PAYMENT_METHODS.has(filters.paymentMethod))) {
@@ -61,7 +65,9 @@ async function getReport(req, res, next) {
     }
     const report = type === 'billing'
       ? await getBillingReport(filters)
-      : await getLoanReport(type, filters);
+      : type === 'dealers'
+        ? await getDealerReport(filters)
+        : await getLoanReport(type, filters);
     return res.json({
       ...report,
       reportType: type,

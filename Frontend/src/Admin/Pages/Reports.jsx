@@ -22,8 +22,19 @@ import { toast } from "react-hot-toast";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { strToU8, zipSync } from "fflate";
+import { Bar } from "react-chartjs-2";
+import {
+  BarElement,
+  CategoryScale,
+  Chart as ChartJS,
+  Legend,
+  LinearScale,
+  Tooltip
+} from "chart.js";
 import api from "../../api";
 import { formatCurrency } from "../../utils/currency";
+
+ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
 
 const TABS = [
   { id: "all-loans", label: "All Loans" },
@@ -31,6 +42,7 @@ const TABS = [
   { id: "pending-loans", label: "Pending Loans" },
   { id: "overdue-loans", label: "Overdue Loans" },
   { id: "billing", label: "Billing Reports" },
+  { id: "dealers", label: "Dealers" },
   { id: "completed-loans", label: "Completed Loans" }
 ];
 
@@ -50,6 +62,60 @@ const LOAN_COLUMNS = [
   { key: "loan_status", label: "Loan Status" }
 ];
 
+const ALL_LOAN_EXPORT_COLUMNS = [
+  { key: "id", label: "Loan Record ID" },
+  { key: "loan_number", label: "Loan Number" },
+  { key: "gold_pledge_number", label: "Gold Pledge Number" },
+  { key: "customer_id", label: "Customer Record ID" },
+  { key: "customer_name", label: "Customer Name" },
+  { key: "customer_mobile", label: "Customer Mobile" },
+  { key: "shop", label: "Gold Shop Name" },
+  { key: "jewellery_type", label: "Jewellery Type" },
+  { key: "metal_type", label: "Metal Type" },
+  { key: "gold_purity", label: "Gold Purity" },
+  { key: "gross_weight", label: "Gross Weight", type: "number" },
+  { key: "stone_weight", label: "Stone Weight", type: "number" },
+  { key: "net_gold_weight", label: "Net Gold Weight", type: "number" },
+  { key: "gold_valuation", label: "Gold Valuation", type: "currency" },
+  { key: "gold_rate_per_gram", label: "Gold Rate", type: "currency" },
+  { key: "rate_unit", label: "Rate Unit" },
+  { key: "gold_rate_date", label: "Gold Rate Date", type: "date" },
+  { key: "principal_amount", label: "Loan Amount", type: "currency" },
+  { key: "outstanding_principal", label: "Outstanding Principal", type: "currency" },
+  { key: "paid_amount", label: "Total Amount Paid", type: "currency" },
+  { key: "principal_paid", label: "Principal Repaid", type: "currency" },
+  { key: "interest_amount", label: "Interest Paid", type: "currency" },
+  { key: "late_payment_fee", label: "Late Payment Fees Paid", type: "currency" },
+  { key: "outstanding_amount", label: "Current Balance Due", type: "currency" },
+  { key: "last_payment_date", label: "Last Payment Date", type: "date" },
+  { key: "interest_type", label: "Interest Type" },
+  { key: "interest_rate", label: "Interest Rate (%)", type: "number" },
+  { key: "fixed_interest_amount", label: "Fixed Interest Amount", type: "currency" },
+  { key: "interest_frequency", label: "Interest Frequency" },
+  { key: "custom_period_days", label: "Custom Interest Period (Days)", type: "count" },
+  { key: "interest_calculation_start_date", label: "Interest Start Date", type: "date" },
+  { key: "compounding_frequency", label: "Compounding Frequency" },
+  { key: "day_count_convention", label: "Day Count Convention" },
+  { key: "grace_period_days", label: "Grace Period (Days)", type: "count" },
+  { key: "late_payment_interest_rate", label: "Late Interest Rate (%)", type: "number" },
+  { key: "interest_free_days", label: "Interest-Free Days", type: "count" },
+  { key: "minimum_interest_amount", label: "Minimum Interest", type: "currency" },
+  { key: "maximum_interest_amount", label: "Maximum Interest", type: "currency" },
+  { key: "processing_fee", label: "Processing Fee", type: "currency" },
+  { key: "other_charges", label: "Other Charges", type: "currency" },
+  { key: "loan_date", label: "Loan Date", type: "date" },
+  { key: "maturity_date", label: "Maturity Date", type: "date" },
+  { key: "overdue_days", label: "Overdue Days", type: "count" },
+  { key: "payment_frequency", label: "Payment Frequency" },
+  { key: "loan_status", label: "Loan Status" },
+  { key: "release_status", label: "Release Status" },
+  { key: "gold_released_at", label: "Gold Released At", type: "datetime" },
+  { key: "gold_released_to", label: "Gold Released To" },
+  { key: "notes", label: "Notes" },
+  { key: "created_at", label: "Record Created At", type: "datetime" },
+  { key: "updated_at", label: "Record Updated At", type: "datetime" }
+];
+
 const REPORT_CONFIG = {
   "all-loans": {
     title: "All Loans",
@@ -60,6 +126,7 @@ const REPORT_CONFIG = {
       ["paid_amount", "Total Amount Collected", "currency", "CircleDollarSign"],
       ["outstanding_amount", "Total Outstanding Amount", "currency", "ShieldAlert"]
     ],
+    exportColumns: ALL_LOAN_EXPORT_COLUMNS,
     columns: LOAN_COLUMNS
   },
   "active-loans": {
@@ -117,7 +184,8 @@ const REPORT_CONFIG = {
       ["pending_payments", "Pending Payments", "currency", "ShieldAlert"]
     ],
     columns: [
-      { key: "bill_number", label: "Bill ID" },
+      { key: "bill_id", label: "Bill Record ID" },
+      { key: "bill_number", label: "Invoice / Bill Number" },
       { key: "customer_name", label: "Customer Name" },
       { key: "customer_mobile", label: "Customer Mobile" },
       { key: "shop", label: "Shop Name" },
@@ -126,7 +194,64 @@ const REPORT_CONFIG = {
       { key: "payment_method", label: "Payment Method" },
       { key: "payment_amount", label: "Payment Amount", type: "currency" },
       { key: "payment_status", label: "Payment Status" },
-      { key: "transaction_reference", label: "Transaction Reference" }
+      { key: "transaction_reference", label: "Transaction Reference" },
+      { key: "total_amount", label: "Total Bill Amount", type: "currency" },
+      { key: "paid_amount", label: "Paid Amount", type: "currency" },
+      { key: "balance_due", label: "Balance Due", type: "currency" }
+    ]
+  },
+  dealers: {
+    title: "Dealer Reports",
+    description: "Dealer account balances, purchases, payments, and overdue invoices.",
+    metrics: [
+      ["dealer_count", "Total Dealers", "count", "FileText"],
+      ["active_count", "Active Dealers", "count", "Check"],
+      ["payable_balance", "Total Payables", "currency", "Wallet"],
+      ["overdue_amount", "Overdue Invoices", "currency", "ShieldAlert"]
+    ],
+    columns: [
+      { key: "dealer_code", label: "Dealer Code" },
+      { key: "name", label: "Dealer Name" },
+      { key: "category_name", label: "Category" },
+      { key: "contact_person", label: "Contact Person" },
+      { key: "phone", label: "Phone" },
+      { key: "status", label: "Status" },
+      { key: "credit_limit", label: "Credit Limit", type: "currency" },
+      { key: "payable_balance", label: "Payable Balance", type: "currency" },
+      { key: "receivable_balance", label: "Receivable Balance", type: "currency" },
+      { key: "purchase_count", label: "Invoices", type: "count" },
+      { key: "purchase_total", label: "Purchases", type: "currency" },
+      { key: "payment_total", label: "Payments", type: "currency" },
+      { key: "outstanding_amount", label: "Outstanding", type: "currency" },
+      { key: "overdue_amount", label: "Overdue", type: "currency" }
+    ],
+    exportColumns: [
+      { key: "dealer_code", label: "Dealer Code" },
+      { key: "name", label: "Dealer Name" },
+      { key: "category_name", label: "Category" },
+      { key: "contact_person", label: "Contact Person" },
+      { key: "phone", label: "Phone" },
+      { key: "alternate_phone", label: "Alternate Phone" },
+      { key: "email", label: "Email" },
+      { key: "gstin", label: "GSTIN" },
+      { key: "status", label: "Status" },
+      { key: "opening_balance_side", label: "Opening Balance Side" },
+      { key: "credit_limit", label: "Credit Limit", type: "currency" },
+      { key: "payment_terms_days", label: "Payment Terms (Days)", type: "count" },
+      { key: "payable_balance", label: "Payable Balance", type: "currency" },
+      { key: "receivable_balance", label: "Receivable Balance", type: "currency" },
+      { key: "purchase_count", label: "Invoice Count", type: "count" },
+      { key: "purchase_total", label: "Purchase Total", type: "currency" },
+      { key: "payment_count", label: "Payment Count", type: "count" },
+      { key: "payment_total", label: "Payment Total", type: "currency" },
+      { key: "outstanding_amount", label: "Outstanding Amount", type: "currency" },
+      { key: "overdue_invoice_count", label: "Overdue Invoice Count", type: "count" },
+      { key: "overdue_amount", label: "Overdue Amount", type: "currency" },
+      { key: "last_purchase_date", label: "Last Purchase Date", type: "date" },
+      { key: "last_payment_date", label: "Last Payment Date", type: "date" },
+      { key: "notes", label: "Notes" },
+      { key: "created_at", label: "Dealer Created", type: "date" },
+      { key: "updated_at", label: "Last Updated", type: "date" }
     ]
   },
   "completed-loans": {
@@ -154,6 +279,7 @@ const REPORT_CONFIG = {
 
 const ICONS = { FileText, Wallet, CircleDollarSign, ShieldAlert, Check };
 const LOAN_STATUS_OPTIONS = ["Active", "Pending", "Processing", "Suspended", "Inactive", "Completed"];
+const DEALER_STATUS_OPTIONS = ["Active", "Inactive", "On Hold"];
 const BILLING_STATUS_OPTIONS = ["Received", "Refunded", "Pending"];
 const PAYMENT_METHODS = ["Cash", "UPI", "Card", "Bank Transfer", "Cheque", "Other"];
 
@@ -168,6 +294,18 @@ function displayValue(value, type) {
   if (type === "date") return formatDate(value);
   if (value == null || value === "") return "—";
   return String(value);
+}
+
+function metricChartData(metrics, summary, colors) {
+  return {
+    labels: metrics.map(([, label]) => label),
+    datasets: [{
+      data: metrics.map(([key]) => Number(summary?.[key] || 0)),
+      backgroundColor: metrics.map((_, index) => colors[index % colors.length]),
+      borderRadius: 6,
+      borderSkipped: false
+    }]
+  };
 }
 
 function reportRowsWithContext(rows, reportType, companyName) {
@@ -197,8 +335,18 @@ function getTotalsRow(columns, summary) {
       principal_amount: "loan_amount",
       interest_amount: "interest_amount",
       paid_amount: "paid_amount",
+      principal_paid: "principal_paid",
+      late_payment_fee: "late_payment_fee",
       outstanding_amount: "outstanding_amount",
-      payment_amount: "payments_received"
+      payment_amount: "payments_received",
+      payable_balance: "payable_balance",
+      receivable_balance: "receivable_balance",
+      purchase_count: "purchase_count",
+      purchase_total: "purchase_total",
+      payment_count: "payment_count",
+      payment_total: "payment_total",
+      overdue_invoice_count: "overdue_invoice_count",
+      overdue_amount: "overdue_amount"
     };
     const summaryKey = keyByColumn[column.key];
     return summaryKey ? Number(summary?.[summaryKey] || 0) : "";
@@ -238,6 +386,14 @@ function excelDateSerial(value) {
   return (Date.UTC(year, month - 1, day) - Date.UTC(1899, 11, 30)) / 86400000;
 }
 
+function excelDateTimeSerial(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? ""
+    : (date.getTime() - Date.UTC(1899, 11, 30)) / 86400000;
+}
+
 function excelCellXml(cell, reference) {
   const style = cell.style == null ? "" : ` s="${cell.style}"`;
   if (cell.value == null || cell.value === "") return `<c r="${reference}"${style}/>`;
@@ -263,6 +419,7 @@ ${views}<sheetFormatPr defaultRowHeight="18"/><cols>${columns}</cols><sheetData>
 }
 
 function createExcelFile(config, rows, summary, companyName, dateRange) {
+  const columns = config.exportColumns || config.columns;
   const generated = new Date();
   const generatedExcelDate = (generated.getTime() - Date.UTC(1899, 11, 30)) / 86400000;
   const dateRangeLabel = dateRange.startDate || dateRange.endDate
@@ -282,31 +439,38 @@ function createExcelFile(config, rows, summary, companyName, dateRange) {
     ]);
   }
   const detailRows = [
-    config.columns.map((column) => ({ value: column.label, style: 3 }))
+    columns.map((column) => ({ value: column.label, style: 3 }))
   ];
   for (const row of rows) {
-    detailRows.push(config.columns.map((column) => {
+    detailRows.push(columns.map((column) => {
       let value;
       if (column.key === "shop") value = row.shop;
       else if (column.key === "loan") value = row.loan;
       else if (column.key === "final_status") value = row.final_status;
       else value = row[column.key] ?? "";
+      if (value == null || value === "") {
+        return { value: "", style: column.type === "currency" ? 1 : column.type === "number" ? 9 : 0 };
+      }
       if (column.type === "date") {
         return { value: excelDateSerial(value), style: 2 };
       }
-      if (column.type === "currency" || column.type === "count") {
+      if (column.type === "datetime") {
+        return { value: excelDateTimeSerial(value), style: 5 };
+      }
+      if (column.type === "currency" || column.type === "count" || column.type === "number") {
         const numeric = Number(value);
-        return { value: Number.isFinite(numeric) ? numeric : "", style: column.type === "currency" ? 1 : 7 };
+        const style = column.type === "currency" ? 1 : column.type === "number" ? 9 : 7;
+        return { value: Number.isFinite(numeric) ? numeric : "", style };
       }
       return { value };
     }));
   }
-  detailRows.push(getTotalsRow(config.columns, summary).map((value, index) => {
-    const type = config.columns[index].type;
-    return { value, style: type === "currency" ? 6 : type === "count" ? 8 : 4 };
+  detailRows.push(getTotalsRow(columns, summary).map((value, index) => {
+    const type = columns[index].type;
+    return { value, style: type === "currency" ? 6 : type === "count" ? 8 : type === "number" ? 9 : 4 };
   }));
   const filterEnd = Math.max(1, detailRows.length - 1);
-  const columnWidths = config.columns.map((column) => Math.max(14, Math.min(30, column.label.length + 5)));
+  const columnWidths = columns.map((column) => Math.max(14, Math.min(30, column.label.length + 5)));
   const workbook = {
     "[Content_Types].xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -319,7 +483,7 @@ function createExcelFile(config, rows, summary, companyName, dateRange) {
     "_rels/.rels": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`),
     "xl/workbook.xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Summary" sheetId="1" r:id="rId1"/><sheet name="Report Data" sheetId="2" r:id="rId2"/></sheets></workbook>`),
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="0"/></bookViews><sheets><sheet name="Report Data" sheetId="2" r:id="rId2"/><sheet name="Summary" sheetId="1" r:id="rId1"/></sheets></workbook>`),
     "xl/_rels/workbook.xml.rels": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
@@ -328,12 +492,12 @@ function createExcelFile(config, rows, summary, companyName, dateRange) {
 </Relationships>`),
     "xl/styles.xml": strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<numFmts count="3"><numFmt numFmtId="164" formatCode="&quot;₹&quot;#,##0.00"/><numFmt numFmtId="165" formatCode="dd-mmm-yyyy"/><numFmt numFmtId="166" formatCode="dd-mmm-yyyy hh:mm"/></numFmts>
+<numFmts count="4"><numFmt numFmtId="164" formatCode="&quot;₹&quot;#,##0.00"/><numFmt numFmtId="165" formatCode="dd-mmm-yyyy"/><numFmt numFmtId="166" formatCode="dd-mmm-yyyy hh:mm"/><numFmt numFmtId="167" formatCode="#,##0.0000"/></numFmts>
 <fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="12"/><name val="Calibri"/></font><font><b/><color rgb="FF123B32"/><sz val="11"/><name val="Calibri"/></font></fonts>
 <fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF123B32"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE0EFE6"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD7E3DC"/></left><right style="thin"><color rgb="FFD7E3DC"/></right><top style="thin"><color rgb="FFD7E3DC"/></top><bottom style="thin"><color rgb="FFD7E3DC"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="9"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="2" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="3" fontId="2" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/></cellXfs>
+<cellXfs count="10"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="2" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="3" fontId="2" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="167" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`),
     "xl/worksheets/sheet1.xml": strToU8(worksheetXml(summaryRows, [34, 28, 18], { merge: "A1:C1" })),
     "xl/worksheets/sheet2.xml": strToU8(worksheetXml(detailRows, columnWidths, { freeze: true, autoFilter: filterEnd }))
@@ -588,6 +752,10 @@ export default function Reports() {
       navigate(`/admin/billings?billId=${encodeURIComponent(row.bill_id)}`);
       return;
     }
+    if (activeTab === "dealers") {
+      navigate("/admin/dealers");
+      return;
+    }
     navigate(`/admin/loans/details/${row.id}`);
   };
 
@@ -598,15 +766,49 @@ export default function Reports() {
 
   const metrics = config.metrics;
   const hasFilters = Object.entries(filters).some(([, value]) => value !== "");
+  const currencyMetrics = metrics.filter(([, , type]) => type === "currency");
+  const countMetrics = metrics.filter(([, , type]) => type === "count");
+  const financialChartData = useMemo(
+    () => metricChartData(currencyMetrics, report?.summary, ["#123b32", "#2f855a", "#d69e2e", "#c05621"]),
+    [currencyMetrics, report?.summary]
+  );
+  const countChartData = useMemo(
+    () => metricChartData(countMetrics, report?.summary, ["#123b32", "#2f855a", "#d69e2e", "#c05621"]),
+    [countMetrics, report?.summary]
+  );
+  const chartOptions = (currency) => ({
+    indexAxis: "y",
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: (context) => currency
+            ? formatCurrency(context.raw)
+            : Number(context.raw || 0).toLocaleString("en-IN")
+        }
+      }
+    },
+    scales: {
+      x: {
+        beginAtZero: true,
+        grid: { color: "#e2e8f0" },
+        ticks: {
+          callback: (value) => currency
+            ? formatCurrency(value)
+            : Number(value).toLocaleString("en-IN")
+        }
+      },
+      y: { grid: { display: false } }
+    }
+  });
 
   return (
     <div className="mx-auto w-full max-w-[1600px] space-y-5 pb-8">
       <header className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div>
-          <p className="mb-1 text-xs font-bold uppercase tracking-[0.16em] text-emerald-800">Financial reporting</p>
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Reports</h1>
-          <p className="mt-1 text-sm text-slate-500">{config.description}</p>
-          <p className="mt-2 text-xs font-semibold text-emerald-900">{report?.companyName || "Gold Shop"} · Live records</p>
+
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => exportReport("xlsx")} disabled={!report || loading || exporting} className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-800 px-3 text-sm font-bold text-white transition hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-50">
@@ -629,32 +831,25 @@ export default function Reports() {
         ))}
       </nav>
 
-      <section aria-label="Report filters" className="grid gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-2 xl:grid-cols-6">
-        <label className="relative sm:col-span-2 xl:col-span-2">
-          <span className="sr-only">Search customer name, mobile, or loan ID</span>
+      <section aria-label="Report filters" className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:flex-wrap xl:flex-nowrap">
+        <label className="relative w-full sm:basis-[260px] sm:grow-0">
+          <span className="sr-only">{activeTab === "dealers" ? "Search dealer name, contact, phone, or code" : "Search customer name, mobile, or loan ID"}</span>
           <Search aria-hidden="true" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input value={filters.search} onChange={(event) => updateFilter("search", event.target.value)} placeholder="Customer, mobile, loan or bill ID" className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100" />
+          <input value={filters.search} onChange={(event) => updateFilter("search", event.target.value)} placeholder={activeTab === "dealers" ? "Dealer, contact, phone or code" : "Customer, mobile, loan or bill ID"} className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100" />
         </label>
-        <label>
-          <span className="sr-only">Gold shop</span>
-          <select value={filters.shop} onChange={(event) => updateFilter("shop", event.target.value)} className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100">
-            <option value="">All Gold Shops</option>
-            {(report?.shops || []).map((shop) => <option key={shop} value={shop}>{shop}</option>)}
-          </select>
-        </label>
-        <label className="relative">
-          <span className="sr-only">Start date</span>
-          <CalendarDays aria-hidden="true" size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input type="date" value={filters.startDate} max={filters.endDate || undefined} onChange={(event) => updateDate("startDate", event.target.value)} className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-2 text-xs text-slate-700 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100" />
-        </label>
-        <label className="relative">
-          <span className="sr-only">End date</span>
-          <CalendarDays aria-hidden="true" size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input type="date" value={filters.endDate} min={filters.startDate || undefined} onChange={(event) => updateDate("endDate", event.target.value)} className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-2 text-xs text-slate-700 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100" />
-        </label>
-        <div className="flex gap-2 sm:col-span-2 xl:col-span-6">
-          {activeTab !== "billing" && (
-            <label className="min-w-0 flex-1">
+        <div className="grid w-full gap-3 sm:grid-cols-2 xl:ml-auto xl:w-auto xl:flex-1 xl:grid-cols-[minmax(150px,1fr)_minmax(150px,1fr)_minmax(150px,1fr)_minmax(150px,1fr)_auto]">
+          <label className="relative">
+            <span className="sr-only">Start date</span>
+            <CalendarDays aria-hidden="true" size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input type="date" value={filters.startDate} max={filters.endDate || undefined} onChange={(event) => updateDate("startDate", event.target.value)} className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-2 text-xs text-slate-700 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100" />
+          </label>
+          <label className="relative">
+            <span className="sr-only">End date</span>
+            <CalendarDays aria-hidden="true" size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input type="date" value={filters.endDate} min={filters.startDate || undefined} onChange={(event) => updateDate("endDate", event.target.value)} className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-2 text-xs text-slate-700 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100" />
+          </label>
+          {activeTab !== "billing" && activeTab !== "dealers" && (
+            <label>
               <span className="sr-only">Loan status</span>
               <select value={filters.status} onChange={(event) => updateFilter("status", event.target.value)} className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100">
                 <option value="">All statuses</option>
@@ -662,16 +857,25 @@ export default function Reports() {
               </select>
             </label>
           )}
+          {activeTab === "dealers" && (
+            <label>
+              <span className="sr-only">Dealer status</span>
+              <select value={filters.status} onChange={(event) => updateFilter("status", event.target.value)} className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100">
+                <option value="">All dealer statuses</option>
+                {DEALER_STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
+              </select>
+            </label>
+          )}
           {activeTab === "billing" && (
             <>
-              <label className="min-w-0 flex-1">
+              <label>
                 <span className="sr-only">Payment status</span>
                 <select value={filters.status} onChange={(event) => updateFilter("status", event.target.value)} className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100">
                   <option value="">All payment statuses</option>
                   {BILLING_STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
                 </select>
               </label>
-              <label className="min-w-0 flex-1">
+              <label>
                 <span className="sr-only">Payment method</span>
                 <select value={filters.paymentMethod} onChange={(event) => updateFilter("paymentMethod", event.target.value)} className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100">
                   <option value="">All payment methods</option>
@@ -681,7 +885,7 @@ export default function Reports() {
             </>
           )}
           {hasFilters && (
-            <button type="button" onClick={clearFilters} className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700">
+            <button type="button" onClick={clearFilters} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700">
               <FilterX size={15} /> Clear Filters
             </button>
           )}
@@ -713,6 +917,21 @@ export default function Reports() {
               })}
             </section>
 
+            <section aria-label={`${config.title} charts`} className="grid gap-4 xl:grid-cols-2">
+              <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <h2 className="mb-3 text-sm font-bold text-slate-800">Financial Overview</h2>
+                <div className="h-56">
+                  <Bar data={financialChartData} options={chartOptions(true)} />
+                </div>
+              </article>
+              <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <h2 className="mb-3 text-sm font-bold text-slate-800">Record Counts</h2>
+                <div className="h-56">
+                  <Bar data={countChartData} options={chartOptions(false)} />
+                </div>
+              </article>
+            </section>
+
             <section id="report-table" className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:px-5">
                 <div>
@@ -741,10 +960,10 @@ export default function Reports() {
                               let value = column.key === "final_status" ? row.final_status : row[column.key];
                               if (column.key === "shop") value = report?.companyName;
                               if (column.key === "loan") value = "—";
-                              const statusCell = ["loan_status", "payment_status", "release_status", "final_status"].includes(column.key);
+                              const statusCell = ["loan_status", "payment_status", "release_status", "final_status", "status"].includes(column.key);
                               if (statusCell) {
                                 value = column.key === "final_status" ? row.final_status : value;
-                                return <td key={column.key} className="px-3 py-3"><span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold ${String(value).toLowerCase().includes("overdue") || value === "Refunded" ? "bg-rose-50 text-rose-700" : value === "Completed" || value === "Released" || value === "Received" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>{value || "—"}</span></td>;
+                                return <td key={column.key} className="px-3 py-3"><span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold ${String(value).toLowerCase().includes("overdue") || value === "Refunded" ? "bg-rose-50 text-rose-700" : value === "Active" || value === "Completed" || value === "Released" || value === "Received" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>{value || "—"}</span></td>;
                               }
                               return <td key={column.key} className={`px-3 py-3 ${column.type === "currency" ? "font-bold tabular-nums text-slate-900" : ""}`}>{displayValue(value, column.type)}</td>;
                             })}

@@ -55,14 +55,17 @@ const LOAN_SELECT = `
   SELECT l.*, c.full_name AS customer_name, c.mobile AS customer_mobile,
     l.maturity_date AS due_date, l.gold_released_at AS completion_date,
     COALESCE(payments.paid_amount, 0) AS paid_amount,
+    COALESCE(payments.principal_paid, 0) AS principal_paid,
     COALESCE(payments.interest_amount, 0) AS interest_amount,
+    COALESCE(payments.late_payment_fee, 0) AS late_payment_fee,
     payments.last_payment_date,
     DATEDIFF(CURRENT_DATE(), l.maturity_date) AS overdue_days
   FROM loans l
   JOIN loan_customers c ON c.id = l.customer_id
   LEFT JOIN (
     SELECT loan_id, SUM(payment_amount) AS paid_amount,
-      SUM(interest_paid) AS interest_amount, MAX(renewal_date) AS last_payment_date
+      SUM(principal_paid) AS principal_paid, SUM(interest_paid) AS interest_amount,
+      SUM(late_payment_fee) AS late_payment_fee, MAX(renewal_date) AS last_payment_date
     FROM loan_renewals
     GROUP BY loan_id
   ) payments ON payments.loan_id = l.id`;
@@ -77,9 +80,12 @@ function addCurrentLoanBalance(row, reportDate) {
   return {
     ...row,
     principal_amount: Number(row.principal_amount),
+    outstanding_principal: Number(row.outstanding_principal ?? row.principal_amount),
     outstanding_amount: completed ? 0 : preview ? preview.total_due : principal,
     paid_amount: Number(row.paid_amount),
+    principal_paid: Number(row.principal_paid),
     interest_amount: Number(row.interest_amount),
+    late_payment_fee: Number(row.late_payment_fee),
     overdue_days: Number(row.overdue_days)
   };
 }
@@ -101,12 +107,16 @@ async function getLoanReport(type, filters) {
     `SELECT COUNT(*) AS loan_count,
       COALESCE(SUM(l.principal_amount), 0) AS loan_amount,
       COALESCE(SUM(COALESCE(payments.paid_amount, 0)), 0) AS paid_amount,
+      COALESCE(SUM(COALESCE(payments.principal_paid, 0)), 0) AS principal_paid,
       COALESCE(SUM(COALESCE(l.outstanding_principal, l.principal_amount)), 0) AS outstanding_amount,
-      COALESCE(SUM(COALESCE(payments.interest_amount, 0)), 0) AS interest_amount
+      COALESCE(SUM(COALESCE(payments.interest_amount, 0)), 0) AS interest_amount,
+      COALESCE(SUM(COALESCE(payments.late_payment_fee, 0)), 0) AS late_payment_fee
      FROM loans l
      JOIN loan_customers c ON c.id = l.customer_id
      LEFT JOIN (
-       SELECT loan_id, SUM(payment_amount) AS paid_amount, SUM(interest_paid) AS interest_amount
+       SELECT loan_id, SUM(payment_amount) AS paid_amount,
+         SUM(principal_paid) AS principal_paid, SUM(interest_paid) AS interest_amount,
+         SUM(late_payment_fee) AS late_payment_fee
        FROM loan_renewals GROUP BY loan_id
      ) payments ON payments.loan_id = l.id
      ${where}`,
@@ -179,6 +189,124 @@ function normalizeBillingRow(row) {
   };
 }
 
+function dealerConditions(filters) {
+  const conditions = [];
+  const values = [];
+  addLikeFilter(conditions, values, [
+    'd.dealer_code',
+    'd.name',
+    'd.contact_person',
+    'd.phone',
+    'd.email',
+    'd.gstin'
+  ], filters.search);
+  addDateFilter(conditions, values, 'd.created_at', filters);
+  if (filters.status) {
+    conditions.push('d.status = ?');
+    values.push(filters.status);
+  }
+  return { where: conditions.length ? `WHERE ${conditions.join(' AND ')}` : '', values };
+}
+
+const DEALER_REPORT_FROM = `
+  FROM dealers d
+  JOIN dealer_categories c ON c.id = d.category_id
+  LEFT JOIN (
+    SELECT dealer_id, SUM(payable_delta) AS payable_balance,
+      SUM(receivable_delta) AS receivable_balance
+    FROM dealer_financial_ledger
+    GROUP BY dealer_id
+  ) financial ON financial.dealer_id = d.id
+  LEFT JOIN (
+    SELECT dealer_id,
+      SUM(CASE WHEN document_type = 'invoice' THEN 1 ELSE 0 END) AS purchase_count,
+      SUM(CASE WHEN document_type = 'invoice' THEN total ELSE 0 END) AS purchase_total,
+      SUM(CASE WHEN document_type = 'invoice' THEN GREATEST(total - paid_amount, 0) ELSE 0 END) AS outstanding_amount,
+      SUM(CASE WHEN document_type = 'invoice' AND due_date < CURRENT_DATE() AND total > paid_amount THEN 1 ELSE 0 END) AS overdue_invoice_count,
+      SUM(CASE WHEN document_type = 'invoice' AND due_date < CURRENT_DATE() AND total > paid_amount THEN GREATEST(total - paid_amount, 0) ELSE 0 END) AS overdue_amount,
+      MAX(CASE WHEN document_type = 'invoice' THEN document_date END) AS last_purchase_date
+    FROM dealer_purchases
+    GROUP BY dealer_id
+  ) purchases ON purchases.dealer_id = d.id
+  LEFT JOIN (
+    SELECT p.dealer_id, COUNT(*) AS payment_count, SUM(p.amount) AS payment_total,
+      MAX(p.payment_date) AS last_payment_date
+    FROM dealer_payments p
+    WHERE NOT EXISTS (
+      SELECT 1 FROM dealer_payment_reversals r WHERE r.payment_id = p.id
+    )
+    GROUP BY p.dealer_id
+  ) payments ON payments.dealer_id = d.id`;
+
+function normalizeDealerReportRow(row) {
+  return {
+    ...row,
+    id: Number(row.id),
+    credit_limit: Number(row.credit_limit),
+    payment_terms_days: Number(row.payment_terms_days),
+    payable_balance: Number(row.payable_balance),
+    receivable_balance: Number(row.receivable_balance),
+    purchase_count: Number(row.purchase_count),
+    purchase_total: Number(row.purchase_total),
+    payment_count: Number(row.payment_count),
+    payment_total: Number(row.payment_total),
+    outstanding_amount: Number(row.outstanding_amount),
+    overdue_invoice_count: Number(row.overdue_invoice_count),
+    overdue_amount: Number(row.overdue_amount)
+  };
+}
+
+async function getDealerReport(filters) {
+  const { where, values } = dealerConditions(filters);
+  const offset = (filters.page - 1) * filters.limit;
+  const [rows] = await pool.execute(
+    `SELECT d.id, d.dealer_code, d.name, c.name AS category_name,
+       d.contact_person, d.phone, d.alternate_phone, d.email, d.gstin,
+       d.opening_balance_side, d.credit_limit, d.payment_terms_days, d.status, d.notes,
+       d.created_at, d.updated_at,
+       COALESCE(financial.payable_balance, 0) AS payable_balance,
+       COALESCE(financial.receivable_balance, 0) AS receivable_balance,
+       COALESCE(purchases.purchase_count, 0) AS purchase_count,
+       COALESCE(purchases.purchase_total, 0) AS purchase_total,
+       COALESCE(payments.payment_count, 0) AS payment_count,
+       COALESCE(payments.payment_total, 0) AS payment_total,
+       COALESCE(purchases.outstanding_amount, 0) AS outstanding_amount,
+       COALESCE(purchases.overdue_invoice_count, 0) AS overdue_invoice_count,
+       COALESCE(purchases.overdue_amount, 0) AS overdue_amount,
+       purchases.last_purchase_date, payments.last_payment_date
+     ${DEALER_REPORT_FROM} ${where}
+     ORDER BY d.created_at DESC, d.id DESC
+     LIMIT ? OFFSET ?`,
+    [...values, filters.limit, offset]
+  );
+  const [[summary]] = await pool.execute(
+    `SELECT COUNT(*) AS dealer_count,
+       COALESCE(SUM(d.status = 'Active'), 0) AS active_count,
+       COALESCE(SUM(financial.payable_balance), 0) AS payable_balance,
+       COALESCE(SUM(financial.receivable_balance), 0) AS receivable_balance,
+       COALESCE(SUM(purchases.purchase_count), 0) AS purchase_count,
+       COALESCE(SUM(purchases.purchase_total), 0) AS purchase_total,
+       COALESCE(SUM(payments.payment_count), 0) AS payment_count,
+       COALESCE(SUM(payments.payment_total), 0) AS payment_total,
+       COALESCE(SUM(purchases.outstanding_amount), 0) AS outstanding_amount,
+       COALESCE(SUM(purchases.overdue_invoice_count), 0) AS overdue_invoice_count,
+       COALESCE(SUM(purchases.overdue_amount), 0) AS overdue_amount
+     ${DEALER_REPORT_FROM} ${where}`,
+    values
+  );
+  const total = Number(summary.dealer_count);
+  return {
+    rows: rows.map(normalizeDealerReportRow),
+    summary: Object.fromEntries(Object.entries(summary).map(([key, value]) => [key, Number(value)])),
+    pagination: {
+      page: filters.page,
+      limit: filters.limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / filters.limit))
+    }
+  };
+}
+
 async function getBillingReport(filters) {
   const source = billingRowsSql();
   const { where, values } = billingConditions(filters);
@@ -225,4 +353,4 @@ async function getBillingReport(filters) {
   };
 }
 
-module.exports = { getBillingReport, getLoanReport };
+module.exports = { dealerConditions, getBillingReport, getDealerReport, getLoanReport };
