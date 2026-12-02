@@ -427,8 +427,7 @@ export default function CreateLoan() {
 
   const filteredCustomers = useMemo(() => {
     const search = customerQuery.trim().toLowerCase();
-    if (!search) return customers;
-    return customers.filter((item) => [
+    return customers.filter((item) => Number(item.has_active_loan) !== 1).filter((item) => !search || [
       item.id, item.customer_code, item.full_name, item.mobile, item.alternate_mobile
     ].some((value) => String(value || "").toLowerCase().includes(search)));
   }, [customers, customerQuery]);
@@ -760,26 +759,22 @@ export default function CreateLoan() {
                     </Link>
                   </div>
                 ) : filteredCustomers.length === 0 ? (
-                  <p className="p-3 text-sm text-slate-500">No customers match your search.</p>
+                  <p className="p-3 text-sm text-slate-500">
+                    No eligible customers match your search. Customers with active loans are hidden until their loans are completed.
+                  </p>
                 ) : filteredCustomers.map((item) => {
-                  const hasActiveLoan = Number(item.has_active_loan) === 1;
                   return (
                     <button
                       key={item.id}
                       type="button"
                       onClick={() => selectCustomer(item)}
-                      disabled={hasActiveLoan}
-                      className={`flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition ${
-                        hasActiveLoan ? "cursor-not-allowed bg-slate-50 opacity-60" : "hover:bg-emerald-50"
-                      }`}
+                      className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-emerald-50"
                     >
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-semibold text-slate-800">{item.full_name}</span>
                         <span className="block text-xs text-slate-500">{item.customer_code || `ID ${item.id}`} · {item.mobile}</span>
                       </span>
-                      <span className={`shrink-0 text-xs ${hasActiveLoan ? "font-semibold text-amber-700" : "text-slate-400"}`}>
-                        {hasActiveLoan ? "Active loan" : `ID ${item.id}`}
-                      </span>
+                      <span className="shrink-0 text-xs text-slate-400">ID {item.id}</span>
                     </button>
                   );
                 })}
