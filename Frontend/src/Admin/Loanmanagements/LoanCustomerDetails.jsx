@@ -41,6 +41,7 @@ export default function LoanCustomerDetails() {
   const [photoUrl, setPhotoUrl] = useState("");
   const [loading, setLoading] = useState(true);
   const [openingDocument, setOpeningDocument] = useState("");
+  const [activeTab, setActiveTab] = useState("personal");
 
   useEffect(() => {
     let active = true;
@@ -160,95 +161,131 @@ export default function LoanCustomerDetails() {
         </div>
       </section>
 
-      <section className="rounded-xl border border-slate-100 bg-slate-50/70 p-4 sm:p-5">
-        <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-[#003B3B]"><FiUser /> Personal & Contact Details</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Detail label="Full Name" value={customer.full_name} />
-          <Detail label="Customer Type" value={customer.customer_type} />
-          <Detail label="Primary Mobile" value={customer.mobile} />
-          <Detail label="Alternate Mobile" value={customer.alternate_mobile} />
-          <Detail label="Email" value={customer.email} />
-          <Detail label="Date of Birth" value={formatDate(customer.date_of_birth)} />
-          <Detail label="Gender" value={customer.gender} />
-          <Detail label="Occupation" value={customer.occupation} />
-          <Detail label="KYC Status" value={customer.kyc_status} />
-          <div className="sm:col-span-2 lg:col-span-3">
-            <Detail label="Residential Address" value={address || "Address not provided"} />
-          </div>
-          <div className="sm:col-span-2 lg:col-span-3">
-            <Detail label="Internal Notes" value={customer.notes} />
-          </div>
-          <Detail label="Customer Since" value={formatDate(customer.created_at, true)} />
-          <Detail label="Last Updated" value={formatDate(customer.updated_at, true)} />
-        </div>
-      </section>
+      <div className="grid items-start gap-4 lg:grid-cols-[230px_minmax(0,1fr)]">
+        <nav aria-label="Customer detail sections" className="flex gap-2 overflow-x-auto rounded-xl border border-slate-100 bg-white p-2 shadow-sm lg:flex-col">
+          {[
+            ["personal", "Personal & Contact"],
+            ["guarantor", "Guarantor / Surety"],
+            ["documents", `KYC Documents (${documents.length})`],
+            ["loans", `Loan History (${loans.length})`]
+          ].map(([tab, label]) => (
+            <button
+              key={tab}
+              type="button"
+              aria-current={activeTab === tab ? "page" : undefined}
+              aria-controls="customer-detail-content"
+              onClick={() => setActiveTab(tab)}
+              className={`shrink-0 rounded-lg px-3 py-3 text-left text-sm font-semibold transition lg:w-full ${
+                activeTab === tab
+                  ? "bg-[#003B3B] text-white shadow-sm"
+                  : "text-slate-600 hover:bg-emerald-50 hover:text-[#003B3B]"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
 
-      <section className="rounded-xl border border-slate-100 bg-slate-50/70 p-4 sm:p-5">
-        <h2 className="mb-3 text-base font-bold text-[#003B3B]">Guarantor / Surety Details</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Detail label="Guarantor Name" value={customer.guarantor_name} />
-          <Detail label="Guarantor Mobile" value={customer.guarantor_mobile} />
-          <Detail label="Relationship to Customer" value={customer.guarantor_relationship} />
-          <div className="sm:col-span-2 lg:col-span-3">
-            <Detail label="Guarantor Address" value={customer.guarantor_address} />
-          </div>
-        </div>
-      </section>
-
-      <section className="rounded-xl border border-slate-100 bg-slate-50/70 p-4 sm:p-5">
-        <h2 className="mb-3 text-base font-bold text-[#003B3B]">KYC Documents ({documents.length})</h2>
-        {documents.length === 0 ? (
-          <p className="rounded-lg bg-white p-4 text-sm text-slate-500">No KYC documents uploaded.</p>
-        ) : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {documents.map((document) => (
-              <article key={document.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 bg-white p-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-slate-800">
-                    {DOCUMENT_TYPE_LABELS[document.document_type] || document.document_type} · {document.document_side || "front"}
-                  </p>
-                  <p className="mt-1 truncate text-xs text-slate-500">{document.original_name}</p>
+        <div id="customer-detail-content" className="min-w-0">
+          {activeTab === "personal" && (
+            <section className="rounded-xl border border-slate-100 bg-slate-50/70 p-4 sm:p-5">
+              <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-[#003B3B]"><FiUser /> Personal & Contact Details</h2>
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <Detail label="Full Name" value={customer.full_name} />
+                <Detail label="Customer Type" value={customer.customer_type} />
+                <Detail label="Primary Mobile" value={customer.mobile} />
+                <Detail label="Alternate Mobile" value={customer.alternate_mobile} />
+                <Detail label="Email" value={customer.email} />
+                <Detail label="Date of Birth" value={formatDate(customer.date_of_birth)} />
+                <Detail label="Gender" value={customer.gender} />
+                <Detail label="Occupation" value={customer.occupation} />
+                <Detail label="KYC Status" value={customer.kyc_status} />
+                <div className="sm:col-span-2 xl:col-span-3">
+                  <Detail label="Residential Address" value={address || "Address not provided"} />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => openDocument(document)}
-                  disabled={openingDocument === String(document.id)}
-                  className="inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-[#008577] hover:bg-emerald-50 disabled:opacity-50"
-                >
-                  <FiDownload /> {openingDocument === String(document.id) ? "Opening..." : "Open"}
-                </button>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
+                <div className="sm:col-span-2 xl:col-span-3">
+                  <Detail label="Internal Notes" value={customer.notes} />
+                </div>
+                <Detail label="Customer Since" value={formatDate(customer.created_at, true)} />
+                <Detail label="Last Updated" value={formatDate(customer.updated_at, true)} />
+              </div>
+            </section>
+          )}
 
-      <section className="rounded-xl border border-slate-100 bg-slate-50/70 p-4 sm:p-5">
-        <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-[#003B3B]"><FiMapPin /> Loan History</h2>
-        <p className="mb-3 text-xs text-slate-500">{activeLoans.length} active loan{activeLoans.length === 1 ? "" : "s"} · {loans.length} total</p>
-        {loans.length === 0 ? (
-          <p className="rounded-lg bg-white p-4 text-sm text-slate-500">No loans found for this customer.</p>
-        ) : (
-          <div className="overflow-x-auto rounded-lg bg-white">
-            <table className="w-full min-w-[650px] border-separate border-spacing-0 text-left">
-              <thead><tr className="bg-[#003B3B] text-xs font-bold uppercase text-white">
-                {["Loan Number", "Pledge Number", "Principal", "Maturity", "Status"].map((heading) => <th key={heading} className="px-4 py-3">{heading}</th>)}
-              </tr></thead>
-              <tbody className="divide-y divide-slate-100">
-                {loans.map((loan) => (
-                  <tr key={loan.id} className="text-sm">
-                    <td className="px-4 py-3 font-semibold text-[#008577]">{loan.loan_number}</td>
-                    <td className="px-4 py-3">{loan.gold_pledge_number}</td>
-                    <td className="px-4 py-3">{formatCurrency(loan.principal_amount)}</td>
-                    <td className="px-4 py-3"><span className="inline-flex items-center gap-1"><FiCalendar /> {formatDate(loan.maturity_date)}</span></td>
-                    <td className="px-4 py-3">{loan.loan_status}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+          {activeTab === "guarantor" && (
+            <section className="rounded-xl border border-slate-100 bg-slate-50/70 p-4 sm:p-5">
+              <h2 className="mb-3 text-base font-bold text-[#003B3B]">Guarantor / Surety Details</h2>
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <Detail label="Guarantor Name" value={customer.guarantor_name} />
+                <Detail label="Guarantor Mobile" value={customer.guarantor_mobile} />
+                <Detail label="Relationship to Customer" value={customer.guarantor_relationship} />
+                <div className="sm:col-span-2 xl:col-span-3">
+                  <Detail label="Guarantor Address" value={customer.guarantor_address} />
+                </div>
+              </div>
+            </section>
+          )}
+
+          {activeTab === "documents" && (
+            <section className="rounded-xl border border-slate-100 bg-slate-50/70 p-4 sm:p-5">
+              <h2 className="mb-3 text-base font-bold text-[#003B3B]">KYC Documents ({documents.length})</h2>
+              {documents.length === 0 ? (
+                <p className="rounded-lg bg-white p-4 text-sm text-slate-500">No KYC documents uploaded.</p>
+              ) : (
+                <div className="grid gap-3 xl:grid-cols-2">
+                  {documents.map((document) => (
+                    <article key={document.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 bg-white p-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-800">
+                          {DOCUMENT_TYPE_LABELS[document.document_type] || document.document_type} · {document.document_side || "front"}
+                        </p>
+                        <p className="mt-1 truncate text-xs text-slate-500">{document.original_name}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openDocument(document)}
+                        disabled={openingDocument === String(document.id)}
+                        className="inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-[#008577] hover:bg-emerald-50 disabled:opacity-50"
+                      >
+                        <FiDownload /> {openingDocument === String(document.id) ? "Opening..." : "Open"}
+                      </button>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {activeTab === "loans" && (
+            <section className="rounded-xl border border-slate-100 bg-slate-50/70 p-4 sm:p-5">
+              <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-[#003B3B]"><FiMapPin /> Loan History</h2>
+              <p className="mb-3 text-xs text-slate-500">{activeLoans.length} active loan{activeLoans.length === 1 ? "" : "s"} · {loans.length} total</p>
+              {loans.length === 0 ? (
+                <p className="rounded-lg bg-white p-4 text-sm text-slate-500">No loans found for this customer.</p>
+              ) : (
+                <div className="overflow-x-auto rounded-lg bg-white">
+                  <table className="w-full min-w-[650px] border-separate border-spacing-0 text-left">
+                    <thead><tr className="bg-[#003B3B] text-xs font-bold uppercase text-white">
+                      {["Loan Number", "Pledge Number", "Principal", "Maturity", "Status"].map((heading) => <th key={heading} className="px-4 py-3">{heading}</th>)}
+                    </tr></thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {loans.map((loan) => (
+                        <tr key={loan.id} className="text-sm">
+                          <td className="px-4 py-3 font-semibold text-[#008577]">{loan.loan_number}</td>
+                          <td className="px-4 py-3">{loan.gold_pledge_number}</td>
+                          <td className="px-4 py-3">{formatCurrency(loan.principal_amount)}</td>
+                          <td className="px-4 py-3"><span className="inline-flex items-center gap-1"><FiCalendar /> {formatDate(loan.maturity_date)}</span></td>
+                          <td className="px-4 py-3">{loan.loan_status}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+      </div>
     </main>
   );
 }
