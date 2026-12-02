@@ -23,6 +23,7 @@ import {
 import { toast } from "react-hot-toast";
 import { Link } from "react-router-dom";
 import DateRangeFilter from "../Components/DateRangeFilter";
+import StatCardGrid from "../Components/StatCardGrid";
 import useAdminCachedList from "../useAdminCachedList";
 
 const PAGE_SIZE = 8;
@@ -266,10 +267,80 @@ const Users = () => {
     );
 
     const statCards = [
-        { label: "Total Customers", value: users.length, note: "Registered accounts", icon: FiUserPlus, color: "bg-emerald-100 text-emerald-700" },
-        { label: "New Today", value: todayCount, note: "Joined today", icon: FiUserCheck, color: "bg-amber-100 text-amber-700" },
-        { label: "Active Customers", value: activeCount, note: "Active accounts", icon: FiUser, color: "bg-sky-100 text-sky-700" },
-        { label: "Inactive Customers", value: inactiveCount, note: "Inactive accounts", icon: FiUserX, color: "bg-rose-100 text-rose-600" },
+        {
+            id: "total_customers",
+            label: "Total Customers",
+            value: users.length.toLocaleString("en-IN"),
+            trend: "Users table count",
+            sub: "Registered accounts",
+            icon: <FiUserPlus />,
+            iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+            cardStyle: { backgroundColor: "#123B32", borderColor: "#2C6A55" },
+            trendColor: "#86EFAC",
+            pulse: true,
+            chartColor: "#6EE7B7",
+            onAction: () => {
+                setStatusFilter("all");
+                setDateRange({ preset: "all", startDate: "", endDate: "" });
+                setCurrentPage(1);
+            },
+        },
+        {
+            id: "new_today",
+            label: "New Today",
+            value: todayCount.toLocaleString("en-IN"),
+            trend: "Joined today",
+            sub: "Daily registrations",
+            icon: <FiUserCheck />,
+            iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+            cardStyle: { backgroundColor: "#3D3019", borderColor: "#8B6D2E" },
+            trendColor: "#86EFAC",
+            pulse: true,
+            chartColor: "#FCD36B",
+            onAction: () => {
+                const todayStr = new Date().toLocaleDateString("en-CA");
+                setDateRange((prev) =>
+                    prev.preset === "today"
+                        ? { preset: "all", startDate: "", endDate: "" }
+                        : { preset: "today", startDate: todayStr, endDate: todayStr }
+                );
+                setCurrentPage(1);
+            },
+        },
+        {
+            id: "active_customers",
+            label: "Active Customers",
+            value: activeCount.toLocaleString("en-IN"),
+            trend: "Active accounts",
+            sub: "Enabled profiles",
+            icon: <FiUser />,
+            iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+            cardStyle: { backgroundColor: "#14324A", borderColor: "#35719A" },
+            trendColor: "#7DD3FC",
+            pulse: false,
+            chartColor: "#7DD3FC",
+            onAction: () => {
+                setStatusFilter((prev) => (prev === "active" ? "all" : "active"));
+                setCurrentPage(1);
+            },
+        },
+        {
+            id: "inactive_customers",
+            label: "Inactive Customers",
+            value: inactiveCount.toLocaleString("en-IN"),
+            trend: "Inactive accounts",
+            sub: "Disabled profiles",
+            icon: <FiUserX />,
+            iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+            cardStyle: { backgroundColor: "#482A24", borderColor: "#9A533D" },
+            trendColor: inactiveCount > 0 ? "#FDA4AF" : "#86EFAC",
+            pulse: false,
+            chartColor: "#FDBA9A",
+            onAction: () => {
+                setStatusFilter((prev) => (prev === "inactive" ? "all" : "inactive"));
+                setCurrentPage(1);
+            },
+        },
     ];
 
     return (
@@ -295,20 +366,7 @@ const Users = () => {
                     </div>
                 </header>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    {statCards.map(({ label, value, note, icon: Icon, color }) => (
-                        <article key={label} className="flex min-h-[88px] items-center gap-3 rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
-                            <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${color}`}>
-                                <Icon size={22} />
-                            </div>
-                            <div className="min-w-0">
-                                <p className="text-xs font-medium text-slate-500">{label}</p>
-                                <p className="text-2xl font-extrabold leading-tight text-slate-900">{value.toLocaleString()}</p>
-                                <p className="text-[11px] text-slate-400">{note}</p>
-                            </div>
-                        </article>
-                    ))}
-                </div>
+                <StatCardGrid cards={statCards} />
 
                 <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
                     <section className="min-w-0 overflow-hidden rounded-xl border border-slate-100 bg-white shadow-sm">

@@ -32,6 +32,7 @@ import {
   Tooltip
 } from "chart.js";
 import api from "../../api";
+import StatCardGrid from "../Components/StatCardGrid";
 import { formatCurrency } from "../../utils/currency";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
@@ -901,20 +902,56 @@ export default function Reports() {
           </section>
         ) : loading && !report ? <ReportSkeleton /> : (
           <>
-            <section aria-label={`${config.title} summary`} className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${metrics.length === 4 ? "xl:grid-cols-4" : "xl:grid-cols-2"}`}>
-              {metrics.map(([key, label, type, iconName], index) => {
-                const Icon = ICONS[iconName] || Wallet;
-                const value = Number(report?.summary?.[key] || 0);
-                return (
-                  <button key={key} type="button" onClick={() => document.getElementById("report-table")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="group flex min-h-28 items-center gap-3 rounded-xl border border-emerald-100 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-emerald-700/30">
-                    <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${index % 2 ? "bg-emerald-50 text-emerald-800" : "bg-[#123b32] text-white"}`}><Icon size={20} /></span>
-                    <span className="min-w-0">
-                      <span className="block truncate text-xs font-semibold text-slate-500">{label}</span>
-                      <span className="mt-1 block truncate text-xl font-extrabold tabular-nums text-slate-900">{type === "currency" ? formatCurrency(value) : value.toLocaleString("en-IN")}</span>
-                    </span>
-                  </button>
-                );
-              })}
+            <section aria-label={`${config.title} summary`}>
+              <StatCardGrid
+                gridClassName={`grid grid-cols-1 gap-x-2 gap-y-[20px] sm:grid-cols-2 ${metrics.length === 4 ? "xl:grid-cols-4" : "xl:grid-cols-2"}`}
+                cards={metrics.map(([key, label, type, iconName], index) => {
+                  const Icon = ICONS[iconName] || Wallet;
+                  const value = Number(report?.summary?.[key] || 0);
+                  const themes = [
+                    {
+                      iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+                      cardStyle: { backgroundColor: "#123B32", borderColor: "#2C6A55" },
+                      trendColor: "#86EFAC",
+                      pulse: true,
+                      chartColor: "#6EE7B7",
+                    },
+                    {
+                      iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+                      cardStyle: { backgroundColor: "#3D3019", borderColor: "#8B6D2E" },
+                      trendColor: "#86EFAC",
+                      pulse: true,
+                      chartColor: "#FCD36B",
+                    },
+                    {
+                      iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+                      cardStyle: { backgroundColor: "#14324A", borderColor: "#35719A" },
+                      trendColor: iconName === "ShieldAlert" && value > 0 ? "#FCD34D" : "#7DD3FC",
+                      pulse: false,
+                      chartColor: "#7DD3FC",
+                    },
+                    {
+                      iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+                      cardStyle: { backgroundColor: "#482A24", borderColor: "#9A533D" },
+                      trendColor: iconName === "ShieldAlert" && value > 0 ? "#FDA4AF" : "#86EFAC",
+                      pulse: false,
+                      chartColor: "#FDBA9A",
+                    },
+                  ];
+                  const theme = themes[index % themes.length];
+                  return {
+                    id: key,
+                    label,
+                    value: type === "currency" ? formatCurrency(value) : value.toLocaleString("en-IN"),
+                    trend: type === "currency" ? "Financial summary" : "Record count",
+                    sub: config.title,
+                    icon: <Icon size={20} />,
+                    ...theme,
+                    actionLabel: `View ${label} in table`,
+                    onAction: () => document.getElementById("report-table")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                  };
+                })}
+              />
             </section>
 
             <section aria-label={`${config.title} charts`} className="grid gap-4 xl:grid-cols-2">

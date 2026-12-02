@@ -20,6 +20,7 @@ import {
 import { toast } from "react-hot-toast";
 import api, { getPrivateFile } from "../../api";
 import DateRangeFilter from "../Components/DateRangeFilter";
+import StatCardGrid from "../Components/StatCardGrid";
 
 const EMPTY_CUSTOMER = {
   customer_type: "Individual",
@@ -564,18 +565,53 @@ export default function LoanCustomerManagement() {
     <main className="min-h-screen space-y-5 bg-[#F4F7F6] py-1 text-slate-800">
 
 
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {[
-          { label: "Total Customers", value: customers.length, icon: FiUsers },
-          { label: "KYC Verified", value: verifiedCount, icon: FiCheckCircle },
-          { label: "KYC Pending", value: pendingCount, icon: FiUser }
-        ].map(({ label, value, icon: Icon }) => (
-          <article key={label} className="flex min-h-28 items-center gap-3 rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-emerald-50 text-[#008577]"><Icon size={20} /></span>
-            <span><span className="block text-xs text-slate-500">{label}</span><strong className="text-2xl text-slate-900">{value.toLocaleString()}</strong></span>
-          </article>
-        ))}
-      </section>
+      <StatCardGrid
+        gridClassName="grid grid-cols-1 gap-x-2 gap-y-[20px] md:grid-cols-3"
+        cards={[
+          {
+            id: "total_loan_customers",
+            label: "Total Customers",
+            value: Number(customers.length).toLocaleString("en-IN"),
+            trend: "All loan customers",
+            sub: "Registered borrowers",
+            icon: <FiUsers />,
+            iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+            cardStyle: { backgroundColor: "#123B32", borderColor: "#2C6A55" },
+            trendColor: "#86EFAC",
+            pulse: true,
+            chartColor: "#6EE7B7",
+            onAction: () => setKycFilter("All")
+          },
+          {
+            id: "kyc_verified",
+            label: "KYC Verified",
+            value: Number(verifiedCount).toLocaleString("en-IN"),
+            trend: "Verified profiles",
+            sub: "Eligible for gold loans",
+            icon: <FiCheckCircle />,
+            iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+            cardStyle: { backgroundColor: "#3D3019", borderColor: "#8B6D2E" },
+            trendColor: "#86EFAC",
+            pulse: true,
+            chartColor: "#FCD36B",
+            onAction: () => setKycFilter((prev) => (prev === "Verified" ? "All" : "Verified"))
+          },
+          {
+            id: "kyc_pending",
+            label: "KYC Pending",
+            value: Number(pendingCount).toLocaleString("en-IN"),
+            trend: "Awaiting verification",
+            sub: "Pending KYC approval",
+            icon: <FiUser />,
+            iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+            cardStyle: { backgroundColor: "#14324A", borderColor: "#35719A" },
+            trendColor: pendingCount > 0 ? "#FCD34D" : "#86EFAC",
+            pulse: false,
+            chartColor: "#7DD3FC",
+            onAction: () => setKycFilter((prev) => (prev === "Pending" ? "All" : "Pending"))
+          }
+        ]}
+      />
 
       <section className="overflow-hidden rounded-xl border border-slate-100 bg-white shadow-sm">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
