@@ -135,6 +135,7 @@ const Header = ({ onMenuClick }) => {
   }, [showSearch]);
 
   const getPageTitle = () => {
+    if (/^\/admin\/loans\/customers\/[^/]+$/.test(location.pathname)) return "Customer Details";
     if (pageTitles[location.pathname]) return pageTitles[location.pathname];
     if (location.pathname.startsWith("/admin/enquiries/edit/")) return pageTitles["/admin/enquiries/edit"];
     if (/^\/admin\/products\/[^/]+$/.test(location.pathname)
