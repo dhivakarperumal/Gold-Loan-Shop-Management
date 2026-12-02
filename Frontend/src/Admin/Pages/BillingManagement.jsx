@@ -899,12 +899,7 @@ export default function BillingManagement() {
   const exchangeExceedsTakeOrderBalance = Boolean(
     takeOrderBilling
     && paymentType === "EXCHANGE_GOLD"
-    && exchangeCredit > Number(takeOrderBilling.total_amount) - Number(takeOrderBilling.advance_amount)
-  );
-  const exchangeExceedsTakeOrderBalance = Boolean(
-    takeOrderBilling
-    && paymentType === "EXCHANGE_GOLD"
-    && exchangeCredit > Number(takeOrderBilling.total_amount) - Number(takeOrderBilling.advance_amount)
+    && billSummaryTotal < billSummaryPaid
   );
   const totalBilled = bills.reduce((sum, bill) => sum + (Number(bill.total_amount) || 0), 0);
   const todayBilled = bills.reduce((sum, bill) => {

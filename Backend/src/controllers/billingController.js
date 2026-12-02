@@ -1,6 +1,7 @@
 const { randomUUID } = require('node:crypto');
 const {
   createBilling,
+  createBillingFromTackOrder,
   deleteBilling,
   getBillingById,
   getBillingProductsByIds,
@@ -326,6 +327,51 @@ function validBillingId(value) {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
+async function postOrderBill(req, res, next) {
+  const id = validBillingId(req.params.id);
+  if (!id) return res.status(400).json({ message: 'Take order ID is invalid.' });
+  const body = req.body || {};
+  const paymentType = body.payment_type || 'FULL_PAYMENT';
+  if (!PAYMENT_TYPES.has(paymentType)) {
+    return res.status(400).json({ message: 'Select a valid payment type.' });
+  }
+  let exchanges = [];
+  if (paymentType === 'EXCHANGE_GOLD') {
+    try {
+      const currentRateSet = await getCurrentGoldRates();
+      const normalized = normalizeExchangeItems(body.exchanges, currentRateSet);
+      if (normalized.error) return res.status(400).json({ message: normalized.error });
+      exchanges = normalized.value;
+    } catch (error) {
+      return next(error);
+    }
+  } else if (body.exchanges != null) {
+    if (!Array.isArray(body.exchanges)) {
+      return res.status(400).json({ message: 'Exchange items must be an array.' });
+    }
+    if (body.exchanges.length > 0) {
+      return res.status(400).json({ message: 'Exchange items require Exchange Gold payment type.' });
+    }
+  }
+
+  try {
+    const result = await createBillingFromTackOrder(id, {
+      payment_type: paymentType,
+      exchanges
+    });
+    return res.status(result.created ? 201 : 200).json(result);
+  } catch (error) {
+    const statusByCode = {
+      TACK_ORDER_BILL_DATA_INVALID: 422,
+      TACK_ORDER_NOT_FOUND: 404,
+      TACK_ORDER_NOT_READY: 409
+    };
+    const status = statusByCode[error.code];
+    if (status) return res.status(status).json({ message: error.message });
+    return next(error);
+  }
+}
+
 async function putBilling(req, res, next) {
   const id = validBillingId(req.params.id);
   if (!id) return res.status(400).json({ message: 'Invalid bill ID' });
@@ -419,6 +465,7 @@ module.exports = {
   mapSelectedProducts,
   normalizeExchangeItems,
   normalizeBilling,
+  postOrderBill,
   postBillingPayment,
   putBilling,
   postBilling,
