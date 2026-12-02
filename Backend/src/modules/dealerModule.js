@@ -540,6 +540,8 @@ async function getDealerSummary() {
   const [[periodPurchases]] = await pool.query(`SELECT COALESCE(SUM(total), 0) AS total
     FROM dealer_purchases WHERE document_type = 'invoice'
       AND document_date >= DATE_FORMAT(CURDATE(), '%Y-%m-01')`);
+  const [[todayPurchases]] = await pool.query(`SELECT COALESCE(SUM(total), 0) AS total
+    FROM dealer_purchases WHERE document_type = 'invoice' AND document_date = CURDATE()`);
   const [metal] = await pool.query(`SELECT metal_type, purity, ROUND(SUM(weight_delta), 3) AS weight,
     ROUND(SUM(fine_gold_delta), 3) AS fine_gold_weight
     FROM dealer_metal_ledger GROUP BY metal_type, purity HAVING ABS(SUM(weight_delta)) > 0.0005`);
@@ -553,6 +555,7 @@ async function getDealerSummary() {
     receivables: Number(financial.receivables || 0),
     overdue: { count: Number(overdue.count || 0), amount: Number(overdue.amount || 0) },
     purchases_this_month: Number(periodPurchases.total || 0),
+    purchases_today: Number(todayPurchases.total || 0),
     pending_jobs: Number(jobs.count || 0),
     metal_outstanding: metal.map((row) => ({ ...row, weight: Number(row.weight), fine_gold_weight: Number(row.fine_gold_weight) }))
   };
