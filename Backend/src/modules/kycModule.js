@@ -4,7 +4,6 @@ const { getKycProvider } = require('../services/kyc/providerFactory');
 const fs = require('node:fs');
 
 const ACTIVE_STATUSES = ['pending', 'in_review', 'verified'];
-const REVIEW_STATUSES = ['pending', 'in_review', 'verified', 'rejected', 'resubmission_required', 'failed'];
 const ALLOWED_DOCUMENT_TYPES = new Set([
   'passport',
   'voter_id',
@@ -16,10 +15,6 @@ const ALLOWED_DOCUMENT_TYPES = new Set([
 
 function canResubmitKycStatus(status) {
   return ['rejected', 'resubmission_required', 'failed'].includes(status);
-}
-
-function canReviewKycStatus(status) {
-  return ['pending', 'in_review'].includes(status);
 }
 
 function getAllowedDocumentTypes() {
@@ -212,121 +207,6 @@ async function createOrResubmitApplication({ userId, actorId, documents, consent
   }
 }
 
-async function listKycApplications({ page, pageSize, status, search, dateFrom, dateTo }) {
-  const conditions = [];
-  const values = [];
-  if (status) {
-    conditions.push('a.status = ?');
-    values.push(status);
-  }
-  if (search) {
-    conditions.push('(u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ? OR CAST(a.id AS CHAR) = ?)');
-    const match = `%${search}%`;
-    values.push(match, match, match, search);
-  }
-  if (dateFrom) {
-    conditions.push('a.created_at >= ?');
-    values.push(`${dateFrom} 00:00:00`);
-  }
-  if (dateTo) {
-    conditions.push('a.created_at < DATE_ADD(?, INTERVAL 1 DAY)');
-    values.push(`${dateTo} 00:00:00`);
-  }
-  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-  const offset = (page - 1) * pageSize;
-  const [applications] = await pool.execute(
-    `${applicationProjection()} ${where}
-     ORDER BY a.created_at DESC, a.id DESC LIMIT ? OFFSET ?`,
-    [...values, pageSize, offset]
-  );
-  const [countRows] = await pool.execute(
-    `SELECT COUNT(*) AS total FROM kyc_applications a JOIN users u ON u.user_id = a.user_id ${where}`,
-    values
-  );
-  return { applications, total: Number(countRows[0].total) };
-}
-
-async function getKycStats({ dateFrom = '', dateTo = '' } = {}) {
-  const conditions = [];
-  const values = [];
-  if (dateFrom) {
-    conditions.push('created_at >= ?');
-    values.push(`${dateFrom} 00:00:00`);
-  }
-  if (dateTo) {
-    conditions.push('created_at < DATE_ADD(?, INTERVAL 1 DAY)');
-    values.push(`${dateTo} 00:00:00`);
-  }
-  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-  const [rows] = await pool.execute(
-    `SELECT status, COUNT(*) AS total FROM kyc_applications ${where} GROUP BY status`,
-    values
-  );
-  return Object.fromEntries(REVIEW_STATUSES.map((status) => [
-    status,
-    Number(rows.find((row) => row.status === status)?.total || 0)
-  ]));
-}
-
-async function getKycApplicationById(applicationId) {
-  const [rows] = await pool.execute(`${applicationProjection()} WHERE a.id = ? LIMIT 1`, [applicationId]);
-  if (!rows[0]) return null;
-  const application = rows[0];
-  const [documents] = await pool.execute(
-    `SELECT id, document_type, mime_type, file_size, uploaded_at
-     FROM kyc_documents WHERE application_id = ? ORDER BY id`,
-    [applicationId]
-  );
-  const [audit] = await pool.execute(
-    `SELECT e.id, e.actor_id, e.action, e.previous_status, e.new_status, e.reason, e.created_at,
-            u.name AS actor_name
-     FROM kyc_audit_events e LEFT JOIN users u ON u.user_id = e.actor_id
-     WHERE e.application_id = ? ORDER BY e.created_at DESC, e.id DESC`,
-    [applicationId]
-  );
-  return { ...application, documents, audit };
-}
-
-async function reviewKycApplication({ applicationId, reviewerId, decision, reason }) {
-  const connection = await pool.getConnection();
-  try {
-    await connection.beginTransaction();
-    const [rows] = await connection.execute(
-      'SELECT id, status FROM kyc_applications WHERE id = ? FOR UPDATE',
-      [applicationId]
-    );
-    const application = rows[0];
-    if (!application) {
-      const error = new Error('KYC application not found');
-      error.statusCode = 404;
-      throw error;
-    }
-    if (!canReviewKycStatus(application.status)) {
-      const error = new Error(`KYC application cannot be reviewed from ${application.status}`);
-      error.statusCode = 409;
-      throw error;
-    }
-    await connection.execute(
-      `UPDATE kyc_applications
-       SET status = ?, reviewer_id = ?, reviewed_at = CURRENT_TIMESTAMP, review_reason = ?
-       WHERE id = ?`,
-      [decision, reviewerId, reason || null, applicationId]
-    );
-    await connection.execute(
-      `INSERT INTO kyc_audit_events (application_id, actor_id, action, previous_status, new_status, reason)
-       VALUES (?, ?, 'reviewed', ?, ?, ?)`,
-      [applicationId, reviewerId, application.status, decision, reason || null]
-    );
-    await connection.commit();
-  } catch (error) {
-    await connection.rollback();
-    throw error;
-  } finally {
-    connection.release();
-  }
-  return getKycApplicationById(applicationId);
-}
-
 async function getKycDocument(documentId) {
   const [rows] = await pool.execute(
     `SELECT d.id, d.application_id, a.user_id, d.document_type, d.storage_key,
@@ -349,17 +229,11 @@ async function recordKycDocumentView({ applicationId, documentId, actorId }) {
 module.exports = {
   ACTIVE_STATUSES,
   ALLOWED_DOCUMENT_TYPES,
-  REVIEW_STATUSES,
   canResubmitKycStatus,
-  canReviewKycStatus,
   createOrResubmitApplication,
   getAllowedDocumentTypes,
-  getKycApplicationById,
   getKycDocument,
-  getKycStats,
   getLatestApplication,
   initializeKycModule,
-  listKycApplications,
-  recordKycDocumentView,
-  reviewKycApplication
+  recordKycDocumentView
 };

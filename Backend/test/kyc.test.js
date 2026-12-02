@@ -3,8 +3,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { canReadKycDocument, normalizeReviewReason, parseDocumentTypes, toCustomerApplication, validDate } = require('../src/controllers/kycController');
-const { canResubmitKycStatus, canReviewKycStatus, getAllowedDocumentTypes } = require('../src/modules/kycModule');
+const { canReadKycDocument, parseDocumentTypes, toCustomerApplication } = require('../src/controllers/kycController');
+const { canResubmitKycStatus, getAllowedDocumentTypes } = require('../src/modules/kycModule');
 const { validateKycFileSignature } = require('../src/middleware/kycUpload');
 
 test('accepts configured supported document types and rejects malformed lists', () => {
@@ -34,10 +34,7 @@ test('requires an explicit document allowlist and rejects unapproved types', () 
   }
 });
 
-test('validates exact review eligibility and resubmission statuses', () => {
-  assert.equal(canReviewKycStatus('pending'), true);
-  assert.equal(canReviewKycStatus('in_review'), true);
-  assert.equal(canReviewKycStatus('verified'), false);
+test('validates KYC application resubmission statuses', () => {
   assert.equal(canResubmitKycStatus('rejected'), true);
   assert.equal(canResubmitKycStatus('resubmission_required'), true);
   assert.equal(canResubmitKycStatus('failed'), true);
@@ -46,10 +43,10 @@ test('validates exact review eligibility and resubmission statuses', () => {
 
 test('enforces private-document ownership except for authorized admins', () => {
   const document = { user_id: 17 };
-  assert.equal(canReadKycDocument(document, 17, false), true);
-  assert.equal(canReadKycDocument(document, '17', false), true);
-  assert.equal(canReadKycDocument(document, 18, false), false);
-  assert.equal(canReadKycDocument(document, undefined, true), true);
+  assert.equal(canReadKycDocument(document, 17), true);
+  assert.equal(canReadKycDocument(document, '17'), true);
+  assert.equal(canReadKycDocument(document, 18), false);
+  assert.equal(canReadKycDocument(document, undefined), false);
 });
 
 test('returns only customer-safe application fields', () => {
@@ -82,11 +79,3 @@ test('validates document signatures instead of trusting the filename or MIME met
   assert.equal(validateKycFileSignature(pdfPath, 'application/pdf'), false);
 });
 
-test('validates review reason and calendar dates', () => {
-  assert.equal(normalizeReviewReason('  Please upload a clearer copy.  '), 'Please upload a clearer copy.');
-  assert.equal(normalizeReviewReason({}), null);
-  assert.equal(normalizeReviewReason('x'.repeat(2500)).length, 2000);
-  assert.equal(validDate('2026-10-17'), '2026-10-17');
-  assert.equal(validDate('2026-02-31'), undefined);
-  assert.equal(validDate('17-10-2026'), undefined);
-});
