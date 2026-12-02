@@ -426,6 +426,7 @@ function CatalogProductFields({ product, catalogProducts, loading, onSelect, sel
 }
 
 export default function BillingManagement() {
+  const reportBillId = useMemo(() => new URLSearchParams(window.location.search).get("billId"), []);
   const [bills, setBills] = useState([]);
   const [dateRange, setDateRange] = useState({ preset: "all", startDate: "", endDate: "" });
   const [loading, setLoading] = useState(true);
@@ -491,13 +492,17 @@ export default function BillingManagement() {
       });
       if (!Array.isArray(response.data)) throw new Error("The server returned an invalid bills list.");
       setBills(response.data);
+      if (reportBillId) {
+        const reportBill = response.data.find((item) => String(item.id) === reportBillId);
+        if (reportBill) setViewingBill(reportBill);
+      }
     } catch (error) {
       console.error("Failed to load bills:", error);
       toast.error(error.response?.data?.message || error.message || "Could not load bills.");
     } finally {
       setLoading(false);
     }
-  }, [dateRange.startDate, dateRange.endDate]);
+  }, [dateRange.startDate, dateRange.endDate, reportBillId]);
 
   const loadCatalogProducts = useCallback(async () => {
     setCatalogLoading(true);
