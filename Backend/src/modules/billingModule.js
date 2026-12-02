@@ -71,6 +71,13 @@ async function initializeBillingModule() {
     )
   `);
   await markExistingBillsCollectedOnce();
+  await pool.query(`
+    UPDATE billings b
+    JOIN tack_orders t ON t.id = b.tack_order_id
+    SET b.paid_amount = GREATEST(0, LEAST(t.advance_amount, b.total_amount)),
+        b.balance_due = GREATEST(b.total_amount - GREATEST(0, LEAST(t.advance_amount, b.total_amount)), 0)
+    WHERE b.tack_order_id IS NOT NULL
+  `);
 }
 
 async function markExistingBillsCollectedOnce() {
@@ -237,13 +244,13 @@ function billingFromTackOrder(order, billingOptions = {}) {
   const discountAmount = Number(order.discount_amount);
   const gstAmount = Number(order.gst_amount);
   const totalAmount = Number(order.total_amount);
-  const paidAmount = Number(order.advance_amount);
+  const advancePaid = Number(order.advance_amount);
   const lineTotal = Math.round((products.reduce((sum, product) => sum + product.price, 0) + Number.EPSILON) * 100) / 100;
   const expectedTotal = Math.round((subTotal - discountAmount + gstAmount + Number.EPSILON) * 100) / 100;
-  if (![subTotal, discountAmount, gstAmount, totalAmount, paidAmount].every(Number.isFinite)
-    || [subTotal, discountAmount, gstAmount, totalAmount, paidAmount].some((value) => value < 0)
+  if (![subTotal, discountAmount, gstAmount, totalAmount, advancePaid].every(Number.isFinite)
+    || [subTotal, discountAmount, gstAmount, totalAmount, advancePaid].some((value) => value < 0)
     || Math.abs(lineTotal - subTotal) > 0.01 || Math.abs(expectedTotal - totalAmount) > 0.01
-    || paidAmount > totalAmount) {
+    || advancePaid > totalAmount) {
     throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Take order totals are invalid.');
   }
   const exchangeCredit = Math.round((exchanges.reduce((sum, exchange) => {
@@ -266,11 +273,15 @@ function billingFromTackOrder(order, billingOptions = {}) {
     const adjustedSubtotal = taxableSubtotal - exchangeCredit;
     billedGst = Math.round((adjustedSubtotal * gstRate) + Number.EPSILON) / 100;
     billedTotal = Math.round((adjustedSubtotal + billedGst + Number.EPSILON) * 100) / 100;
-    if (paidAmount > billedTotal) {
+    if (advancePaid > billedTotal) {
       throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Exchange credit cannot exceed the remaining balance after the advance.');
     }
   }
-  const balanceDue = Math.round((billedTotal - paidAmount + Number.EPSILON) * 100) / 100;
+  const paidAmount = advancePaid;
+  const balanceDue = Math.max(
+    0,
+    Math.round((billedTotal - paidAmount + Number.EPSILON) * 100) / 100
+  );
   return {
     invoice_no: `BILL-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomUUID().slice(0, 8).toUpperCase()}`,
     customers: [{

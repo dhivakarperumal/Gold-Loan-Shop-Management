@@ -945,7 +945,9 @@ export default function BillingManagement() {
       ? Math.round((takeOrderExchangeSubtotal + billSummaryGst) * 100) / 100
       : Number(takeOrderBilling.total_amount) || 0
     : total;
-  const billSummaryPaid = takeOrderBilling ? Number(takeOrderBilling.advance_amount) || 0 : 0;
+  const billSummaryPaid = takeOrderBilling
+    ? Number(takeOrderBilling.advance_amount) || 0
+    : 0;
   const billSummaryBalance = takeOrderBilling
     ? Math.max(0, Number((billSummaryTotal - billSummaryPaid).toFixed(2)))
     : 0;
@@ -1757,7 +1759,7 @@ export default function BillingManagement() {
               </div>
               <div className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white">
                 <FiCheckCircle /> {takeOrderBilling
-                  ? paymentType === "EXCHANGE_GOLD" ? "Exchange credit applied; remainder due" : "Advance applied; remainder due"
+                  ? paymentType === "EXCHANGE_GOLD" ? "Exchange credit applied; remainder due" : "Full payment"
                   : "Marked paid on save"}
               </div>
             </div>
@@ -1798,9 +1800,20 @@ export default function BillingManagement() {
                 <p className="text-sm text-slate-700">Order: <span className="font-semibold">{takeOrderBilling.order_no || `#${takeOrderBilling.id}`}</span></p>
                 <p className="text-sm text-slate-600">Saved products, quantities, and prices are carried over from this order.</p>
                 <div className="space-y-1 border-t border-emerald-100 pt-3 text-sm">
-                  <p className="flex justify-between gap-3"><span>Advance applied</span><strong>{currency(billSummaryPaid)}</strong></p>
+                  <p className="flex justify-between gap-3"><span>{paymentType === "FULL_PAYMENT" ? "Paid (full)" : "Advance applied"}</span><strong>{currency(billSummaryPaid)}</strong></p>
                   {paymentType === "EXCHANGE_GOLD" && <p className="flex justify-between gap-3"><span>Exchange credit</span><strong>{currency(exchangeCredit)}</strong></p>}
-                  <p className="flex justify-between gap-3 font-semibold text-rose-700"><span>Remaining due</span><strong>{currency(billSummaryBalance)}</strong></p>
+                  <p className={`flex justify-between gap-3 font-semibold ${billSummaryBalance > 0 ? "text-rose-700" : "text-emerald-700"}`}>
+                    <span>Payment Status</span>
+                    <strong className={billSummaryBalance > 0 ? "text-amber-700" : "text-emerald-700"}>
+                      {billSummaryBalance > 0 ? "Partially Paid" : "Full Paid"}
+                    </strong>
+                  </p>
+                  <p className="flex justify-between gap-3 font-semibold">
+                    <span>Due Amount</span>
+                    <strong className={billSummaryBalance > 0 ? "text-rose-700" : "text-emerald-700"}>
+                      {currency(billSummaryBalance)}
+                    </strong>
+                  </p>
                 </div>
               </section>
             ) : (
@@ -1906,9 +1919,15 @@ export default function BillingManagement() {
                   ))}
                 </div>
                 <div className="grid gap-2 border-t border-slate-200 pt-3 text-sm sm:grid-cols-3">
-                  <p><span className="text-slate-500">Advance applied:</span> <strong>{currency(billSummaryPaid)}</strong></p>
+                  <p><span className="text-slate-500">{paymentType === "FULL_PAYMENT" ? "Paid (full):" : "Advance applied:"}</span> <strong>{currency(billSummaryPaid)}</strong></p>
                   {paymentType === "EXCHANGE_GOLD" && <p><span className="text-slate-500">Exchange credit:</span> <strong>{currency(exchangeCredit)}</strong></p>}
-                  <p><span className="text-slate-500">Remaining due:</span> <strong className="text-rose-700">{currency(billSummaryBalance)}</strong></p>
+                  <p>
+                    <span className="text-slate-500">Payment Status:</span>{" "}
+                    <strong className={billSummaryBalance > 0 ? "text-amber-700" : "text-emerald-700"}>
+                      {billSummaryBalance > 0 ? "Partially Paid" : "Full Paid"}
+                    </strong>
+                  </p>
+                  <p><span className="text-slate-500">Due Amount:</span> <strong className={billSummaryBalance > 0 ? "text-rose-700" : "text-emerald-700"}>{currency(billSummaryBalance)}</strong></p>
                 </div>
               </div>
             ) : (
@@ -2049,8 +2068,16 @@ export default function BillingManagement() {
                     <span>{currency(billSummaryPaid)}</span>
                   </div>
                   <div className="flex justify-between border-t border-slate-100 pt-4 text-base font-extrabold text-slate-900">
-                    <span>Remaining due</span>
-                    <span>{validDiscount && validGst ? currency(billSummaryBalance) : "—"}</span>
+                    <span>Payment Status</span>
+                    <span className={billSummaryBalance > 0 ? "text-amber-700" : "text-emerald-700"}>
+                      {validDiscount && validGst ? (billSummaryBalance > 0 ? "Partially Paid" : "Full Paid") : "—"}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-base font-extrabold text-slate-900">
+                    <span>Due Amount</span>
+                    <span className={billSummaryBalance > 0 ? "text-rose-700" : "text-emerald-700"}>
+                      {validDiscount && validGst ? currency(billSummaryBalance) : "—"}
+                    </span>
                   </div>
                 </>
               ) : (

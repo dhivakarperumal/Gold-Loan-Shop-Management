@@ -420,10 +420,11 @@ export default function CreateTakeOrderBill() {
             <p className="mt-2 text-sm text-slate-600">The take order is now marked as billed.</p>
           </div>
         </div>
-        <dl className="grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-3">
+        <dl className="grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-4">
           <div><dt className="text-slate-500">Total</dt><dd className="mt-1 font-bold">{currency(savedBill.total_amount)}</dd></div>
           <div><dt className="text-slate-500">Advance paid</dt><dd className="mt-1 font-bold">{currency(savedBill.paid_amount)}</dd></div>
-          <div><dt className="text-slate-500">Remaining due</dt><dd className="mt-1 font-bold text-rose-700">{currency(savedBill.balance_due)}</dd></div>
+          <div><dt className="text-slate-500">Payment Status</dt><dd className={`mt-1 font-bold ${Number(savedBill.balance_due) > 0 ? "text-amber-700" : "text-emerald-700"}`}>{Number(savedBill.balance_due) > 0 ? "Partially Paid" : "Full Paid"}</dd></div>
+          <div><dt className="text-slate-500">Due Amount</dt><dd className={`mt-1 font-bold ${Number(savedBill.balance_due) > 0 ? "text-rose-700" : "text-emerald-700"}`}>{currency(savedBill.balance_due)}</dd></div>
         </dl>
         <button type="button" onClick={() => navigate("/admin/tackAllOrders")} className="rounded-lg bg-[#00695C] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#008577]">
           Back to Take Orders
@@ -446,7 +447,8 @@ export default function CreateTakeOrderBill() {
           </div>
         </div>
         <span className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold">
-          <CheckCircle2 size={16} aria-hidden="true" /> Advance applied; remainder due
+          <CheckCircle2 size={16} aria-hidden="true" />
+          {balanceDue > 0 ? "Advance applied; remainder due" : "Fully paid"}
         </span>
       </header>
 
@@ -479,7 +481,10 @@ export default function CreateTakeOrderBill() {
             <dl className="space-y-2 border-t border-emerald-100 pt-3 text-sm">
               <div className="flex justify-between gap-3"><dt>Subtotal</dt><dd className="font-semibold">{currency(subtotal)}</dd></div>
               <div className="flex justify-between gap-3"><dt>Discount</dt><dd className="font-semibold">{currency(discount)}</dd></div>
-              <div className="flex justify-between gap-3"><dt>Advance paid</dt><dd className="font-semibold">{currency(advance)}</dd></div>
+              <div className="flex justify-between gap-3">
+                <dt>Advance paid</dt>
+                <dd className="font-semibold">{currency(advance)}</dd>
+              </div>
               <div className="flex justify-between gap-3">
                 <dt>GST</dt>
                 <dd className="font-semibold">{gstIncluded ? `${gstRate}% Included` : "Not included"}</dd>
@@ -488,7 +493,14 @@ export default function CreateTakeOrderBill() {
                 <div className="flex justify-between gap-3 text-emerald-800"><dt>Exchange credit</dt><dd className="font-semibold">−{currency(exchangeCredit)}</dd></div>
               )}
               <div className="flex justify-between gap-3 border-t border-emerald-100 pt-2 font-bold">
-                <dt>Remaining due</dt><dd className="text-rose-700">{currency(balanceDue)}</dd>
+                <dt>Payment Status</dt>
+                <dd className={balanceDue > 0 ? "text-amber-700" : "text-emerald-700"}>
+                  {balanceDue > 0 ? "Partially Paid" : "Full Paid"}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3 font-bold">
+                <dt>Due Amount</dt>
+                <dd className={balanceDue > 0 ? "text-rose-700" : "text-emerald-700"}>{currency(balanceDue)}</dd>
               </div>
             </dl>
           </section>
@@ -599,8 +611,20 @@ export default function CreateTakeOrderBill() {
             <span>{currency(billGst)}</span>
           </div>
           <div className="flex justify-between border-t border-slate-100 pt-3 text-base font-extrabold text-slate-900"><span>Total bill</span><span>{currency(billTotal)}</span></div>
-          <div className="flex justify-between text-sm font-semibold text-emerald-700"><span>Paid (advance)</span><span>{currency(advance)}</span></div>
-          <div className="flex justify-between text-base font-extrabold text-slate-900"><span>Remaining due</span><span className="text-rose-700">{currency(balanceDue)}</span></div>
+          <div className="flex justify-between text-sm font-semibold text-emerald-700">
+            <span>Paid (advance)</span>
+            <span>{currency(advance)}</span>
+          </div>
+          <div className="flex justify-between text-base font-extrabold text-slate-900">
+            <span>Payment Status</span>
+            <span className={balanceDue > 0 ? "text-amber-700" : "text-emerald-700"}>
+              {balanceDue > 0 ? "Partially Paid" : "Full Paid"}
+            </span>
+          </div>
+          <div className="flex justify-between text-base font-extrabold text-slate-900">
+            <span>Due Amount</span>
+            <span className={balanceDue > 0 ? "text-rose-700" : "text-emerald-700"}>{currency(balanceDue)}</span>
+          </div>
         </section>
 
         <footer className="flex justify-end gap-3">
