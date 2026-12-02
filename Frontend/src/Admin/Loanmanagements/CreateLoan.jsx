@@ -796,8 +796,12 @@ export default function CreateLoan() {
         </div>
       </header>
 
-      <form ref={loanFormRef} onSubmit={handleSubmit} className="space-y-5">
-        <nav aria-label="Create loan steps" role="tablist" className="flex gap-1 overflow-x-auto rounded-xl border border-emerald-100 bg-white p-1.5 shadow-sm">
+      <form
+        ref={loanFormRef}
+        onSubmit={handleSubmit}
+        className={activeLoanTab === "terms" ? "grid grid-cols-1 items-start gap-5 lg:grid-cols-2" : "space-y-5"}
+      >
+        <nav aria-label="Create loan steps" role="tablist" className={`flex gap-1 overflow-x-auto rounded-xl border border-emerald-100 bg-white p-1.5 shadow-sm ${activeLoanTab === "terms" ? "lg:col-span-2" : ""}`}>
           {LOAN_TABS.map((tab, index) => {
             const active = activeLoanTab === tab.id;
             const currentIndex = LOAN_TABS.findIndex((item) => item.id === activeLoanTab);
@@ -1207,18 +1211,18 @@ export default function CreateLoan() {
         </section>}
         </div>
 
-        <div className="sticky bottom-3 z-10 flex flex-wrap justify-between gap-2 rounded-2xl border border-slate-200/90 bg-white/95 p-3 shadow-xl shadow-slate-900/10 backdrop-blur-md sm:p-4">
+        <div className={`sticky bottom-3 z-10 flex flex-wrap justify-between gap-2 rounded-2xl border border-slate-200/90 bg-white/95 p-3 shadow-xl shadow-slate-900/10 backdrop-blur-md sm:p-4 ${activeLoanTab === "terms" ? "lg:col-span-2" : ""}`}>
           <div className="flex gap-2">
             {activeLoanTab !== LOAN_TABS[0].id && (
               <button type="button" onClick={() => moveToLoanTab(LOAN_TABS[LOAN_TABS.findIndex((tab) => tab.id === activeLoanTab) - 1].id)} disabled={saving} className="min-h-11 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50">Previous</button>
-            )}
-            {activeLoanTab !== LOAN_TABS[LOAN_TABS.length - 1].id && (
-              <button type="button" onClick={() => moveToLoanTab(LOAN_TABS[LOAN_TABS.findIndex((tab) => tab.id === activeLoanTab) + 1].id)} disabled={saving} className="min-h-11 rounded-xl bg-[#064A41] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#087263] disabled:opacity-50">Continue</button>
             )}
           </div>
           <div className="flex flex-wrap justify-end gap-2">
           <button type="button" onClick={() => navigate("/admin/loans/allloans")} disabled={saving} className="min-h-11 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
           {!loanRecord && <button type="button" onClick={handleReset} disabled={saving} className="min-h-11 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50">Reset</button>}
+          {activeLoanTab !== LOAN_TABS[LOAN_TABS.length - 1].id && (
+            <button type="button" onClick={() => moveToLoanTab(LOAN_TABS[LOAN_TABS.findIndex((tab) => tab.id === activeLoanTab) + 1].id)} disabled={saving} className="min-h-11 rounded-xl bg-[#064A41] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#087263] disabled:opacity-50">Continue</button>
+          )}
           {activeLoanTab === LOAN_TABS[LOAN_TABS.length - 1].id && (
             <button type="submit" disabled={saving || compressingGoldImage || loadingCustomer || !customer || interestTypes.length === 0} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#064A41] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#087263] focus:outline-none focus:ring-4 focus:ring-emerald-700/20 disabled:cursor-not-allowed disabled:opacity-50">
               <FiCheck /> {saving ? (loanRecord ? "Updating Loan..." : "Saving Loan...") : (loanRecord ? "Update Loan" : "Save Loan")}
