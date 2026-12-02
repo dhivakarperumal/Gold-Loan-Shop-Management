@@ -977,6 +977,7 @@ export default function BillingManagement() {
       if (!query) return true;
       const searchableValues = [
         bill.invoice_no,
+        bill.tack_order_no,
         ...decodeArray(bill.customers).flatMap((customer) => [customer.name, customer.phone, customer.email]),
         ...decodeArray(bill.products).flatMap((product) => [product.product_name, product.sku, product.category]),
         ...decodeArray(bill.exchanges).flatMap((exchange) => [exchange.product_name, exchange.category, exchange.metal_type, exchange.purity])
@@ -1177,7 +1178,10 @@ export default function BillingManagement() {
             </div>
           </header>
           <div class="invoice-meta">
-            <p>Invoice No: <strong>${escapeHtml(bill.invoice_no || "—")}</strong></p>
+            <div>
+              <p>Invoice No: <strong>${escapeHtml(bill.invoice_no || "—")}</strong></p>
+              ${bill.tack_order_no ? `<p>Take Order No: <strong>${escapeHtml(bill.tack_order_no)}</strong></p>` : ""}
+            </div>
             <div class="invoice-meta-right">
               <p>Date: ${escapeHtml(date)}</p>
               <p>Payment: ${bill.payment_type === "EXCHANGE_GOLD" ? "Exchange Gold" : "Full Payment"}</p>
@@ -1638,8 +1642,8 @@ export default function BillingManagement() {
                         <td className="px-4 py-4 text-slate-500">{(activePage - 1) * billsPerPage + index + 1}</td>
                         <td className="px-4 py-4">
                           <span className="font-bold text-[#00695C]">{bill.invoice_no}</span>
-                          {bill.tack_order_id != null && (
-                            <p className="mt-1 text-[10px] font-bold text-emerald-700">Take order</p>
+                          {bill.tack_order_no && (
+                            <p className="mt-1 text-xs font-semibold text-emerald-700">Take Order: {bill.tack_order_no}</p>
                           )}
                         </td>
                         <td className="px-4 py-4 text-slate-700">
@@ -1688,6 +1692,7 @@ export default function BillingManagement() {
                         <div className="min-w-0">
                           <p className="text-xs font-medium text-slate-400">Bill #{(activePage - 1) * billsPerPage + index + 1}</p>
                           <h2 className="mt-1 truncate font-bold text-[#00695C]">{bill.invoice_no}</h2>
+                          {bill.tack_order_no && <p className="mt-1 truncate text-xs font-semibold text-emerald-700">Take Order: {bill.tack_order_no}</p>}
                         </div>
                         <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${bill.payment_type === "EXCHANGE_GOLD" ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>
                           {bill.payment_type === "EXCHANGE_GOLD" ? "Exchange Gold" : "Full Payment"}
@@ -2120,7 +2125,7 @@ export default function BillingManagement() {
               <div>
                 <p className="text-xs font-medium text-slate-500">Bill Details</p>
                 <h2 id="bill-view-title" className="mt-1 text-xl font-extrabold text-slate-900">{viewingBill.invoice_no}</h2>
-                {viewingBill.tack_order_id != null && <p className="mt-1 text-xs font-semibold text-emerald-700">Created from take order</p>}
+                {viewingBill.tack_order_no && <p className="mt-1 text-sm font-semibold text-emerald-700">Take Order No: {viewingBill.tack_order_no}</p>}
               </div>
               <button type="button" onClick={() => setViewingBill(null)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Close bill details"><FiX /></button>
             </header>

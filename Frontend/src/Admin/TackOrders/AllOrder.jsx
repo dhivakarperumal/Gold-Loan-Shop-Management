@@ -198,7 +198,7 @@ async function printTackOrder(order) {
             </div>
           </header>
           <div class="invoice-meta">
-            <p>Order No: <strong>${escapeHtml(order.order_no || "—")}</strong></p>
+            <p>Order ID: <strong>${escapeHtml(order.order_no || "—")}</strong></p>
             <div class="invoice-meta-right">
               <p>Date: ${escapeHtml(date)}</p>
               <p>Payment: ${escapeHtml(order.payment_status || "Pending")}</p>
@@ -557,7 +557,7 @@ export default function AllTackOrders() {
                     <header className="space-y-3 border-b border-emerald-100 bg-gradient-to-r from-emerald-50 via-white to-amber-50 p-3">
                       <div className="flex min-w-0 items-start justify-between gap-2">
                         <div className="min-w-0 flex-1">
-                          <p className="text-[9px] font-bold uppercase tracking-wider text-orange-600">Take order</p>
+                          <p className="text-[9px] font-bold uppercase tracking-wider text-orange-600">Order ID</p>
                           <h2 className="truncate text-sm font-black leading-snug text-slate-800" title={order.order_no}>{order.order_no}</h2>
                         </div>
                         <CustomSelect

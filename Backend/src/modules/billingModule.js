@@ -117,22 +117,30 @@ function normalizeBillingAmounts(row) {
 async function listBillings(dateRange = {}) {
   const conditions = [];
   const values = [];
-  addDateRangeCondition(conditions, values, 'created_at', dateRange);
+  addDateRangeCondition(conditions, values, 'b.created_at', dateRange);
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const [rows] = await pool.execute(`
-    SELECT id, invoice_no, customers, products, exchanges, payment_type, payment_method, tax_mode,
-      sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due, created_at
-    FROM billings ${where}
-    ORDER BY created_at DESC, id DESC
+    SELECT b.id, b.invoice_no, b.customers, b.products, b.exchanges, b.payment_type,
+      b.payment_method, b.tax_mode, b.sub_total, b.discount_amount, b.gst_amount,
+      b.total_amount, b.paid_amount, b.balance_due, b.created_at, b.tack_order_id,
+      t.order_no AS tack_order_no
+    FROM billings b
+    LEFT JOIN tack_orders t ON t.id = b.tack_order_id
+    ${where}
+    ORDER BY b.created_at DESC, b.id DESC
   `, values);
   return rows.map(normalizeBillingAmounts);
 }
 
 async function getBillingById(id) {
   const [rows] = await pool.execute(
-    `SELECT id, invoice_no, customers, products, exchanges, payment_type, payment_method, tax_mode,
-      sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due, created_at
-     FROM billings WHERE id = ?`,
+    `SELECT b.id, b.invoice_no, b.customers, b.products, b.exchanges, b.payment_type,
+      b.payment_method, b.tax_mode, b.sub_total, b.discount_amount, b.gst_amount,
+      b.total_amount, b.paid_amount, b.balance_due, b.created_at, b.tack_order_id,
+      t.order_no AS tack_order_no
+     FROM billings b
+     LEFT JOIN tack_orders t ON t.id = b.tack_order_id
+     WHERE b.id = ?`,
     [id]
   );
   return rows[0] ? normalizeBillingAmounts(rows[0]) : null;

@@ -420,7 +420,7 @@ export default function CreateTakeOrderBill() {
           <div>
             <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-emerald-200">Take order billing</p>
             <h1 className="mt-1 text-xl font-black tracking-tight sm:text-2xl">Create Bill</h1>
-            <p className="mt-1 text-xs text-white/75">Order {order.order_no || `#${order.id}`}</p>
+            <p className="mt-1 text-xs text-white/75">Order ID: {order.order_no || `#${order.id}`}</p>
           </div>
         </div>
         <span className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold">
@@ -631,6 +631,7 @@ export default function CreateTakeOrderBill() {
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Bill created</p>
               <h2 id="created-bill-title" className="mt-1 text-xl font-black text-slate-900">{savedBill.invoice_no}</h2>
+              {savedBill.tack_order_no && <p className="mt-1 text-sm font-semibold text-emerald-700">Take Order No: {savedBill.tack_order_no}</p>}
               <p className="mt-2 text-sm text-slate-600">The take order is now marked as billed.</p>
             </div>
           </div>
