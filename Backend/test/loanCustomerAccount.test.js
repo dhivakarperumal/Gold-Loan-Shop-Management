@@ -4,34 +4,25 @@ const bcrypt = require('bcryptjs');
 const { insertUser } = require('../src/modules/authModule');
 const { normalizeCustomer, normalizeCustomerUsername } = require('../src/controllers/loanCustomerController');
 
-test('allows customer email and guarantor address to be omitted', () => {
+test('allows optional customer details and photos to be omitted', () => {
   const { customer, error } = normalizeCustomer({
     full_name: 'Gold Customer',
     mobile: '9876543210',
-    gender: 'Female',
-    address: 'Customer address',
-    city: 'Chennai',
-    district: 'Chennai',
-    state: 'Tamil Nadu',
-    pincode: '600001',
-    guarantor_name: 'Guarantor Name',
-    guarantor_mobile: '9876543211',
-    guarantor_relationship: 'Parent',
-    photo_url: '/api/loan-customers/photos/27d248e2-50a3-4f3b-aba8-6735bafb40a3.jpg'
+    gender: 'Female'
   });
 
   assert.equal(error, undefined);
   assert.equal(customer.email, null);
+  assert.equal(customer.address, null);
+  assert.equal(customer.city, null);
+  assert.equal(customer.district, null);
+  assert.equal(customer.state, null);
+  assert.equal(customer.pincode, null);
+  assert.equal(customer.guarantor_name, null);
+  assert.equal(customer.guarantor_mobile, null);
+  assert.equal(customer.guarantor_relationship, null);
   assert.equal(customer.guarantor_address, null);
-});
-
-test('requires a customer photo', () => {
-  const { error } = normalizeCustomer({
-    full_name: 'Gold Customer',
-    mobile: '9876543210'
-  });
-
-  assert.equal(error, 'Customer photo is required');
+  assert.equal(customer.photo_url, null);
 });
 
 test('requires a non-empty customer account username', () => {

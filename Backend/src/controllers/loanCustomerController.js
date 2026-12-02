@@ -72,16 +72,8 @@ function normalizeCustomer(body) {
   if (!customer.full_name || !customer.mobile) {
     return { error: 'Customer name and primary mobile are required' };
   }
-  if (!customer.photo_url) {
-    return { error: 'Customer photo is required' };
-  }
-  const requiredFields = [
-    'gender', 'address', 'city', 'district', 'state', 'pincode',
-    'guarantor_name', 'guarantor_mobile', 'guarantor_relationship'
-  ];
-  const missingField = requiredFields.find((field) => !customer[field]);
-  if (missingField) {
-    return { error: `${missingField.replaceAll('_', ' ')} is required` };
+  if (!customer.gender) {
+    return { error: 'gender is required' };
   }
   if (customer.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) {
     return { error: 'Enter a valid email address' };

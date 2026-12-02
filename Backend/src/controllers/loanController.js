@@ -501,6 +501,7 @@ async function rejectUploadedImage(req, next, status) {
 }
 
 async function postLoan(req, res, next) {
+  if (!req.file) return res.status(400).json({ message: 'A gold image is required to create a loan' });
   if (req.file && !isValidLoanGoldImage(req.file.path, req.file.mimetype)) {
     const cleanupStatus = await rejectUploadedImage(req, next, 400);
     if (cleanupStatus) return res.status(cleanupStatus).json({ message: 'The uploaded file is not a valid PNG or JPG image' });

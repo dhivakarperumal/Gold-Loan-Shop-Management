@@ -232,7 +232,6 @@ const BannerManagement = () => {
                             <option value="hero">Hero</option>
                             <option value="offer">Offers</option>
                         </select>
-                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-[10px] pointer-events-none">▼</span>
                     </div>
                     <select value={activeFilter} onChange={(e) => setActiveFilter(e.target.value)} className="appearance-none px-4 py-2.5 w-full sm:w-32 bg-white border border-gray-200 rounded-lg text-sm font-medium outline-none focus:border-[#008577]">
                         <option value="all">All Status</option>

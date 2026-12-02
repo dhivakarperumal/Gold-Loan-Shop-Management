@@ -453,10 +453,6 @@ export default function LoanCustomerManagement() {
   const handleSave = async (event) => {
     event.preventDefault();
     const photoUrl = String(form.photo_url ?? "").trim();
-    if (!photoUrl) {
-      toast.error("Upload a customer photo before saving.");
-      return;
-    }
     const stagedTypes = new Set(pendingDocuments.map((document) => document.document_type));
     for (const type of stagedTypes) {
       const savedSides = new Set(documents
@@ -798,31 +794,31 @@ export default function LoanCustomerManagement() {
                       ))}
                     </div>
                   </fieldset>
-                  <CustomerField label="City / Town" name="city" value={form.city} onChange={handleChange} required placeholder="Enter city or town" />
-                  <CustomerField label="District" name="district" value={form.district} onChange={handleChange} required placeholder="Enter district" />
-                  <CustomerSelect label="State" name="state" value={form.state} onChange={handleChange} options={["", ...INDIAN_STATES_AND_UTS]} required />
-                  <CustomerField label="PIN Code" name="pincode" value={form.pincode} onChange={handleChange} required placeholder="Enter PIN code" />
+                  <CustomerField label="City / Town" name="city" value={form.city} onChange={handleChange} placeholder="Enter city or town" />
+                  <CustomerField label="District" name="district" value={form.district} onChange={handleChange} placeholder="Enter district" />
+                  <CustomerSelect label="State" name="state" value={form.state} onChange={handleChange} options={["", ...INDIAN_STATES_AND_UTS]} />
+                  <CustomerField label="PIN Code" name="pincode" value={form.pincode} onChange={handleChange} placeholder="Enter PIN code" />
                 </div>
-                <label className={labelClass} htmlFor="residential-address">Residential Address<span className="ml-1 text-red-500">*</span>
-                  <textarea id="residential-address" className={`${inputClass} min-h-20`} name="address" value={form.address || ""} onChange={handleChange} rows="3" required placeholder="Enter full residential address" />
+                <label className={labelClass} htmlFor="residential-address">Residential Address
+                  <textarea id="residential-address" className={`${inputClass} min-h-20`} name="address" value={form.address || ""} onChange={handleChange} rows="3" placeholder="Enter full residential address" />
                 </label>
                 <section className="space-y-3 rounded-xl border border-slate-200 p-4">
                   <div>
                     <h3 className="text-sm font-bold text-[#003B3B]">Guarantor / Surety Details</h3>
-                    <p className="mt-1 text-xs text-slate-500">Guarantor address is optional; other details are required.</p>
+                    <p className="mt-1 text-xs text-slate-500">All guarantor details are optional.</p>
                   </div>
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <CustomerField label="Guarantor Name" name="guarantor_name" value={form.guarantor_name} onChange={handleChange} required placeholder="Enter guarantor's full name" />
-                    <CustomerField label="Guarantor Mobile" name="guarantor_mobile" value={form.guarantor_mobile} onChange={handleChange} required placeholder="Enter phone number" />
-                    <CustomerField label="Relationship to Customer" name="guarantor_relationship" value={form.guarantor_relationship} onChange={handleChange} required placeholder="e.g. Spouse, Parent, Friend" />
+                    <CustomerField label="Guarantor Name" name="guarantor_name" value={form.guarantor_name} onChange={handleChange} placeholder="Enter guarantor's full name" />
+                    <CustomerField label="Guarantor Mobile" name="guarantor_mobile" value={form.guarantor_mobile} onChange={handleChange} placeholder="Enter phone number" />
+                    <CustomerField label="Relationship to Customer" name="guarantor_relationship" value={form.guarantor_relationship} onChange={handleChange} placeholder="e.g. Spouse, Parent, Friend" />
                     <label className={labelClass} htmlFor="guarantor-address">Guarantor Address
                       <textarea id="guarantor-address" className={`${inputClass} min-h-20`} name="guarantor_address" value={form.guarantor_address || ""} onChange={handleChange} rows="2" placeholder="Enter guarantor's full address" />
                     </label>
                   </div>
                 </section>
                 <div className="rounded-xl border border-slate-200 p-4">
-                  <p className={labelClass}>Customer Photo<span className="ml-1 text-red-500">*</span></p>
-                  <p className="mt-1 text-xs text-slate-500">Required. Upload a PNG or JPG (up to 5 MB). Photos are stored privately.</p>
+                  <p className={labelClass}>Customer Photo</p>
+                  <p className="mt-1 text-xs text-slate-500">Optional. Upload a PNG or JPG (up to 5 MB). Photos are stored privately.</p>
                   {photoPreview.reference === form.photo_url && photoPreview.url && (
                     <div className="mt-3 flex items-center gap-3">
                       <img src={photoPreview.url} alt="Customer photo preview" className="h-20 w-20 rounded-lg border border-slate-200 object-cover" />

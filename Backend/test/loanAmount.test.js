@@ -1,6 +1,28 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { calculateLoanAmount, calculateMetalValuation, normalizeLoan } = require('../src/controllers/loanController');
+const { calculateLoanAmount, calculateMetalValuation, normalizeLoan, postLoan } = require('../src/controllers/loanController');
+
+test('requires a pledged gold image when creating a loan', async () => {
+  let responseStatus;
+  let responseBody;
+  const response = {
+    status(status) {
+      responseStatus = status;
+      return this;
+    },
+    json(body) {
+      responseBody = body;
+      return this;
+    }
+  };
+
+  await postLoan({ body: {} }, response, (error) => {
+    throw error;
+  });
+
+  assert.equal(responseStatus, 400);
+  assert.equal(responseBody.message, 'A gold image is required to create a loan');
+});
 
 test('accepts a manually entered loan amount without tying it to the gold valuation', () => {
   const { loan, error } = normalizeLoan({

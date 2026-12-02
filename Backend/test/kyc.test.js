@@ -41,7 +41,7 @@ test('validates KYC application resubmission statuses', () => {
   assert.equal(canResubmitKycStatus('verified'), false);
 });
 
-test('enforces private-document ownership except for authorized admins', () => {
+test('enforces private-document ownership', () => {
   const document = { user_id: 17 };
   assert.equal(canReadKycDocument(document, 17), true);
   assert.equal(canReadKycDocument(document, '17'), true);

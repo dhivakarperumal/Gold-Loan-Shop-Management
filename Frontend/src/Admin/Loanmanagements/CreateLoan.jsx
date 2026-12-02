@@ -535,6 +535,10 @@ export default function CreateLoan() {
       toast.error("Select a registered customer before saving the loan.");
       return;
     }
+    if (!loanRecord && !goldImageFile) {
+      toast.error("Upload or take a gold image before creating the loan.");
+      return;
+    }
     if (!loanRecord && customer.has_active_loan) {
       toast.error("This customer already has an active loan and cannot receive another loan yet.");
       return;
@@ -1038,7 +1042,14 @@ export default function CreateLoan() {
               {loanAmountError && <p role="alert" className="mt-2 text-xs font-semibold text-rose-600">{loanAmountError}</p>}
             </div>
             <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-4">
-              <p className={labelClass}>Gold Image <span className="font-normal text-slate-400">(optional, PNG or JPG up to 5 MB)</span></p>
+              <p className={labelClass}>
+                Gold Image {!loanRecord && <span className="text-rose-500">*</span>}
+                <span className="font-normal text-slate-400">
+                  {loanRecord
+                    ? " (current image is kept unless replaced; PNG or JPG up to 5 MB)"
+                    : " (required for new loans; PNG or JPG up to 5 MB)"}
+                </span>
+              </p>
               {compressingGoldImage && <p role="status" className="mt-2 text-xs font-medium text-emerald-700">Optimizing image for faster upload and viewing...</p>}
               <input
                 ref={goldImageInput}

@@ -6,7 +6,6 @@ import imageCompression from "browser-image-compression";
 import {
   FiAlertCircle,
   FiCheckCircle,
-  FiChevronDown,
   FiEdit2,
   FiGrid,
   FiImage,
@@ -225,7 +224,6 @@ const Metals = () => {
               <option value="Active">Active</option>
               <option value="Inactive">Inactive</option>
             </select>
-            <FiChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" />
           </label>
           <div className="flex items-center rounded-xl border border-gray-200 bg-white p-1 shadow-sm">
             <button

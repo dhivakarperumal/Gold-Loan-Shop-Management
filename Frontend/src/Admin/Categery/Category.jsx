@@ -19,7 +19,6 @@ import {
     FiLayers,
     FiFilter,
     FiDownload,
-    FiChevronDown
 } from "react-icons/fi";
 import imageCompression from "browser-image-compression";
 import { toast, Toaster } from "react-hot-toast";
@@ -341,7 +340,6 @@ const Category = () => {
                             <option value="Active">Active</option>
                             <option value="Inactive">Inactive</option>
                         </select>
-                        <FiChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                     </div>
                    
                     <div className="flex items-center gap-3">

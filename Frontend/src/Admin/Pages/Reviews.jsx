@@ -245,7 +245,6 @@ const Reviews = () => {
               <option value="Published">Published</option>
               <option value="Flagged">Flagged</option>
             </select>
-            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-[10px] pointer-events-none">▼</span>
           </div>
           <div className="relative">
             <select
@@ -261,7 +260,6 @@ const Reviews = () => {
               <option value="2">2 Stars</option>
               <option value="1">1 Star</option>
             </select>
-            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-[10px] pointer-events-none">▼</span>
           </div>
           <div className="flex items-center gap-1 rounded-xl border border-slate-100 bg-slate-50 p-1">
             <button type="button" onClick={() => setViewMode("card")} className={`p-2 rounded-lg ${viewMode === "card" ? "bg-white text-[#003B3B] shadow-sm" : "text-slate-400"}`} aria-label="Card mode" title="Card mode"><LayoutGrid className="w-4 h-4" /></button>

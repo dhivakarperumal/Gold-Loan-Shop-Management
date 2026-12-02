@@ -41,21 +41,53 @@
 }
 
 :root {
-  --dropdown-background: #064A41;
-  --dropdown-interaction: #7B2CBF;
+  color-scheme: light;
 }
 
 option,
 optgroup {
-  color: #FFFFFF;
-  background-color: var(--dropdown-background);
+  color: #0f172a;
+  background-color: #ffffff;
 }
 
-select option:hover,
-select option:focus,
 select option:checked {
-  color: #240046 !important;
-  background: #FFFFFF !important;
+  color: #064e3b;
+  background-color: #d1fae5;
+}
+
+select {
+  color-scheme: light;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+select:not([multiple]) {
+  appearance: none;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='m5 7.5 5 5 5-5' stroke='%2364758b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 0.75rem center;
+  background-repeat: no-repeat;
+  background-size: 1rem;
+}
+
+select:hover:not(:disabled) {
+  border-color: #14b8a6;
+}
+
+select:focus-visible {
+  outline: none;
+  border-color: #0f766e;
+  box-shadow: 0 0 0 3px rgb(20 184 166 / 18%);
+}
+
+select:disabled {
+  cursor: not-allowed;
+  background-color: #f8fafc;
+  color: #94a3b8;
+}
+
+select option:disabled {
+  color: #94a3b8;
+  background-color: #f8fafc;
 }
 
 
