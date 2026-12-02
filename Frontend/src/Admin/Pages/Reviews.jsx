@@ -22,6 +22,7 @@ import {
   List
 } from "lucide-react";
 import api from "../../api";
+import StatCardGrid from "../Components/StatCardGrid";
 import toast from "react-hot-toast";
 
 const resolveReviewImage = (image) => {
@@ -185,46 +186,56 @@ const Reviews = () => {
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700 pb-10">
 
       {/* HEADER SECTION */}
-      <div className="flex flex-col gap-4">
-        <div className="w-full">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 w-full">
-            <div className="bg-white p-5 min-h-[116px] rounded-2xl border border-slate-100 shadow-sm flex items-center gap-4 transition-all hover:-translate-y-0.5 hover:shadow-md">
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#003B3B] to-[#008577] flex items-center justify-center text-white shadow-lg shrink-0">
-                <MessageSquare className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-xs text-slate-400 font-medium">Total</p>
-                <p className="text-3xl font-black text-slate-800 leading-none my-0.5">{stats?.total_reviews || 0}</p>
-                <p className="text-[10px] text-slate-400">All customer reviews</p>
-              </div>
-            </div>
-
-            <div className="bg-white p-5 min-h-[116px] rounded-2xl border border-slate-100 shadow-sm flex items-center gap-4 transition-all hover:-translate-y-0.5 hover:shadow-md">
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-400 to-amber-500 flex items-center justify-center text-white shadow-lg shrink-0">
-                <Star className="w-5 h-5 fill-white" />
-              </div>
-              <div>
-                <p className="text-xs text-slate-400 font-medium">Avg Rating</p>
-                <p className="text-3xl font-black text-slate-800 leading-none my-0.5">{stats?.average_rating || 0}</p>
-                <p className="text-[10px] text-slate-400">Based on all reviews</p>
-              </div>
-            </div>
-
-            <div className="bg-white p-5 min-h-[116px] rounded-2xl border border-slate-100 shadow-sm flex items-center gap-4 transition-all hover:-translate-y-0.5 hover:shadow-md">
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-rose-400 to-pink-500 flex items-center justify-center text-white shadow-lg shrink-0">
-                <ShieldAlert className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-xs text-slate-400 font-medium">Pending</p>
-                <p className="text-3xl font-black text-slate-800 leading-none my-0.5">{stats?.pending_count || 0}</p>
-                <p className="text-[10px] text-slate-400">Awaiting moderation</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-       
-      </div>
+      <StatCardGrid
+        gridClassName="grid grid-cols-1 gap-x-2 gap-y-[20px] md:grid-cols-3"
+        cards={[
+          {
+            id: "total_reviews",
+            label: "Total",
+            value: Number(stats?.total_reviews || 0).toLocaleString("en-IN"),
+            trend: "All customer reviews",
+            sub: "Verified & pending feedback",
+            icon: <MessageSquare className="w-5 h-5" />,
+            iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+            cardStyle: { backgroundColor: "#123B32", borderColor: "#2C6A55" },
+            trendColor: "#86EFAC",
+            pulse: true,
+            chartColor: "#6EE7B7",
+            onAction: () => {
+              setFilter("All");
+              setSelectedRating(null);
+            },
+          },
+          {
+            id: "avg_rating",
+            label: "Avg Rating",
+            value: stats?.average_rating || 0,
+            trend: "Based on all reviews",
+            sub: "Customer satisfaction score",
+            icon: <Star className="w-5 h-5 fill-white" />,
+            iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+            cardStyle: { backgroundColor: "#3D3019", borderColor: "#8B6D2E" },
+            trendColor: "#86EFAC",
+            pulse: true,
+            chartColor: "#FCD36B",
+            onAction: () => setFilter((prev) => (prev === "Published" ? "All" : "Published")),
+          },
+          {
+            id: "pending_reviews",
+            label: "Pending",
+            value: Number(stats?.pending_count || 0).toLocaleString("en-IN"),
+            trend: "Awaiting moderation",
+            sub: "Needs admin review",
+            icon: <ShieldAlert className="w-5 h-5" />,
+            iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+            cardStyle: { backgroundColor: "#14324A", borderColor: "#35719A" },
+            trendColor: Number(stats?.pending_count || 0) > 0 ? "#FCD34D" : "#86EFAC",
+            pulse: false,
+            chartColor: "#7DD3FC",
+            onAction: () => setFilter((prev) => (prev === "Pending" ? "All" : "Pending")),
+          },
+        ]}
+      />
 
       {/* FILTERS AND SEARCH BAR */}
       <div className="bg-white p-3 rounded-2xl border border-slate-100 shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-3">
