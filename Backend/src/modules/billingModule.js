@@ -95,6 +95,18 @@ async function markExistingBillsCollectedOnce() {
   }
 }
 
+function normalizeBillingAmounts(row) {
+  const totalAmount = Math.max(0, Number(row.total_amount) || 0);
+  const paidAmount = Math.max(0, Math.min(Number(row.paid_amount) || 0, totalAmount));
+  const balanceDue = Math.round((totalAmount - paidAmount + Number.EPSILON) * 100) / 100;
+  return {
+    ...row,
+    total_amount: totalAmount,
+    paid_amount: paidAmount,
+    balance_due: balanceDue
+  };
+}
+
 async function listBillings(dateRange = {}) {
   const conditions = [];
   const values = [];
@@ -106,7 +118,7 @@ async function listBillings(dateRange = {}) {
     FROM billings ${where}
     ORDER BY created_at DESC, id DESC
   `, values);
-  return rows;
+  return rows.map(normalizeBillingAmounts);
 }
 
 async function getBillingById(id) {
@@ -116,7 +128,7 @@ async function getBillingById(id) {
      FROM billings WHERE id = ?`,
     [id]
   );
-  return rows[0] || null;
+  return rows[0] ? normalizeBillingAmounts(rows[0]) : null;
 }
 
 async function getBillingProductsByIds(productIds) {

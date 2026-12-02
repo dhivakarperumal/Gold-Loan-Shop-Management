@@ -84,6 +84,13 @@ function formatWeight(value, unit = "") {
   return unit ? `${formatted} ${unit}` : formatted;
 }
 
+function normalizeBillPayment(bill) {
+  const totalAmount = Math.max(0, Number(bill?.total_amount) || 0);
+  const paidAmount = Math.max(0, Math.min(Number(bill?.paid_amount) || 0, totalAmount));
+  const balanceDue = Math.round((totalAmount - paidAmount + Number.EPSILON) * 100) / 100;
+  return { ...bill, total_amount: totalAmount, paid_amount: paidAmount, balance_due: balanceDue };
+}
+
 function formatMakingCharge(product) {
   if (product.making_charge == null || product.making_charge === "") return "—";
   const value = Number(product.making_charge);
@@ -701,10 +708,10 @@ export default function BillingManagement() {
         params: { startDate: dateRange.startDate, endDate: dateRange.endDate }
       });
       if (!Array.isArray(response.data)) throw new Error("The server returned an invalid bills list.");
-      setBills(response.data);
+      setBills(response.data.map(normalizeBillPayment));
       if (reportBillId) {
         const reportBill = response.data.find((item) => String(item.id) === reportBillId);
-        if (reportBill) setViewingBill(reportBill);
+        if (reportBill) setViewingBill(normalizeBillPayment(reportBill));
       }
     } catch (error) {
       console.error("Failed to load bills:", error);
@@ -1419,7 +1426,7 @@ export default function BillingManagement() {
       } else if (takeOrderBilling) {
         const { data } = await api.post(`/tack-orders/${takeOrderBilling.id}/bill`, billingPayload);
         if (!data?.bill?.id) throw new TypeError("The server returned an invalid bill.");
-        setViewingBill(data.bill);
+        setViewingBill(normalizeBillPayment(data.bill));
         toast.success(data.created
           ? `Bill ${data.bill.invoice_no} created.`
           : `Bill ${data.bill.invoice_no} already exists.`);
@@ -1589,9 +1596,20 @@ export default function BillingManagement() {
             </div>
           </section>
           <section className="overflow-hidden rounded-xl border border-slate-100 bg-white shadow-sm">
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5">
+              <div>
+                <h2 className="text-lg font-black text-[#07564B]">Recent invoices</h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  {visibleBills.length} invoice{visibleBills.length === 1 ? "" : "s"} found
+                </p>
+              </div>
+              <span className="rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">
+                {visibleBills.length} record{visibleBills.length === 1 ? "" : "s"}
+              </span>
+            </div>
             {billView === "list" ? (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1100px] text-left">
+              <table className="w-full min-w-[1050px] text-left">
                 <thead className="bg-[#00695C] text-xs uppercase tracking-wide text-white">
                   <tr>
                     <th className="px-4 py-4">S.No.</th>
@@ -1599,9 +1617,9 @@ export default function BillingManagement() {
                     <th className="px-4 py-4">Customer(s)</th>
                     <th className="px-4 py-4">Items</th>
                     <th className="px-4 py-4">Payment Type</th>
-                    <th className="px-4 py-4">Payment Method</th>
                     <th className="px-4 py-4">Date</th>
                     <th className="px-4 py-4 text-right">Total</th>
+                    <th className="px-4 py-4 text-right">Paid / Due</th>
                     <th className="px-4 py-4 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -1616,18 +1634,34 @@ export default function BillingManagement() {
                     return (
                       <tr key={bill.id} className="text-sm">
                         <td className="px-4 py-4 text-slate-500">{(activePage - 1) * billsPerPage + index + 1}</td>
-                        <td className="px-4 py-4 font-bold text-[#00695C]">{bill.invoice_no}</td>
-                        <td className="px-4 py-4 text-slate-700">{billCustomers.map((customer) => customer.name).join(", ")}</td>
+                        <td className="px-4 py-4">
+                          <span className="font-bold text-[#00695C]">{bill.invoice_no}</span>
+                          {bill.tack_order_id != null && (
+                            <p className="mt-1 text-[10px] font-bold text-emerald-700">Take order</p>
+                          )}
+                        </td>
+                        <td className="px-4 py-4 text-slate-700">
+                          {billCustomers.map((customer) => customer.name).filter(Boolean).join(", ") || "Guest Customer"}
+                          {billCustomers.some((customer) => customer.phone) && (
+                            <p className="mt-1 text-xs text-slate-400">
+                              {billCustomers.map((customer) => customer.phone).filter(Boolean).join(", ")}
+                            </p>
+                          )}
+                        </td>
                         <td className="px-4 py-4 text-slate-600">{billProducts.length} item{billProducts.length === 1 ? "" : "s"}</td>
                         <td className="px-4 py-4 text-slate-600">{bill.payment_type === "EXCHANGE_GOLD" ? "Exchange Gold" : "Full Payment"}</td>
-                        <td className="px-4 py-4 text-slate-600">{bill.payment_method || "Not specified"}</td>
                         <td className="px-4 py-4 text-slate-500">{bill.created_at ? new Date(bill.created_at).toLocaleDateString("en-IN") : "—"}</td>
                         <td className="px-4 py-4 text-right font-bold text-slate-900">{currency(bill.total_amount)}</td>
+                        <td className="px-4 py-4 text-right">
+                          <p className="font-bold text-emerald-700">{currency(bill.paid_amount)}</p>
+                          <p className={`mt-1 text-xs font-semibold ${Number(bill.balance_due) > 0 ? "text-rose-600" : "text-emerald-700"}`}>
+                            {Number(bill.balance_due) > 0 ? "Due" : "Fully paid"} {currency(bill.balance_due)}
+                          </p>
+                        </td>
                         <td className="px-4 py-4">
                           <div className="flex justify-end gap-1">
                             <button type="button" onClick={() => setViewingBill(bill)} className="rounded-md p-2 text-sky-700 hover:bg-sky-50" aria-label={`View bill ${bill.invoice_no}`} title="View"><FiEye /></button>
                             <button type="button" onClick={() => printBill(bill)} className="rounded-md p-2 text-[#00695C] hover:bg-emerald-50" aria-label={`Print bill ${bill.invoice_no}`} title="Print"><FiPrinter /></button>
-                            {bill.tack_order_id == null && Number(bill.paid_amount) === 0 && <button type="button" onClick={() => editBill(bill)} className="rounded-md p-2 text-amber-700 hover:bg-amber-50" aria-label={`Edit bill ${bill.invoice_no}`} title="Edit"><FiEdit2 /></button>}
                             {bill.tack_order_id == null && <button type="button" onClick={() => deleteBill(bill)} className="rounded-md p-2 text-rose-600 hover:bg-rose-50" aria-label={`Delete bill ${bill.invoice_no}`} title="Delete"><FiTrash2 /></button>}
                           </div>
                         </td>
@@ -1663,12 +1697,13 @@ export default function BillingManagement() {
                         <p className="text-xs text-slate-600">Method: {bill.payment_method || "Not specified"}</p>
                         <p className="text-lg font-extrabold text-slate-900">{currency(bill.total_amount)}</p>
                         <p className="text-xs text-slate-600">Paid {currency(bill.paid_amount)}</p>
-                        <p className="text-xs font-semibold text-rose-700">Balance due {currency(bill.balance_due)}</p>
+                        <p className={`text-xs font-semibold ${Number(bill.balance_due) > 0 ? "text-rose-700" : "text-emerald-700"}`}>
+                          {Number(bill.balance_due) > 0 ? "Balance due" : "Fully paid"} {currency(bill.balance_due)}
+                        </p>
                       </div>
                       <div className="mt-3 flex justify-end gap-1 border-t border-slate-100 pt-2">
                         <button type="button" onClick={() => setViewingBill(bill)} className="rounded-md p-2 text-sky-700 hover:bg-sky-50" aria-label={`View bill ${bill.invoice_no}`} title="View"><FiEye /></button>
                         <button type="button" onClick={() => printBill(bill)} className="rounded-md p-2 text-[#00695C] hover:bg-emerald-50" aria-label={`Print bill ${bill.invoice_no}`} title="Print"><FiPrinter /></button>
-                        {bill.tack_order_id == null && Number(bill.paid_amount) === 0 && <button type="button" onClick={() => editBill(bill)} className="rounded-md p-2 text-amber-700 hover:bg-amber-50" aria-label={`Edit bill ${bill.invoice_no}`} title="Edit"><FiEdit2 /></button>}
                         {bill.tack_order_id == null && <button type="button" onClick={() => deleteBill(bill)} className="rounded-md p-2 text-rose-600 hover:bg-rose-50" aria-label={`Delete bill ${bill.invoice_no}`} title="Delete"><FiTrash2 /></button>}
                       </div>
                     </article>
