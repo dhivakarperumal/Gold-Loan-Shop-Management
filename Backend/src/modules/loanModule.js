@@ -38,7 +38,6 @@ async function initializeLoanModule() {
       interest_type VARCHAR(30) NOT NULL,
       interest_rate DECIMAL(9,4) NOT NULL DEFAULT 0,
       fixed_interest_amount DECIMAL(14,2) NULL,
-      estimated_interest_amount DECIMAL(14,2) NULL,
       interest_frequency VARCHAR(20) NOT NULL,
       custom_period_days SMALLINT UNSIGNED NULL,
       interest_calculation_start_date DATE NOT NULL,
@@ -78,7 +77,6 @@ async function initializeLoanModule() {
     gold_released_at: 'DATETIME NULL AFTER release_status',
     gold_released_to: 'VARCHAR(150) NULL AFTER gold_released_at',
     fixed_interest_amount: 'DECIMAL(14,2) NULL AFTER interest_rate',
-    estimated_interest_amount: 'DECIMAL(14,2) NULL AFTER fixed_interest_amount',
     custom_period_days: 'SMALLINT UNSIGNED NULL AFTER interest_frequency',
     gold_rate_per_gram: 'DECIMAL(14,2) NULL AFTER gold_valuation',
     metal_type: "ENUM('Gold', 'Silver', 'Platinum', 'Diamond') NOT NULL DEFAULT 'Gold' AFTER jewellery_type",
@@ -92,15 +90,15 @@ async function initializeLoanModule() {
     }
   }
   await pool.query('UPDATE loans SET outstanding_principal = principal_amount WHERE outstanding_principal IS NULL');
-  const [unestimatedLoans] = await pool.query(
-    'SELECT * FROM loans WHERE estimated_interest_amount IS NULL'
+  const [simpleLoansWithoutInterestAmount] = await pool.query(
+    "SELECT * FROM loans WHERE interest_type = 'simple' AND fixed_interest_amount IS NULL"
   );
-  for (const loan of unestimatedLoans) {
-    const estimatedInterest = calculateEstimatedInterest(loan);
-    if (estimatedInterest != null) {
+  for (const loan of simpleLoansWithoutInterestAmount) {
+    const interestAmount = calculateEstimatedInterest(loan);
+    if (interestAmount != null) {
       await pool.execute(
-        'UPDATE loans SET estimated_interest_amount = ? WHERE id = ? AND estimated_interest_amount IS NULL',
-        [estimatedInterest, loan.id]
+        "UPDATE loans SET fixed_interest_amount = ? WHERE id = ? AND interest_type = 'simple' AND fixed_interest_amount IS NULL",
+        [interestAmount, loan.id]
       );
     }
   }
@@ -863,19 +861,22 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
         created_by: adminUserId
       });
     }
-    const estimatedInterest = calculateEstimatedInterest({
+    const calculatedInterest = calculateEstimatedInterest({
       ...loan,
       principal_amount: principalAfter,
       outstanding_principal: principalAfter,
       interest_calculation_start_date: preview.renewal_date,
       maturity_date: newMaturityDate || previousMaturityDate
     });
+    const fixedInterestAmount = loan.interest_type === 'simple'
+      ? calculatedInterest
+      : loan.fixed_interest_amount;
     await connection.execute(
-      `UPDATE loans SET outstanding_principal = ?, estimated_interest_amount = ?,
+      `UPDATE loans SET outstanding_principal = ?, fixed_interest_amount = ?,
         interest_calculation_start_date = ?, maturity_date = ?, loan_status = ?, release_status = ?
        WHERE id = ?`,
       [
-        principalAfter.toFixed(2), estimatedInterest, preview.renewal_date,
+        principalAfter.toFixed(2), fixedInterestAmount, preview.renewal_date,
         newMaturityDate || previousMaturityDate, 'Active', fullyRepaid ? 'Pending Release' : 'Not Ready', id
       ]
     );
@@ -1065,10 +1066,12 @@ async function createLoan(loan, { idempotencyKey = crypto.randomUUID(), allowAct
     const allocations = allocateLoanDisbursement(loan.principal_amount, fundBalances);
     const loanToInsert = {
       ...loan,
-      estimated_interest_amount: calculateEstimatedInterest({
-        ...loan,
-        outstanding_principal: loan.principal_amount
-      }),
+      fixed_interest_amount: loan.interest_type === 'simple'
+        ? calculateEstimatedInterest({
+          ...loan,
+          outstanding_principal: loan.principal_amount
+        })
+        : loan.fixed_interest_amount,
       outstanding_principal: loan.principal_amount
     };
     const fields = Object.keys(loanToInsert).filter((field) => field !== 'customer_id');
@@ -1125,7 +1128,9 @@ async function updateLoan(id, loan) {
     ...loan,
     outstanding_principal: Math.max(0, currentBalance + revisedPrincipal - originalPrincipal).toFixed(2)
   };
-  revisedLoan.estimated_interest_amount = calculateEstimatedInterest(revisedLoan);
+  if (revisedLoan.interest_type === 'simple') {
+    revisedLoan.fixed_interest_amount = calculateEstimatedInterest(revisedLoan);
+  }
   const fields = Object.keys(revisedLoan);
   await pool.execute(
     `UPDATE loans SET ${fields.map((field) => `\`${field}\` = ?`).join(', ')} WHERE id = ?`,
@@ -1148,7 +1153,6 @@ module.exports = {
   createLoan,
   allocateLoanDisbursement,
   allocateRenewalPayment,
-  calculateEstimatedInterest,
   calculateRenewalInterest,
   deleteLoan,
   getGoldReleaseDetails,

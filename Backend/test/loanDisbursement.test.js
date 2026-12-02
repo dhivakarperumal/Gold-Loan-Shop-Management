@@ -246,7 +246,7 @@ test('allows an explicitly confirmed admin loan for a customer with an active lo
   assert.equal(state.statements.some((sql) => sql.startsWith('INSERT INTO loans')), true);
 });
 
-test('stores the estimated simple interest amount with the loan', async (context) => {
+test('stores the calculated simple interest in the fixed interest column', async (context) => {
   const originalGetConnection = pool.getConnection;
   const { connection, state } = fakeConnection({ balances: ['1150.00'] });
   pool.getConnection = async () => connection;
@@ -264,15 +264,15 @@ test('stores the estimated simple interest amount with the loan', async (context
     payment_frequency: 'monthly',
     loan_date: '2026-12-02',
     created_by: 7
-  }, { idempotencyKey: 'test-estimated-interest-key' });
+  }, { idempotencyKey: 'test-fixed-interest-amount-key' });
 
   const insertedColumns = state.loanInsertSql
     .match(/INSERT INTO loans \(([\s\S]+?)\)\s+VALUES/)[1]
     .split(',')
     .map((column) => column.trim().replaceAll('`', ''));
-  const estimateIndex = insertedColumns.indexOf('estimated_interest_amount');
-  assert.notEqual(estimateIndex, -1);
-  assert.equal(state.loanInsertParams[estimateIndex], '379.97');
+  const interestAmountIndex = insertedColumns.indexOf('fixed_interest_amount');
+  assert.notEqual(interestAmountIndex, -1);
+  assert.equal(state.loanInsertParams[interestAmountIndex], '379.97');
 });
 
 test('serializes concurrent loans so they cannot spend the same available funds', async (context) => {
