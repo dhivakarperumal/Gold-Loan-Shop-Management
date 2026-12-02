@@ -2,10 +2,7 @@ import { toast } from "react-hot-toast";
 import api, { getPrivateFile } from "../../api";
 import { loanReviewDate } from "./loanPolicy";
 import { formatCurrency as money } from "../../utils/currency";
-
-const SHOP_NAME = "Sri Golds";
-const SHOP_ADDRESS = "No.58 Vaitheeshwaran Nagar, Tirupattur - 635653";
-const SHOP_PHONE = "9659133504";
+import { getReceiptSettings } from "../Pages/receiptSettings";
 const TAMIL_LABELS = {
   "Fixed Interest Amount": "நிலையான வட்டி தொகை",
   "Custom Interest Period": "தனிப்பயன் வட்டி காலம்",
@@ -133,8 +130,19 @@ async function prepareLoanImage(loan) {
   };
 }
 
-function createDocument(loan) {
+function receiptLogoUrl(value) {
+  if (!value) return "";
+  if (/^data:image\/(?:png|jpeg|webp);base64,/i.test(value)) return value;
+  const parsedUrl = new URL(value, window.location.origin);
+  if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+    throw new Error("Receipt logo URL must use HTTP or HTTPS.");
+  }
+  return parsedUrl.href;
+}
+
+function createDocument(loan, receiptSettings) {
   const unit = loan.rate_unit === "carat" ? "ct" : "g";
+  const logoUrl = receiptLogoUrl(receiptSettings.logoUrl);
   const customerAddress = [
     loan.customer_address,
     loan.customer_city,
@@ -157,6 +165,12 @@ function createDocument(loan) {
     ? "இந்தக் கடனுக்கு தாமதக் கட்டண வட்டி விகிதம் அமைக்கப்படவில்லை."
     : `நிலுவையில் உள்ள அசல் தொகைக்கு ${titleCase(loan.interest_frequency)} காலத்திற்கு ${rateText(loan.late_payment_interest_rate)}% எளிய, கூட்டு சேராத தாமதக் கட்டணம் முதிர்வு தேதிக்கு அடுத்த நாளிலிருந்து விதிக்கப்படும்.`;
   const reviewDate = loanReviewDate(loan);
+  const shopName = escapeHtml(receiptSettings.shopName);
+  const shopAddress = escapeHtml(receiptSettings.address);
+  const shopPhone = escapeHtml(receiptSettings.phone);
+  const shopEmail = escapeHtml(receiptSettings.email);
+  const shopGstNumber = escapeHtml(receiptSettings.gstNumber);
+  const footerMessage = escapeHtml(receiptSettings.footerMessage);
   const optionalTerms = [
     ["Fixed Interest Amount", fixedInterest, fixedInterest],
     ["Custom Interest Period", loan.custom_period_days == null ? "—" : `${loan.custom_period_days} days`, loan.custom_period_days == null ? "—" : `${loan.custom_period_days} நாட்கள்`],
@@ -195,7 +209,8 @@ function createDocument(loan) {
     body.tamil { font-family: "Nirmala UI", "Latha", "Noto Sans Tamil", "Arial Unicode MS", sans-serif; }
     .page { width: 100%; max-width: 850px; margin: auto; padding: 38px; background: white; box-shadow: 0 8px 32px #12352b18; }
     .shop { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding-bottom: 20px; border-bottom: 2px solid #087263; }
-    .brand { margin: 0; color: #07564b; font: 700 28px Georgia, serif; }
+    .brand { display: flex; align-items: center; gap: 12px; margin: 0; color: #07564b; font: 700 28px Georgia, serif; }
+    .shop-logo { width: 72px; height: 56px; object-fit: contain; }
     .shop p, .meta p { margin: 4px 0 0; color: #52625e; }
     .doc-title { text-align: right; }
     .doc-title h2 { margin: 0; color: #07564b; font-size: 19px; text-transform: uppercase; letter-spacing: .08em; }
@@ -275,9 +290,11 @@ function createDocument(loan) {
   <article class="page">
     <div class="shop">
       <div>
-        <h1 class="brand">${SHOP_NAME}</h1>
-        <p>${SHOP_ADDRESS}</p>
-        <p>${translated("Phone:", "தொலைபேசி:")} ${SHOP_PHONE}</p>
+        <h1 class="brand">${logoUrl ? `<img class="shop-logo" src="${escapeHtml(logoUrl)}" alt="">` : ""}${shopName}</h1>
+        ${shopAddress ? `<p>${shopAddress}</p>` : ""}
+        ${shopPhone ? `<p>${translated("Phone:", "தொலைபேசி:")} ${shopPhone}</p>` : ""}
+        ${shopEmail ? `<p>${translated("Email:", "மின்னஞ்சல்:")} ${shopEmail}</p>` : ""}
+        ${shopGstNumber ? `<p>${translated("GST:", "GST:")} ${shopGstNumber}</p>` : ""}
       </div>
       <div class="doc-title">
         <h2>${isDraft ? translated("Gold Loan Agreement · Draft", "தங்கக் கடன் ஒப்பந்தம் · வரைவு") : translated("Gold Loan Agreement", "தங்கக் கடன் ஒப்பந்தம்")}</h2>
@@ -364,11 +381,11 @@ function createDocument(loan) {
     <p class="acknowledgment">${translated("The borrower confirms these customer and pledged-item details and accepts the loan amount, interest and repayment terms, charges, maturity date, late-payment terms, and review process. Both parties should review and sign this agreement and keep a signed copy.", "வாடிக்கையாளர் மற்றும் அடகு நகை விவரங்கள் சரியானவை என்றும், கடன் தொகை, வட்டி மற்றும் திருப்பிச் செலுத்தும் விதிமுறைகள், கட்டணங்கள், முதிர்வு தேதி, தாமதக் கட்டண விதிமுறைகள் மற்றும் மதிப்பாய்வு நடைமுறை ஆகியவற்றை ஏற்றுக்கொள்வதாகவும் கடன் பெறுபவர் உறுதிப்படுத்துகிறார். இரு தரப்பினரும் இந்த ஒப்பந்தத்தைச் சரிபார்த்துக் கையொப்பமிட்டு, கையொப்பமிட்ட பிரதியை வைத்திருக்க வேண்டும்.")}</p>
     <div class="signatures">
       <div class="signature"><strong>${escapeHtml(loan.customer_name)}</strong><span>${translated("Borrower signature / thumb impression", "கடன் பெறுபவர் கையொப்பம் / விரல் ரேகை")}</span><span>${translated("Date:", "தேதி:")} ____________________</span></div>
-      <div class="signature"><strong>${SHOP_NAME}</strong><span>${translated("Authorized shop representative signature", "அங்கீகரிக்கப்பட்ட கடை பிரதிநிதி கையொப்பம்")}</span><span>${translated("Date:", "தேதி:")} ____________________</span></div>
+      <div class="signature"><strong>${shopName}</strong><span>${translated("Authorized shop representative signature", "அங்கீகரிக்கப்பட்ட கடை பிரதிநிதி கையொப்பம்")}</span><span>${translated("Date:", "தேதி:")} ____________________</span></div>
       <div class="signature"><strong>${translated("Witness 1", "சாட்சி 1")}</strong><span>${translated("Name and signature", "பெயர் மற்றும் கையொப்பம்")}</span></div>
       <div class="signature"><strong>${translated("Witness 2", "சாட்சி 2")}</strong><span>${translated("Name and signature", "பெயர் மற்றும் கையொப்பம்")}</span></div>
     </div>
-    <div class="footer">${translated(`Generated from the loan record on ${new Date().toLocaleString("en-IN")}. This document reflects the saved loan terms.`, `${new Date().toLocaleString("ta-IN")} அன்று கடன் பதிவிலிருந்து உருவாக்கப்பட்டது. இந்த ஆவணம் சேமிக்கப்பட்ட கடன் விதிமுறைகளைக் காட்டுகிறது.`)}</div>
+    <div class="footer">${footerMessage ? `${footerMessage}<br>` : ""}${translated(`Generated from the loan record on ${new Date().toLocaleString("en-IN")}. This document reflects the saved loan terms.`, `${new Date().toLocaleString("ta-IN")} அன்று கடன் பதிவிலிருந்து உருவாக்கப்பட்டது. இந்த ஆவணம் சேமிக்கப்பட்ட கடன் விதிமுறைகளைக் காட்டுகிறது.`)}</div>
   </article>
   <script>
     function printAgreementPage() {
@@ -389,9 +406,12 @@ export async function printLoanAgreement(loanId) {
   showLoading(printWindow);
 
   try {
-    const { data: loan } = await api.get(`/loans/${loanId}`);
+    const [{ data: loan }, receiptSettings] = await Promise.all([
+      api.get(`/loans/${loanId}`),
+      getReceiptSettings()
+    ]);
     if (!loan || !loan.id) throw new Error("The server returned invalid loan details.");
-    showPrintDocument(printWindow, await prepareLoanImage(loan));
+    showPrintDocument(printWindow, await prepareLoanImage(loan), receiptSettings);
   } catch (error) {
     console.error("Failed to prepare loan document:", error);
     printWindow.close();
@@ -404,7 +424,7 @@ function showLoading(printWindow) {
   printWindow.document.close();
 }
 
-function showPrintDocument(printWindow, loan) {
+function showPrintDocument(printWindow, loan, receiptSettings) {
   if (printWindow.closed) return;
   const releaseImageUrl = () => {
     if (loan.printImageObjectUrl && loan.gold_image_data_url) {
@@ -414,7 +434,7 @@ function showPrintDocument(printWindow, loan) {
   printWindow.addEventListener("afterprint", releaseImageUrl, { once: true });
   printWindow.addEventListener("pagehide", releaseImageUrl, { once: true });
   printWindow.document.open();
-  printWindow.document.write(createDocument(loan));
+  printWindow.document.write(createDocument(loan, receiptSettings));
   printWindow.document.close();
   const printWhenReady = () => {
     if (printWindow.closed) return;
@@ -428,16 +448,17 @@ function showPrintDocument(printWindow, loan) {
   }
   Promise.all(images.map((image) => new Promise((resolve, reject) => {
     if (image.complete) {
-      image.naturalWidth > 0 ? resolve() : reject(new Error("The pledged gold image could not be displayed."));
+      if (image.naturalWidth > 0) resolve();
+      else reject(new Error("An image in the loan document could not be displayed."));
       return;
     }
     image.addEventListener("load", resolve, { once: true });
-    image.addEventListener("error", () => reject(new Error("The pledged gold image could not be displayed.")), { once: true });
+    image.addEventListener("error", () => reject(new Error("An image in the loan document could not be displayed.")), { once: true });
   }))).then(printWhenReady).catch((error) => {
-    console.error("Failed to display pledged gold image:", error);
+    console.error("Failed to display a loan document image:", error);
     releaseImageUrl();
     printWindow.close();
-    toast.error(error.message || "Could not display the pledged gold image.");
+    toast.error(error.message || "Could not display an image in the loan document.");
   });
 }
 
@@ -450,10 +471,10 @@ export async function printLoanDraft(loan) {
 
   showLoading(printWindow);
   try {
-    showPrintDocument(printWindow, await prepareLoanImage(loan));
+    showPrintDocument(printWindow, await prepareLoanImage(loan), await getReceiptSettings());
   } catch (error) {
-    console.error("Failed to prepare pledged gold image:", error);
+    console.error("Failed to prepare loan document:", error);
     printWindow.close();
-    toast.error(error.response?.data?.message || error.message || "Could not load the pledged gold image.");
+    toast.error(error.response?.data?.message || error.message || "Could not prepare the loan document.");
   }
 }

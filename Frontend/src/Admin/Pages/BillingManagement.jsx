@@ -888,8 +888,8 @@ export default function BillingManagement() {
     && cashCollected <= total;
   const balanceDue = Math.round(Math.max(0, total - cashCollected) * 100) / 100;
   useEffect(() => {
-    if (!editingBillId) setCashCollectedInput(String(total));
-  }, [editingBillId, total]);
+    if (!editingBillId && !takeOrderBilling) setCashCollectedInput(String(total));
+  }, [editingBillId, takeOrderBilling, total]);
   const takeOrderTaxableSubtotal = Math.max(0, subtotal - discountAmount);
   const takeOrderExchangeSubtotal = Math.max(0, takeOrderTaxableSubtotal - exchangeCredit);
   const takeOrderGstRate = Number(gstRate) || 0;
@@ -1957,34 +1957,49 @@ export default function BillingManagement() {
 
               <div className="flex justify-between text-sm text-slate-600">
                 <span>GST ({gstRateInput || "0"}%, Tax {taxMode === "inclusive" ? "Inclusive" : "Exclusive"})</span>
-                <span>{validDiscount && validGst ? currency(gst) : "—"}</span>
+                <span>{validDiscount && validGst ? currency(billSummaryGst) : "—"}</span>
               </div>
               <div className="flex items-center justify-between rounded-2xl border border-emerald-100 bg-emerald-50/70 px-5 py-4">
                 <div>
                   <p className="text-sm font-black uppercase tracking-wide text-slate-700">Total Bill</p>
                   <p className="mt-1 text-xs text-slate-500">Including applicable taxes</p>
                 </div>
-                <p className="text-2xl font-black text-[#00695C]">{validDiscount && validGst ? currency(total) : "—"}</p>
+                <p className="text-2xl font-black text-[#00695C]">{validDiscount && validGst ? currency(billSummaryTotal) : "—"}</p>
               </div>
-              <label className="flex items-center justify-between gap-5 text-sm font-medium text-slate-600">
-                <span>Cash collected now</span>
-                <input
-                  className="h-12 w-44 rounded-xl border border-slate-200 bg-white px-4 text-right text-base font-semibold text-slate-800 outline-none transition focus:border-[#008577] focus:ring-2 focus:ring-emerald-100"
-                  type="number"
-                  min="0"
-                  max={total}
-                  step="0.01"
-                  value={cashCollectedInput}
-                  onChange={(event) => setCashCollectedInput(event.target.value)}
-                  placeholder="0.00"
-                  aria-invalid={!validCashCollected}
-                />
-              </label>
-              {!validCashCollected && <p className="text-xs font-semibold text-rose-600">Cash collected cannot exceed the total bill.</p>}
-              <div className="flex justify-between border-t border-slate-100 pt-4 text-base font-extrabold text-slate-900">
-                <span>Balance Due</span>
-                <span>{validDiscount && validGst && validCashCollected ? currency(balanceDue) : "—"}</span>
-              </div>
+              {takeOrderBilling ? (
+                <>
+                  <div className="flex justify-between text-sm font-semibold text-emerald-700">
+                    <span>Paid (advance)</span>
+                    <span>{currency(billSummaryPaid)}</span>
+                  </div>
+                  <div className="flex justify-between border-t border-slate-100 pt-4 text-base font-extrabold text-slate-900">
+                    <span>Remaining due</span>
+                    <span>{validDiscount && validGst ? currency(billSummaryBalance) : "—"}</span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <label className="flex items-center justify-between gap-5 text-sm font-medium text-slate-600">
+                    <span>Cash collected now</span>
+                    <input
+                      className="h-12 w-44 rounded-xl border border-slate-200 bg-white px-4 text-right text-base font-semibold text-slate-800 outline-none transition focus:border-[#008577] focus:ring-2 focus:ring-emerald-100"
+                      type="number"
+                      min="0"
+                      max={total}
+                      step="0.01"
+                      value={cashCollectedInput}
+                      onChange={(event) => setCashCollectedInput(event.target.value)}
+                      placeholder="0.00"
+                      aria-invalid={!validCashCollected}
+                    />
+                  </label>
+                  {!validCashCollected && <p className="text-xs font-semibold text-rose-600">Cash collected cannot exceed the total bill.</p>}
+                  <div className="flex justify-between border-t border-slate-100 pt-4 text-base font-extrabold text-slate-900">
+                    <span>Balance Due</span>
+                    <span>{validDiscount && validGst && validCashCollected ? currency(balanceDue) : "—"}</span>
+                  </div>
+                </>
+              )}
               {paymentType === "EXCHANGE_GOLD" && exchangeCredit > subtotal && <p className="text-xs font-semibold text-rose-600">Exchange amount cannot exceed subtotal.</p>}
             </div>
           </section>

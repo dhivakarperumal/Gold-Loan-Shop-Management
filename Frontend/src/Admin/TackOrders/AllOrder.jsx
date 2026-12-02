@@ -622,7 +622,7 @@ export default function AllTackOrders() {
                         {orderStatus === "Ready" && (
                           <button
                             type="button"
-                            onClick={() => navigate("/admin/billings", { state: { tackOrderToBill: order } })}
+                            onClick={() => navigate(`/admin/tackAllOrders/${order.id}/bill`)}
                             aria-label={`Create a bill from take order ${order.order_no}`}
                             className="inline-flex min-h-8 items-center justify-center gap-1 rounded-lg bg-[#00695C] px-2 py-1.5 text-[10px] font-bold text-white transition hover:bg-[#008577]"
                           >
@@ -781,7 +781,7 @@ export default function AllTackOrders() {
                       {orderStatus === "Ready" && (
                         <button
                           type="button"
-                          onClick={() => navigate("/admin/billings", { state: { tackOrderToBill: order } })}
+                          onClick={() => navigate(`/admin/tackAllOrders/${order.id}/bill`)}
                           aria-label={`Create a bill from take order ${order.order_no}`}
                           className="inline-flex items-center gap-1.5 rounded-lg bg-[#00695C] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#008577]"
                         >

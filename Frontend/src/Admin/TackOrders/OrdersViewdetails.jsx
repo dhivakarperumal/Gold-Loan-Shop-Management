@@ -169,7 +169,7 @@ export default function OrdersViewdetails() {
           </div>
         </div>
         {order.order_status === "Ready" && (
-          <button type="button" onClick={() => navigate("/admin/billings", { state: { tackOrderToBill: order } })} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-bold text-[#075348] shadow-sm transition hover:bg-emerald-50">
+          <button type="button" onClick={() => navigate(`/admin/tackAllOrders/${order.id}/bill`)} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-bold text-[#075348] shadow-sm transition hover:bg-emerald-50">
             <FileText size={16} aria-hidden="true" /> Create bill
           </button>
         )}
