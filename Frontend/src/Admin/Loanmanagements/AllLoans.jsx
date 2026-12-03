@@ -62,7 +62,6 @@ export default function AllLoans() {
   const [paymentLoan, setPaymentLoan] = useState(null);
   const [paySelectorOpen, setPaySelectorOpen] = useState(false);
   const [selectedPayCustomerId, setSelectedPayCustomerId] = useState("");
-  const [selectedPayLoanId, setSelectedPayLoanId] = useState("");
   const [loanCustomers, setLoanCustomers] = useState([]);
   const [loadingPayCustomers, setLoadingPayCustomers] = useState(true);
   const [payCustomersError, setPayCustomersError] = useState("");
@@ -251,7 +250,6 @@ export default function AllLoans() {
   const activePage = Math.min(currentPage, totalPages);
   const paginatedLoans = filteredLoans.slice((activePage - 1) * pageSize, activePage * pageSize);
   const payableLoans = loans.filter((loan) => loan.loan_status === "Active"
-    && Number(loan.outstanding_principal ?? loan.principal_amount) > 0
     && loan.release_status !== "Released");
   const selectedCustomerLoans = payableLoans.filter((loan) => customerKey(loan) === selectedPayCustomerId);
   const getStatusStyle = (status) => {
@@ -281,7 +279,6 @@ export default function AllLoans() {
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => {
               setSelectedPayCustomerId("");
-              setSelectedPayLoanId("");
               setPaySelectorOpen(true);
             }} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/20">
               <FiCreditCard size={16} /> Pay
@@ -458,18 +455,18 @@ export default function AllLoans() {
           setLoans((current) => current.map((item) => item.id === updatedLoan.id ? { ...item, ...updatedLoan } : item));
         }}
       />}
-      {paySelectorOpen && <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-3 sm:p-5" onMouseDown={(event) => {
+      {paySelectorOpen && <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:p-5" onMouseDown={(event) => {
         if (event.target === event.currentTarget) setPaySelectorOpen(false);
       }}>
-        <section role="dialog" aria-modal="true" aria-labelledby="select-loan-payment-title" className="my-auto w-full max-w-lg rounded-2xl bg-white shadow-2xl">
-          <div className="flex items-center justify-between border-b border-slate-100 p-4 sm:p-5">
+        <section role="dialog" aria-modal="true" aria-labelledby="select-loan-payment-title" className="my-auto w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div className="flex items-center justify-between bg-gradient-to-r from-[#064A41] to-[#087568] px-5 py-4 text-white">
             <div>
-              <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Loan payment</p>
-              <h2 id="select-loan-payment-title" className="mt-1 text-lg font-black text-slate-900">Select customer and loan</h2>
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-200">All Loans</p>
+              <h2 id="select-loan-payment-title" className="mt-1 text-lg font-black">Select a customer to pay</h2>
             </div>
-            <button type="button" onClick={() => setPaySelectorOpen(false)} aria-label="Close loan selection" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><FiX size={20} /></button>
+            <button type="button" onClick={() => setPaySelectorOpen(false)} aria-label="Close loan selection" className="rounded-lg p-2 text-white/80 transition hover:bg-white/10 hover:text-white"><FiX size={20} /></button>
           </div>
-          <div className="space-y-4 p-4 sm:p-5">
+          <div className="space-y-4 p-5">
             {payCustomersError ? (
               <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{payCustomersError}</p>
             ) : loadingPayCustomers ? (
@@ -479,32 +476,36 @@ export default function AllLoans() {
                 <label className="block text-sm font-semibold text-slate-700">Customer
                   <select value={selectedPayCustomerId} onChange={(event) => {
                     setSelectedPayCustomerId(event.target.value);
-                    setSelectedPayLoanId("");
                   }} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 outline-none focus:border-[#008577]">
                     <option value="">Select a customer</option>
-                    {loanCustomers.map((customer) => <option key={customer.id} value={String(customer.id)}>{customer.full_name}{customer.customer_code ? ` · ${customer.customer_code}` : ""}</option>)}
+                    {loanCustomers.map((customer) => <option key={customer.id} value={String(customer.id)}>
+                      {customer.full_name} · {customer.customer_code || `ID ${customer.id}`}{customer.mobile ? ` · ${customer.mobile}` : ""}
+                    </option>)}
                   </select>
                 </label>
-                <label className="block text-sm font-semibold text-slate-700">Loan
-                  <select value={selectedPayLoanId} onChange={(event) => setSelectedPayLoanId(event.target.value)} disabled={!selectedPayCustomerId} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 outline-none focus:border-[#008577] disabled:bg-slate-50 disabled:text-slate-400">
-                    <option value="">Select a loan</option>
-                    {selectedCustomerLoans.map((loan) => <option key={loan.id} value={String(loan.id)}>{loan.loan_number} · Balance {formatCurrency(loan.outstanding_principal ?? loan.principal_amount)}</option>)}
-                  </select>
-                </label>
-                {selectedPayCustomerId && selectedCustomerLoans.length === 0 && <p className="text-xs text-slate-500">This customer has no active loan with an outstanding balance available for payment.</p>}
+                <section aria-label="Active loans available for payment" className="space-y-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Active loans available for payment</h3>
+                  {!selectedPayCustomerId ? (
+                    <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">Select a customer to view their active loans.</p>
+                  ) : selectedCustomerLoans.length === 0 ? (
+                    <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">This customer has no active loans available for payment.</p>
+                  ) : selectedCustomerLoans.map((loan) => (
+                    <div key={loan.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-[#064A41]">{loan.loan_number}</p>
+                        <p className="mt-1 text-xs text-slate-500">Outstanding: <strong className="text-slate-700">{formatCurrency(loan.outstanding_principal ?? loan.principal_amount)}</strong> · Maturity: {dateText(loan.maturity_date)}</p>
+                      </div>
+                      <button type="button" disabled={refreshing} onClick={() => {
+                        setPaySelectorOpen(false);
+                        setPaymentLoan(loan);
+                      }} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#064A41] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#087263] disabled:cursor-not-allowed disabled:opacity-50">
+                        <FiCreditCard size={14} /> Pay
+                      </button>
+                    </div>
+                  ))}
+                </section>
               </>
             )}
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setPaySelectorOpen(false)} className="min-h-10 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancel</button>
-              {!payCustomersError && !loadingPayCustomers && <button type="button" disabled={!selectedPayLoanId} onClick={() => {
-                const loan = selectedCustomerLoans.find((item) => String(item.id) === selectedPayLoanId);
-                if (!loan) return;
-                setPaySelectorOpen(false);
-                setPaymentLoan(loan);
-              }} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#064A41] px-4 py-2 text-sm font-bold text-white hover:bg-[#087263] disabled:cursor-not-allowed disabled:opacity-50">
-                <FiCreditCard size={16} /> Continue to Pay
-              </button>}
-            </div>
           </div>
         </section>
       </div>}
