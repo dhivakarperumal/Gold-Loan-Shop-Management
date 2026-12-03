@@ -38,6 +38,10 @@ function parseJSON(value) {
   return typeof value === "string" ? JSON.parse(value) : value;
 }
 
+function formatTackOrderNumber(id) {
+  return `Take${String(id).padStart(5, "0")}`;
+}
+
 function parseOrder(order) {
   return {
     ...order,
@@ -222,7 +226,7 @@ async function createTackOrder(order) {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Order Placed')`,
       [temporaryOrderNo, ...toOrderRecord(preparedOrder)]
     );
-    const orderNo = `TAKE-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${String(result.insertId).padStart(6, "0")}`;
+    const orderNo = formatTackOrderNumber(result.insertId);
     await connection.execute("UPDATE tack_orders SET order_no = ? WHERE id = ?", [orderNo, result.insertId]);
     await connection.commit();
     return getTackOrderById(result.insertId);
@@ -285,6 +289,7 @@ async function updateTackOrderStatus(id, status) {
 
 module.exports = {
   createTackOrder,
+  formatTackOrderNumber,
   getTackOrderById,
   getTackOrders,
   initializeTackOrderModule,
