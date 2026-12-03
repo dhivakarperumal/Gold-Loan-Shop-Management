@@ -2,7 +2,7 @@ import { useState } from "react";
 import { CalendarDays, RotateCcw } from "lucide-react";
 import { DATE_RANGE_OPTIONS, resolveDatePreset } from "./dateRange";
 
-export default function DateRangeFilter({ onApply, className = "" }) {
+export default function DateRangeFilter({ onApply, className = "", compact = false }) {
   const [preset, setPreset] = useState("all");
   const [customRange, setCustomRange] = useState({ startDate: "", endDate: "" });
   const [error, setError] = useState("");
@@ -36,17 +36,17 @@ export default function DateRangeFilter({ onApply, className = "" }) {
   return (
     <div className={` ${className}`}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <label className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-sm font-semibold text-slate-700 focus-within:border-[#008577] focus-within:ring-2 focus-within:ring-emerald-800/10">
+        <label className={`flex min-h-10 min-w-0 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-sm font-semibold text-slate-700 focus-within:border-[#008577] focus-within:ring-2 focus-within:ring-emerald-800/10 ${compact && preset !== "custom" ? "w-40 shrink-0" : ""}`}>
           <CalendarDays size={16} className="shrink-0 text-[#008577]" />
           <span className="sr-only">Filter records by date</span>
           <select value={preset} onChange={(event) => selectPreset(event.target.value)} className="w-full bg-transparent py-2 text-slate-700 outline-none [&_option]:text-slate-900">
             {DATE_RANGE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
-        {preset !== "all" && preset !== "custom" && (
+        {preset !== "all" && preset !== "custom" && !compact && (
           <span className="text-xs font-medium text-slate-500">{resolveDatePreset(preset).startDate} – {resolveDatePreset(preset).endDate}</span>
         )}
-        {preset !== "all" && (
+        {preset !== "all" && (!compact || preset === "custom") && (
           <button type="button" onClick={clearFilter} className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-gray-200 px-3 text-xs font-bold text-slate-600 transition hover:bg-slate-50" aria-label="Clear date filter">
             <RotateCcw size={14} /> Clear
           </button>

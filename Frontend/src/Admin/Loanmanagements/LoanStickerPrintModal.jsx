@@ -89,7 +89,7 @@ function StickerPreview({ loan, shopName, width, height }) {
   );
 }
 
-export default function LoanStickerPrintModal({ onClose }) {
+export default function LoanStickerPrintModal({ onClose, inline = false }) {
   const [loans, setLoans] = useState([]);
   const [receiptSettings, setReceiptSettings] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -267,15 +267,15 @@ export default function LoanStickerPrintModal({ onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-2 backdrop-blur-sm sm:p-5"
-      role="presentation"
-      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
+      className={inline ? "w-full" : "fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-2 backdrop-blur-sm sm:p-5"}
+      role={inline ? undefined : "presentation"}
+      onMouseDown={inline ? undefined : (event) => { if (event.target === event.currentTarget) onClose(); }}
     >
       <section
-        role="dialog"
-        aria-modal="true"
+        role={inline ? undefined : "dialog"}
+        aria-modal={inline ? undefined : "true"}
         aria-labelledby="loan-sticker-title"
-        className="flex max-h-[96vh] w-full max-w-7xl flex-col overflow-hidden rounded-2xl bg-slate-50 shadow-2xl"
+        className={`flex ${inline ? "min-h-[70vh] w-full" : "max-h-[96vh] w-full max-w-7xl"} flex-col overflow-hidden rounded-2xl bg-slate-50 shadow-2xl`}
       >
         <header className="flex items-start justify-between gap-4 bg-gradient-to-r from-[#064A41] to-[#087568] px-5 py-4 text-white">
           <div>
@@ -283,9 +283,11 @@ export default function LoanStickerPrintModal({ onClose }) {
             <h2 id="loan-sticker-title" className="mt-1 text-xl font-extrabold">Loan Identification Sticker Print</h2>
             <p className="mt-1 text-sm text-white/75">Choose loans, review each sticker, then print or download a PDF.</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close sticker printing" className="rounded-lg p-2 text-white/80 transition hover:bg-white/15 hover:text-white">
-            <FiX size={20} />
-          </button>
+          {!inline && (
+            <button type="button" onClick={onClose} aria-label="Close sticker printing" className="rounded-lg p-2 text-white/80 transition hover:bg-white/15 hover:text-white">
+              <FiX size={20} />
+            </button>
+          )}
         </header>
 
         <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(480px,1.1fr)]">
@@ -443,7 +445,7 @@ export default function LoanStickerPrintModal({ onClose }) {
               className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-3 py-2 text-sm font-bold text-slate-950 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40">
               <FiDownload /> {downloading ? "Creating PDF..." : "Download PDF"}
             </button>
-            <button type="button" onClick={onClose} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50">Close</button>
+            {!inline && <button type="button" onClick={onClose} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50">Close</button>}
           </div>
         </footer>
       </section>
