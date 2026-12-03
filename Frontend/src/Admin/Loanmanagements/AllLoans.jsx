@@ -63,6 +63,10 @@ export default function AllLoans() {
   const [paymentLoan, setPaymentLoan] = useState(null);
   const [releaseLoan, setReleaseLoan] = useState(null);
   const [releaseSelectorOpen, setReleaseSelectorOpen] = useState(false);
+  const [releaseEligibleLoans, setReleaseEligibleLoans] = useState([]);
+  const [selectedReleaseCustomerId, setSelectedReleaseCustomerId] = useState("");
+  const [loadingReleaseEligible, setLoadingReleaseEligible] = useState(false);
+  const [releaseEligibleError, setReleaseEligibleError] = useState("");
   const [paySelectorOpen, setPaySelectorOpen] = useState(false);
   const [selectedPayCustomerId, setSelectedPayCustomerId] = useState("");
   const [loanCustomers, setLoanCustomers] = useState([]);
@@ -254,9 +258,30 @@ export default function AllLoans() {
   const paginatedLoans = filteredLoans.slice((activePage - 1) * pageSize, activePage * pageSize);
   const payableLoans = loans.filter((loan) => loan.loan_status === "Active"
     && loan.release_status !== "Released");
-  const releaseEligibleLoans = loans.filter((loan) => loan.release_status === "Pending Release"
-    && Number(loan.outstanding_principal ?? loan.principal_amount) === 0);
   const selectedCustomerLoans = payableLoans.filter((loan) => customerKey(loan) === selectedPayCustomerId);
+  const selectedReleaseLoans = releaseEligibleLoans.filter(
+    (loan) => customerKey(loan) === selectedReleaseCustomerId
+  );
+  const releaseEligibleCustomerIds = new Set(releaseEligibleLoans.map(customerKey));
+  const releaseEligibleCustomers = loanCustomers.filter(
+    (customer) => releaseEligibleCustomerIds.has(String(customer.id))
+  );
+  const openReleaseSelector = async () => {
+    setSelectedReleaseCustomerId("");
+    setReleaseSelectorOpen(true);
+    setLoadingReleaseEligible(true);
+    setReleaseEligibleError("");
+    try {
+      const { data } = await api.get("/loans/gold-release");
+      if (!Array.isArray(data)) throw new Error("The server returned an invalid gold release list.");
+      setReleaseEligibleLoans(data);
+    } catch (error) {
+      console.error("Failed to load eligible gold releases:", error);
+      setReleaseEligibleError(error.response?.data?.message || error.message || "Could not load eligible gold releases.");
+    } finally {
+      setLoadingReleaseEligible(false);
+    }
+  };
   const getStatusStyle = (status) => {
     switch (String(status || "").trim().toLowerCase()) {
       case "active": return "bg-emerald-50 text-emerald-700";
@@ -282,7 +307,7 @@ export default function AllLoans() {
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/75">Review and manage your gold loan accounts.</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setReleaseSelectorOpen(true)} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/20">
+            <button type="button" onClick={openReleaseSelector} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/20">
               <FiCheckCircle size={16} /> Gold Release
             </button>
             <button type="button" onClick={() => {
@@ -455,6 +480,73 @@ export default function AllLoans() {
           </div>
         </nav>
       )}
+      {releaseSelectorOpen && <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:p-5" onMouseDown={(event) => {
+        if (event.target === event.currentTarget) setReleaseSelectorOpen(false);
+      }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="select-gold-release-title" className="my-auto w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div className="flex items-center justify-between bg-gradient-to-r from-[#064A41] to-[#087568] px-5 py-4 text-white">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-200">All Loans</p>
+              <h2 id="select-gold-release-title" className="mt-1 text-lg font-black">Select a loan for gold release</h2>
+            </div>
+            <button type="button" onClick={() => setReleaseSelectorOpen(false)} aria-label="Close gold release selection" className="rounded-lg p-2 text-white/80 transition hover:bg-white/10 hover:text-white"><FiX size={20} /></button>
+          </div>
+          <div className="space-y-4 p-5">
+            {releaseEligibleError ? (
+              <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{releaseEligibleError}</p>
+            ) : loadingReleaseEligible ? (
+              <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Loading eligible loans...</p>
+            ) : releaseEligibleLoans.length === 0 ? (
+              <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">No fully paid loans are awaiting gold release.</p>
+            ) : loadingPayCustomers ? (
+              <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Loading customers...</p>
+            ) : payCustomersError ? (
+              <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{payCustomersError}</p>
+            ) : (
+              <>
+                <label className="block text-sm font-semibold text-slate-700">Customer with completed loans
+                  <select value={selectedReleaseCustomerId} onChange={(event) => setSelectedReleaseCustomerId(event.target.value)} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 outline-none focus:border-[#008577]">
+                    <option value="">Select a customer</option>
+                    {releaseEligibleCustomers.map((customer) => <option key={customer.id} value={String(customer.id)}>
+                      {customer.full_name} · {customer.customer_code || `ID ${customer.id}`}{customer.mobile ? ` · ${customer.mobile}` : ""}
+                    </option>)}
+                  </select>
+                </label>
+                <section aria-label="Eligible gold release loans" className="space-y-3">
+                  {!selectedReleaseCustomerId ? (
+                    <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">Select a customer to view loans awaiting gold release.</p>
+                  ) : selectedReleaseLoans.length === 0 ? (
+                    <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">This customer has no fully paid loans awaiting gold release.</p>
+                  ) : selectedReleaseLoans.map((loan) => (
+                    <div key={loan.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-[#064A41]">{loan.loan_number}</p>
+                        <p className="mt-1 text-xs text-slate-500">Outstanding: <strong className="text-slate-700">{formatCurrency(loan.outstanding_principal ?? loan.principal_amount)}</strong></p>
+                      </div>
+                      <button type="button" onClick={() => {
+                        setReleaseSelectorOpen(false);
+                        setReleaseLoan(loan);
+                      }} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#064A41] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#087263]">
+                        <FiCheckCircle size={14} /> Open release
+                      </button>
+                    </div>
+                  ))}
+                </section>
+              </>
+            )}
+          </div>
+        </section>
+      </div>}
+      {releaseLoan && <GoldReleaseModal
+        loan={releaseLoan}
+        completionPage
+        onClose={() => setReleaseLoan(null)}
+        onReleased={(updatedLoan) => {
+          invalidateAdminListCache("admin:loans");
+          setLoans((current) => current.map((item) => item.id === updatedLoan.id ? { ...item, ...updatedLoan } : item));
+          setReleaseEligibleLoans((current) => current.filter((item) => item.id !== updatedLoan.id));
+        }}
+      />}
       {paymentLoan && <LoanPaymentModal
         loan={paymentLoan}
         onClose={() => setPaymentLoan(null)}
