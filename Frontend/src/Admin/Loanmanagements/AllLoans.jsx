@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { FiAlertCircle, FiCheck, FiCheckCircle, FiChevronLeft, FiChevronRight, FiCreditCard, FiEdit2, FiEye, FiGrid, FiLayers, FiList, FiPauseCircle, FiPlus, FiPrinter, FiSearch, FiTrash2, FiX } from "react-icons/fi";
+import { FiAlertCircle, FiCheck, FiCheckCircle, FiChevronLeft, FiChevronRight, FiCreditCard, FiEdit2, FiEye, FiGrid, FiLayers, FiList, FiPauseCircle, FiPlus, FiPrinter, FiRefreshCw, FiSearch, FiTrash2, FiX } from "react-icons/fi";
 import { toast } from "react-hot-toast";
 import api from "../../api";
 import { printLoanAgreement } from "./loanPrint";
@@ -68,6 +68,7 @@ export default function AllLoans() {
   const [loadingReleaseEligible, setLoadingReleaseEligible] = useState(false);
   const [releaseEligibleError, setReleaseEligibleError] = useState("");
   const [paySelectorOpen, setPaySelectorOpen] = useState(false);
+  const [paySelectorMode, setPaySelectorMode] = useState("pay");
   const [selectedPayCustomerId, setSelectedPayCustomerId] = useState("");
   const [loanCustomers, setLoanCustomers] = useState([]);
   const [loadingPayCustomers, setLoadingPayCustomers] = useState(true);
@@ -311,6 +312,14 @@ export default function AllLoans() {
               <FiCheckCircle size={16} /> Gold Release
             </button>
             <button type="button" onClick={() => {
+              setPaySelectorMode("renew");
+              setSelectedPayCustomerId("");
+              setPaySelectorOpen(true);
+            }} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-amber-200/50 bg-amber-300 px-4 py-2.5 text-sm font-bold text-amber-950 transition hover:bg-amber-200 focus:outline-none focus:ring-4 focus:ring-amber-200/40">
+              <FiRefreshCw size={16} /> Gold Renew
+            </button>
+            <button type="button" onClick={() => {
+              setPaySelectorMode("pay");
               setSelectedPayCustomerId("");
               setPaySelectorOpen(true);
             }} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/20">
@@ -319,7 +328,7 @@ export default function AllLoans() {
             <button type="button" onClick={() => setStickerPrintOpen(true)} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/20">
               <FiPrinter size={16} /> Loan Sticker Print
             </button>
-            <Link to="/admin/loans/createloan" className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/20">
+            <Link to="/admin/loans/createloan" className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white bg-white px-4 py-2.5 text-sm font-bold text-[#064A41] transition hover:bg-emerald-50 focus:outline-none focus:ring-4 focus:ring-white/30">
               <FiPlus size={16} /> Create Loan
             </Link>
           </div>
@@ -562,7 +571,7 @@ export default function AllLoans() {
           <div className="flex items-center justify-between bg-gradient-to-r from-[#064A41] to-[#087568] px-5 py-4 text-white">
             <div>
               <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-200">All Loans</p>
-              <h2 id="select-loan-payment-title" className="mt-1 text-lg font-black">Select a customer to pay</h2>
+              <h2 id="select-loan-payment-title" className="mt-1 text-lg font-black">Select a customer to {paySelectorMode === "renew" ? "renew" : "pay"}</h2>
             </div>
             <button type="button" onClick={() => setPaySelectorOpen(false)} aria-label="Close loan selection" className="rounded-lg p-2 text-white/80 transition hover:bg-white/10 hover:text-white"><FiX size={20} /></button>
           </div>
@@ -583,12 +592,12 @@ export default function AllLoans() {
                     </option>)}
                   </select>
                 </label>
-                <section aria-label="Active loans available for payment" className="space-y-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Active loans available for payment</h3>
+                <section aria-label={`Active loans available for ${paySelectorMode === "renew" ? "renewal" : "payment"}`} className="space-y-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Active loans available for {paySelectorMode === "renew" ? "renewal" : "payment"}</h3>
                   {!selectedPayCustomerId ? (
                     <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">Select a customer to view their active loans.</p>
                   ) : selectedCustomerLoans.length === 0 ? (
-                    <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">This customer has no active loans available for payment.</p>
+                    <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">This customer has no active loans available for {paySelectorMode === "renew" ? "renewal" : "payment"}.</p>
                   ) : selectedCustomerLoans.map((loan) => (
                     <div key={loan.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3">
                       <div className="min-w-0">
@@ -599,7 +608,7 @@ export default function AllLoans() {
                         setPaySelectorOpen(false);
                         setPaymentLoan(loan);
                       }} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#064A41] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#087263] disabled:cursor-not-allowed disabled:opacity-50">
-                        <FiCreditCard size={14} /> Pay
+                        {paySelectorMode === "renew" ? <><FiRefreshCw size={14} /> Renew</> : <><FiCreditCard size={14} /> Pay</>}
                       </button>
                     </div>
                   ))}
