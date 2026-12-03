@@ -280,29 +280,29 @@ const Metals = () => {
           <table className="w-full min-w-[680px] text-left">
             <thead className="bg-[#003B3B]">
               <tr>
-                <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-white">S No</th>
-                <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-white">Metal</th>
-                <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-white">Purity</th>
-                <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-white">Description</th>
-                <th className="px-5 py-4 text-xs font-bold uppercase tracking-wide text-white">Status</th>
-                <th className="px-5 py-4 text-right text-xs font-bold uppercase tracking-wide text-white">Actions</th>
+                <th className="text-xs font-bold uppercase tracking-wide text-white px-4 py-4">S No</th>
+                <th className="text-xs font-bold uppercase tracking-wide text-white px-4 py-4">Metal</th>
+                <th className="text-xs font-bold uppercase tracking-wide text-white px-4 py-4">Purity</th>
+                <th className="text-xs font-bold uppercase tracking-wide text-white px-4 py-4">Description</th>
+                <th className="text-xs font-bold uppercase tracking-wide text-white px-4 py-4">Status</th>
+                <th className="text-right text-xs font-bold uppercase tracking-wide text-white px-4 py-4">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {loading ? (
                 <tr>
-                  <td colSpan="6" className="px-5 py-12 text-center text-sm font-medium text-gray-500">Loading metals...</td>
+                  <td colSpan="6" className="text-center text-sm font-medium text-gray-500 px-4 py-4">Loading metals...</td>
                 </tr>
               ) : filteredMetals.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="px-5 py-12 text-center text-sm font-medium text-gray-500">
+                  <td colSpan="6" className="text-center text-sm font-medium text-gray-500 px-4 py-4">
                     {searchQuery || statusFilter !== "All" ? "No metals match the selected filters." : "No metals yet. Add one to get started."}
                   </td>
                 </tr>
               ) : filteredMetals.map((metal, index) => (
                 <tr key={metal.id} className="transition-colors hover:bg-amber-50/30">
-                  <td className="px-5 py-4 text-sm font-semibold text-slate-500">{index + 1}</td>
-                  <td className="px-5 py-4">
+                  <td className="text-sm font-semibold text-slate-500 px-4 py-4">{index + 1}</td>
+                  <td className="px-4 py-4">
                     <div className="flex items-center gap-3">
                       {metal.image ? (
                         <img src={getMetalImageUrl(metal.image)} alt="" className="h-10 w-10 rounded-lg border border-gray-200 object-cover" />
@@ -314,14 +314,14 @@ const Metals = () => {
                       <span className="text-sm font-bold text-slate-800">{metal.name}</span>
                     </div>
                   </td>
-                  <td className="px-5 py-4 text-sm font-medium text-slate-600">{metal.purity || "—"}</td>
-                  <td className="max-w-sm px-5 py-4 text-sm text-slate-500">{metal.description || "—"}</td>
-                  <td className="px-5 py-4">
+                  <td className="text-sm font-medium text-slate-600 px-4 py-4">{metal.purity || "—"}</td>
+                  <td className="max-w-sm text-sm text-slate-500 px-4 py-4">{metal.description || "—"}</td>
+                  <td className="px-4 py-4">
                     <span className={`rounded-full px-3 py-1 text-xs font-bold ${metal.status === "Active" ? "bg-amber-50 text-amber-800" : "bg-gray-100 text-gray-600"}`}>
                       {metal.status}
                     </span>
                   </td>
-                  <td className="px-5 py-4">
+                  <td className="px-4 py-4">
                     <div className="flex justify-end gap-2">
                       <button type="button" disabled={refreshing} onClick={() => openEditModal(metal)} aria-label={`Edit ${metal.name}`} className="rounded-lg p-2 text-amber-700 transition hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50">
                         <FiEdit2 size={16} />

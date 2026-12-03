@@ -1,22 +1,16 @@
 const inrCurrencyFormatter = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2
-});
-
-const inrWholeCurrencyFormatter = new Intl.NumberFormat("en-IN", {
-  style: "currency",
-  currency: "INR",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0
 });
 
 const inrCompactCurrencyFormatter = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
   notation: "compact",
-  maximumFractionDigits: 1
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0
 });
 
 const inrAmountFormatter = new Intl.NumberFormat("en-IN", {
@@ -30,19 +24,24 @@ function numericValue(value) {
   return Number.isFinite(number) ? number : null;
 }
 
+export function roundCurrency(value) {
+  const number = numericValue(value);
+  if (number == null) return null;
+  return Math.sign(number) * Math.round(Math.abs(number) + Number.EPSILON);
+}
+
 export function formatCurrency(value) {
   const number = numericValue(value);
-  return number == null ? "—" : inrCurrencyFormatter.format(Math.round(number));
+  return number == null ? "—" : inrCurrencyFormatter.format(number);
 }
 
 export function formatCurrencyRounded(value) {
-  const number = numericValue(value);
-  return number == null ? "—" : inrWholeCurrencyFormatter.format(Math.round(number));
+  return formatCurrency(value);
 }
 
 export function formatCompactCurrency(value) {
   const number = numericValue(value);
-  return number == null ? "—" : inrCompactCurrencyFormatter.format(number);
+  return number == null ? "—" : inrCompactCurrencyFormatter.format(roundCurrency(number));
 }
 
 export function formatAmount(value) {

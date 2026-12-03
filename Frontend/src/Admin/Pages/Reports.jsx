@@ -32,8 +32,7 @@ import {
   Tooltip
 } from "chart.js";
 import api from "../../api";
-import StatCardGrid from "../Components/StatCardGrid";
-import { formatCurrency } from "../../utils/currency";
+import { formatCurrency, roundCurrency } from "../../utils/currency";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
 
@@ -53,14 +52,12 @@ const PAGE_SIZE = 25;
 const LOAN_COLUMNS = [
   { key: "loan_number", label: "Loan ID" },
   { key: "customer_name", label: "Customer Name" },
-  { key: "customer_mobile", label: "Customer Mobile" },
-  { key: "shop", label: "Gold Shop Name" },
+  { key: "customer_mobile", label: "Mobile No" },
   { key: "loan_date", label: "Loan Date", type: "date" },
   { key: "principal_amount", label: "Loan Amount", type: "currency" },
   { key: "interest_amount", label: "Interest Amount", type: "currency" },
   { key: "paid_amount", label: "Paid Amount", type: "currency" },
-  { key: "outstanding_amount", label: "Balance Amount", type: "currency" },
-  { key: "loan_status", label: "Loan Status" }
+  { key: "loan_status", label: "Status" }
 ];
 
 const ALL_LOAN_EXPORT_COLUMNS = [
@@ -152,7 +149,6 @@ const REPORT_CONFIG = {
       { key: "loan_number", label: "Loan ID" },
       { key: "customer_name", label: "Customer Name" },
       { key: "customer_mobile", label: "Mobile Number" },
-      { key: "shop", label: "Gold Shop Name" },
       { key: "loan_date", label: "Application Date", type: "date" },
       { key: "principal_amount", label: "Loan Amount", type: "currency" },
       { key: "loan_status", label: "Approval Status" }
@@ -267,7 +263,6 @@ const REPORT_CONFIG = {
     columns: [
       { key: "loan_number", label: "Loan ID" },
       { key: "customer_name", label: "Customer Name" },
-      { key: "shop", label: "Gold Shop Name" },
       { key: "loan_date", label: "Loan Date", type: "date" },
       { key: "principal_amount", label: "Original Loan Amount", type: "currency" },
       { key: "interest_amount", label: "Total Interest", type: "currency" },
@@ -521,7 +516,7 @@ function downloadExcel(config, rows, summary, companyName, dateRange) {
 
 function pdfCurrency(value) {
   const amount = Number(value);
-  return Number.isFinite(amount) ? `INR ${amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—";
+  return Number.isFinite(amount) ? `INR ${roundCurrency(amount).toLocaleString("en-IN")}` : "—";
 }
 
 function buildPdf(config, rows, summary, companyName, dateRange) {
@@ -796,49 +791,67 @@ export default function Reports() {
         beginAtZero: true,
         grid: { color: "#e2e8f0" },
         ticks: {
+          color: "#64748b",
+          font: { size: 12 },
+          maxTicksLimit: 6,
           callback: (value) => currency
             ? formatCurrency(value)
             : Number(value).toLocaleString("en-IN")
         }
       },
-      y: { grid: { display: false } }
+      y: { grid: { display: false }, ticks: { color: "#475569", font: { size: 12 } } }
     }
   });
 
   return (
-    <div className="mx-auto w-full max-w-[1600px] space-y-5 pb-8">
-      <header className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-        <div>
-
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => exportReport("xlsx")} disabled={!report || loading || exporting} className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-800 px-3 text-sm font-bold text-white transition hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-50">
-            {exporting ? <LoaderCircle className="animate-spin" size={16} /> : <FileSpreadsheet size={16} />} Excel
-          </button>
-          <button type="button" onClick={() => exportReport("pdf")} disabled={!report || loading || exporting} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#123b32] px-3 text-sm font-bold text-white transition hover:bg-[#0b2f28] disabled:cursor-not-allowed disabled:opacity-50">
-            <FileText size={16} /> PDF
-          </button>
-          <button type="button" onClick={handleShare} disabled={!report || loading || sharing} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
-            {sharing ? <LoaderCircle className="animate-spin" size={16} /> : <Share2 size={16} />} Share
-          </button>
+    <div className="mx-auto w-full max-w-[1600px] space-y-6 pb-8">
+      <header className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-[#064A41] via-[#056458] to-[#087568] px-5 py-7 text-white shadow-lg shadow-emerald-950/10 sm:px-8 sm:py-8">
+        <div className="pointer-events-none absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[30px] border-white/5" />
+        <div className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-1/2 bg-gradient-to-l from-white/[0.06] to-transparent" />
+        <div className="relative flex flex-col items-start justify-between gap-5 xl:flex-row xl:items-center">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-200">Business Overview</p>
+            <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">Reports</h1>
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/75">
+              Review loan, billing and dealer activity, then export or share your reports.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => exportReport("xlsx")} disabled={!report || loading || exporting} className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 text-sm font-bold text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-50">
+              {exporting ? <LoaderCircle className="animate-spin" size={16} /> : <FileSpreadsheet size={16} />} Excel
+            </button>
+            <button type="button" onClick={() => exportReport("pdf")} disabled={!report || loading || exporting} className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 text-sm font-bold text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-50">
+              <FileText size={16} /> PDF
+            </button>
+            <button type="button" onClick={handleShare} disabled={!report || loading || sharing} className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 text-sm font-bold text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-50">
+              {sharing ? <LoaderCircle className="animate-spin" size={16} /> : <Share2 size={16} />} Share
+            </button>
+          </div>
         </div>
       </header>
 
-      <nav aria-label="Report tabs" role="tablist" className="flex gap-1 overflow-x-auto rounded-xl border border-emerald-100 bg-white p-1.5 shadow-sm">
+      <nav aria-label="Report tabs" role="tablist" className="flex gap-1.5 overflow-x-auto rounded-2xl border border-emerald-100 bg-white p-2 shadow-sm">
         {TABS.map((tab) => (
-          <button key={tab.id} id={`report-tab-${tab.id}`} type="button" role="tab" aria-selected={activeTab === tab.id} aria-controls="report-panel" onClick={() => changeTab(tab.id)} className={`shrink-0 rounded-lg px-3 py-2.5 text-xs font-bold transition sm:px-4 sm:text-sm ${activeTab === tab.id ? "bg-[#123b32] text-white shadow-sm" : "text-slate-600 hover:bg-emerald-50 hover:text-emerald-900"}`}>
+          <button key={tab.id} id={`report-tab-${tab.id}`} type="button" role="tab" aria-selected={activeTab === tab.id} aria-controls="report-panel" onClick={() => changeTab(tab.id)} className={`shrink-0 rounded-xl px-4 py-3 text-sm font-bold transition ${activeTab === tab.id ? "bg-[#123b32] text-white shadow-md shadow-emerald-950/15" : "text-slate-600 hover:bg-emerald-50 hover:text-emerald-900"}`}>
             {tab.label}
           </button>
         ))}
       </nav>
 
-      <section aria-label="Report filters" className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:flex-wrap xl:flex-nowrap">
-        <label className="relative w-full sm:basis-[260px] sm:grow-0">
+      <section aria-label="Report filters" className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm xl:flex-row xl:items-end">
+        <div className="flex items-center gap-3 xl:w-44 xl:shrink-0 xl:pb-1">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-800"><FilterX size={18} /></span>
+          <div>
+            <h2 className="text-sm font-extrabold text-slate-800">Refine report</h2>
+            <p className="mt-0.5 text-xs text-slate-500">Filter the results below</p>
+          </div>
+        </div>
+        <label className="relative w-full xl:w-64 xl:shrink-0">
           <span className="sr-only">{activeTab === "dealers" ? "Search dealer name, contact, phone, or code" : "Search customer name, mobile, or loan ID"}</span>
           <Search aria-hidden="true" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input value={filters.search} onChange={(event) => updateFilter("search", event.target.value)} placeholder={activeTab === "dealers" ? "Dealer, contact, phone or code" : "Customer, mobile, loan or bill ID"} className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100" />
         </label>
-        <div className="grid w-full gap-3 sm:grid-cols-2 xl:ml-auto xl:w-auto xl:flex-1 xl:grid-cols-[minmax(150px,1fr)_minmax(150px,1fr)_minmax(150px,1fr)_minmax(150px,1fr)_auto]">
+        <div className="grid w-full gap-3 sm:grid-cols-2 xl:flex-1 xl:grid-cols-[repeat(4,minmax(130px,1fr))_auto]">
           <label className="relative">
             <span className="sr-only">Start date</span>
             <CalendarDays aria-hidden="true" size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -893,7 +906,7 @@ export default function Reports() {
         </div>
       </section>
 
-      <div id="report-panel" role="tabpanel" aria-labelledby={`report-tab-${activeTab}`} className="space-y-5">
+      <div id="report-panel" role="tabpanel" aria-labelledby={`report-tab-${activeTab}`} className="space-y-6">
         {error ? (
           <section role="alert" className="rounded-xl border border-rose-200 bg-white p-8 text-center shadow-sm">
             <p className="font-bold text-slate-800">This report could not be loaded.</p>
@@ -902,80 +915,69 @@ export default function Reports() {
           </section>
         ) : loading && !report ? <ReportSkeleton /> : (
           <>
-            <section aria-label={`${config.title} summary`}>
-              <StatCardGrid
-                gridClassName={`grid grid-cols-1 gap-x-2 gap-y-[20px] sm:grid-cols-2 ${metrics.length === 4 ? "xl:grid-cols-4" : "xl:grid-cols-2"}`}
-                cards={metrics.map(([key, label, type, iconName], index) => {
-                  const Icon = ICONS[iconName] || Wallet;
-                  const value = Number(report?.summary?.[key] || 0);
-                  const themes = [
-                    {
-                      iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
-                      cardStyle: { backgroundColor: "#123B32", borderColor: "#2C6A55" },
-                      trendColor: "#86EFAC",
-                      pulse: true,
-                      chartColor: "#6EE7B7",
-                    },
-                    {
-                      iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
-                      cardStyle: { backgroundColor: "#3D3019", borderColor: "#8B6D2E" },
-                      trendColor: "#86EFAC",
-                      pulse: true,
-                      chartColor: "#FCD36B",
-                    },
-                    {
-                      iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
-                      cardStyle: { backgroundColor: "#14324A", borderColor: "#35719A" },
-                      trendColor: iconName === "ShieldAlert" && value > 0 ? "#FCD34D" : "#7DD3FC",
-                      pulse: false,
-                      chartColor: "#7DD3FC",
-                    },
-                    {
-                      iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
-                      cardStyle: { backgroundColor: "#482A24", borderColor: "#9A533D" },
-                      trendColor: iconName === "ShieldAlert" && value > 0 ? "#FDA4AF" : "#86EFAC",
-                      pulse: false,
-                      chartColor: "#FDBA9A",
-                    },
-                  ];
-                  const theme = themes[index % themes.length];
-                  return {
-                    id: key,
-                    label,
-                    value: type === "currency" ? formatCurrency(value) : value.toLocaleString("en-IN"),
-                    trend: type === "currency" ? "Financial summary" : "Record count",
-                    sub: config.title,
-                    icon: <Icon size={20} />,
-                    ...theme,
-                    actionLabel: `View ${label} in table`,
-                    onAction: () => document.getElementById("report-table")?.scrollIntoView({ behavior: "smooth", block: "start" }),
-                  };
-                })}
-              />
+            <section aria-label={`${config.title} summary`} className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${metrics.length === 4 ? "xl:grid-cols-4" : "xl:grid-cols-2"}`}>
+              {metrics.map(([key, label, type, iconName], index) => {
+                const Icon = ICONS[iconName] || Wallet;
+                const value = Number(report?.summary?.[key] || 0);
+                const themes = [
+                  { card: "border-emerald-200 bg-gradient-to-br from-white to-emerald-50", icon: "bg-emerald-100 text-emerald-800", accent: "bg-emerald-600", badge: "bg-emerald-100 text-emerald-800" },
+                  { card: "border-amber-200 bg-gradient-to-br from-white to-amber-50", icon: "bg-amber-100 text-amber-800", accent: "bg-amber-500", badge: "bg-amber-100 text-amber-800" },
+                  { card: "border-sky-200 bg-gradient-to-br from-white to-sky-50", icon: "bg-sky-100 text-sky-800", accent: "bg-sky-600", badge: "bg-sky-100 text-sky-800" },
+                  { card: "border-rose-200 bg-gradient-to-br from-white to-rose-50", icon: "bg-rose-100 text-rose-800", accent: "bg-rose-500", badge: "bg-rose-100 text-rose-800" }
+                ];
+                const theme = themes[index % themes.length];
+                return (
+                  <article key={key} className={`group relative min-h-36 overflow-hidden rounded-2xl border p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg ${theme.card}`}>
+                    <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1.5 ${theme.accent}`} />
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-500">{label}</p>
+                        <p className="mt-2 break-words text-2xl font-black tracking-tight text-slate-900">{type === "currency" ? formatCurrency(value) : value.toLocaleString("en-IN")}</p>
+                      </div>
+                      <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${theme.icon}`}><Icon size={22} /></span>
+                    </div>
+                    <div className="mt-4 flex items-center justify-between gap-3">
+                      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${theme.badge}`}>
+                        <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                        {type === "currency" ? "Financial summary" : "Record count"}
+                      </span>
+                      <button type="button" onClick={() => document.getElementById("report-table")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-slate-600 transition hover:bg-white/80 hover:text-emerald-900" aria-label={`View ${label} in table`}>
+                        View data <ArrowRight size={14} />
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
             </section>
 
-            <section aria-label={`${config.title} charts`} className="grid gap-4 xl:grid-cols-2">
-              <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <h2 className="mb-3 text-sm font-bold text-slate-800">Financial Overview</h2>
-                <div className="h-56">
+            <section aria-label={`${config.title} charts`} className="grid gap-5 xl:grid-cols-2">
+              <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md">
+                <header className="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-800"><CircleDollarSign size={19} /></span>
+                  <div><h2 className="text-base font-extrabold text-slate-900">Financial Overview</h2><p className="mt-0.5 text-xs text-slate-500">Amounts across the selected report</p></div>
+                </header>
+                <div className="h-64 p-4">
                   <Bar data={financialChartData} options={chartOptions(true)} />
                 </div>
               </article>
-              <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <h2 className="mb-3 text-sm font-bold text-slate-800">Record Counts</h2>
-                <div className="h-56">
+              <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md">
+                <header className="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-800"><FileText size={19} /></span>
+                  <div><h2 className="text-base font-extrabold text-slate-900">Record Counts</h2><p className="mt-0.5 text-xs text-slate-500">Records grouped by report metric</p></div>
+                </header>
+                <div className="h-64 p-4">
                   <Bar data={countChartData} options={chartOptions(false)} />
                 </div>
               </article>
             </section>
 
-            <section id="report-table" className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:px-5">
+            <section id="report-table" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-white to-emerald-50/50 px-5 py-4">
                 <div>
-                  <h2 className="font-bold text-slate-900">{config.title} report</h2>
-                  <p className="mt-0.5 text-xs text-slate-500">{report?.pagination?.total || 0} matching records</p>
+                  <h2 className="text-base font-extrabold text-slate-900">{config.title} report</h2>
+                  <p className="mt-1 text-sm text-slate-500">{report?.pagination?.total || 0} matching records</p>
                 </div>
-                {loading && <span className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-800"><LoaderCircle className="animate-spin" size={14} /> Updating</span>}
+                {loading && <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800"><LoaderCircle className="animate-spin" size={14} /> Updating results</span>}
               </div>
               {loading ? <ReportSkeleton /> : rows.length === 0 ? (
                 <div className="flex min-h-64 flex-col items-center justify-center px-5 text-center">
@@ -986,13 +988,13 @@ export default function Reports() {
               ) : (
                 <>
                   <div className="overflow-x-auto">
-                    <table className="min-w-full whitespace-nowrap text-left text-xs">
-                      <thead className="bg-[#f3f8f5] text-[10px] uppercase tracking-wide text-emerald-950 sm:text-[11px]">
-                        <tr>{config.columns.map((column) => <th key={column.key} scope="col" className="px-3 py-3 font-extrabold">{column.label}</th>)}<th scope="col" className="px-3 py-3 font-extrabold">Actions</th></tr>
+                    <table className="w-full min-w-[1100px] whitespace-nowrap text-left text-sm">
+                      <thead className="bg-[#f1f7f4] text-xs uppercase tracking-wide text-emerald-950">
+                        <tr>{config.columns.map((column) => <th key={column.key} scope="col" className="whitespace-nowrap px-4 py-4 font-extrabold">{column.label}</th>)}<th scope="col" className="px-4 py-4 text-right font-extrabold">Actions</th></tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {rows.map((row) => (
-                          <tr key={`${row.bill_id || row.id}-${row.transaction_id || row.payment_status || "loan"}`} onClick={() => openRow(row)} onKeyDown={(event) => { if (event.key === "Enter") openRow(row); }} tabIndex={0} className="cursor-pointer text-slate-700 transition hover:bg-emerald-50/60 focus:bg-emerald-50 focus:outline-none">
+                          <tr key={`${row.bill_id || row.id}-${row.transaction_id || row.payment_status || "loan"}`} onClick={() => openRow(row)} onKeyDown={(event) => { if (event.key === "Enter") openRow(row); }} tabIndex={0} className="cursor-pointer text-sm text-slate-700 transition even:bg-slate-50/40 hover:bg-emerald-50/70 focus:bg-emerald-50 focus:outline-none">
                             {config.columns.map((column) => {
                               let value = column.key === "final_status" ? row.final_status : row[column.key];
                               if (column.key === "shop") value = report?.companyName;
@@ -1000,13 +1002,13 @@ export default function Reports() {
                               const statusCell = ["loan_status", "payment_status", "release_status", "final_status", "status"].includes(column.key);
                               if (statusCell) {
                                 value = column.key === "final_status" ? row.final_status : value;
-                                return <td key={column.key} className="px-3 py-3"><span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold ${String(value).toLowerCase().includes("overdue") || value === "Refunded" ? "bg-rose-50 text-rose-700" : value === "Active" || value === "Completed" || value === "Released" || value === "Received" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>{value || "—"}</span></td>;
+                                return <td key={column.key} className="px-4 py-4"><span className={`inline-flex rounded-full px-3 py-1.5 text-xs font-bold ${String(value).toLowerCase().includes("overdue") || value === "Refunded" ? "bg-rose-50 text-rose-700" : value === "Active" || value === "Completed" || value === "Released" || value === "Received" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>{value || "—"}</span></td>;
                               }
-                              return <td key={column.key} className={`px-3 py-3 ${column.type === "currency" ? "font-bold tabular-nums text-slate-900" : ""}`}>{displayValue(value, column.type)}</td>;
+                              return <td key={column.key} className={`px-4 py-4 ${column.type === "currency" ? "font-bold tabular-nums text-slate-900" : "font-medium text-slate-700"}`}>{displayValue(value, column.type)}</td>;
                             })}
-                            <td className="px-3 py-3">
-                              <button type="button" onClick={(event) => { event.stopPropagation(); openRow(row); }} className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 font-bold text-emerald-800 hover:bg-emerald-100">
-                                View <ArrowRight size={13} />
+                            <td className="px-4 py-4 text-right">
+                              <button type="button" onClick={(event) => { event.stopPropagation(); openRow(row); }} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-emerald-800 transition hover:border-emerald-300 hover:bg-emerald-50">
+                                View details <ArrowRight size={14} />
                               </button>
                             </td>
                           </tr>
@@ -1014,11 +1016,11 @@ export default function Reports() {
                       </tbody>
                     </table>
                   </div>
-                  <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-3">
-                    <p className="text-xs text-slate-500">Page {report.pagination.page} of {report.pagination.totalPages}</p>
+                  <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-5 py-4">
+                    <p className="text-sm font-medium text-slate-500">Page {report.pagination.page} of {report.pagination.totalPages}</p>
                     <div className="flex items-center gap-2">
-                      <button type="button" disabled={page <= 1 || loading} onClick={() => setPage((current) => Math.max(1, current - 1))} className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40"><ArrowLeft size={14} /> Previous</button>
-                      <button type="button" disabled={page >= report.pagination.totalPages || loading} onClick={() => setPage((current) => current + 1)} className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40">Next <ArrowRight size={14} /></button>
+                      <button type="button" disabled={page <= 1 || loading} onClick={() => setPage((current) => Math.max(1, current - 1))} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 text-sm font-bold text-slate-600 transition hover:border-emerald-200 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-40"><ArrowLeft size={15} /> Previous</button>
+                      <button type="button" disabled={page >= report.pagination.totalPages || loading} onClick={() => setPage((current) => current + 1)} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-emerald-800 bg-emerald-800 px-4 text-sm font-bold text-white transition hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-40">Next <ArrowRight size={15} /></button>
                     </div>
                   </footer>
                 </>

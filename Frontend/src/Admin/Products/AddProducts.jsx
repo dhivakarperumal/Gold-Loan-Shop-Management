@@ -15,7 +15,7 @@ import api from "../../api";
 import { resolveBackendImageUrl } from "../../Components/Home/productDisplay";
 import { formatRateDate, getRateForPurity } from "../../PrivateRouter/goldRateUtils";
 import useGoldRates from "../../PrivateRouter/useGoldRates";
-import { formatCurrency } from "../../utils/currency";
+import { formatCurrency, roundCurrency } from "../../utils/currency";
 
 const GOLD_SHOP = "Sri Gold";
 const FALLBACK_PURITY_OPTIONS = {
@@ -396,24 +396,26 @@ const AddProducts = () => {
       brand: formData.brand.trim() || GOLD_SHOP,
       total_stock: stock,
       stock_status: stock <= 0 ? "Out of Stock" : stock < 10 ? "Low Stock" : "In Stock",
-      mrp: Number(effectiveMrp.toFixed(2)),
+      mrp: roundCurrency(effectiveMrp),
       offer: Number(formData.offer) || 0,
       offer_type: formData.offer_type || "None",
-      fixed_discount_amount: Number(formData.fixed_discount_amount) || 0,
-      offer_price: offerPrice,
-      discount: pricing.discount,
+      fixed_discount_amount: roundCurrency(Number(formData.fixed_discount_amount) || 0),
+      offer_price: roundCurrency(offerPrice),
+      discount: roundCurrency(pricing.discount),
       gst_rate: gst,
-      final_selling_price: Number(finalPrice.toFixed(2)),
+      final_selling_price: roundCurrency(finalPrice),
       gross_weight: Number(formData.gross_weight) || 0,
       net_gold_weight: effectiveNetMetalWeight,
-      gold_rate_per_gram: effectiveGoldRate,
+      gold_rate_per_gram: effectiveGoldRate == null ? null : roundCurrency(effectiveGoldRate),
       making_charge_type: effectiveMakingChargeType,
-      making_charge: Number(effectiveMakingCharge) || 0,
+      making_charge: effectiveMakingChargeType === "Percentage"
+        ? Number(effectiveMakingCharge) || 0
+        : roundCurrency(Number(effectiveMakingCharge) || 0),
       wastage_type: effectiveWastageType,
       wastage: Number(effectiveWastage) || 0,
       stone_weight: Number(formData.stone_weight) || 0,
-      stone_charges: Number(formData.stone_charges) || 0,
-      other_charges: Number(formData.other_charges) || 0,
+      stone_charges: roundCurrency(Number(formData.stone_charges) || 0),
+      other_charges: roundCurrency(Number(formData.other_charges) || 0),
       rating: Number(formData.rating) || 0,
       total_reviews: Number(formData.total_reviews) || 0,
       price_includes_gst: Boolean(formData.price_includes_gst),
@@ -453,15 +455,23 @@ const AddProducts = () => {
   return (
     <div className="space-y-5 pb-12">
       <Toaster position="top-right" />
-      <div className="flex items-center gap-3">
-        <button type="button" onClick={() => navigate(-1)} aria-label="Go back" className="rounded-xl border border-gray-200 bg-white p-2.5 text-gray-500 shadow-sm transition hover:text-[#003B3B]">
-          <FiArrowLeft size={18} />
+      <header className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-[#064A41] via-[#056458] to-[#087568] px-5 py-7 text-white shadow-lg shadow-emerald-950/10 sm:px-8 sm:py-8">
+        <div className="pointer-events-none absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[30px] border-white/5" />
+        <div className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-1/2 bg-gradient-to-l from-white/[0.06] to-transparent" />
+        <button type="button" onClick={() => navigate(-1)} className="relative mb-5 inline-flex min-h-9 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white/90 transition hover:border-white/35 hover:bg-white/15">
+          <FiArrowLeft size={16} /> Back
         </button>
-        <div>
-          <h1 className="text-xl font-black text-[#003B3B]">{isEdit ? "Edit Product" : "Add Product"}</h1>
-          <p className="text-xs text-gray-500">Manage product details, metal pricing, media, and inventory.</p>
+        <div className="relative flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-200">Product Management</p>
+            <h1 className="mt-1 break-words text-2xl font-extrabold tracking-tight sm:text-3xl">{isEdit ? "Edit Product" : "Add Product"}</h1>
+            <p className="mt-2 text-sm leading-relaxed text-white/75">Manage product details, metal pricing, media, and inventory.</p>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white/90">
+            <FiImage /> {isEdit ? "Update product details" : "Create a new product"}
+          </span>
         </div>
-      </div>
+      </header>
 
       <form onSubmit={handleSubmit} className="grid grid-cols-1 items-start gap-5 xl:grid-cols-3">
         <div className="space-y-5 xl:col-span-2">
@@ -504,13 +514,13 @@ const AddProducts = () => {
                 placeholder={isDiamond ? "e.g. 0.50" : "Auto-calculated"}
                 readOnly={!isDiamond}
               />
-              <Field label={`Rate / ${rateUnit} (₹)`} name="gold_rate_per_gram" type="number" min="0" step="0.01" value={effectiveGoldRate || ""} onChange={handleChange} placeholder={ratesLoading ? "Loading current rate..." : "No active rate"} readOnly />
+              <Field label={`Rate / ${rateUnit} (₹)`} name="gold_rate_per_gram" type="number" min="0" step="1" value={effectiveGoldRate ? roundCurrency(effectiveGoldRate) : ""} onChange={handleChange} placeholder={ratesLoading ? "Loading current rate..." : "No active rate"} readOnly />
               <SelectField label="Making Charge Type" name="making_charge_type" value={effectiveMakingChargeType} onChange={handleChange} options={["Percentage", "Fixed Amount"]} />
-              <Field label={effectiveMakingChargeType === "Percentage" ? "Making Charge (%)" : "Making Charge (₹)"} name="making_charge" type="number" min="0" step="0.01" value={effectiveMakingCharge} onChange={handleChange} placeholder={effectiveMakingChargeType === "Percentage" ? "10" : "500"} />
+              <Field label={effectiveMakingChargeType === "Percentage" ? "Making Charge (%)" : "Making Charge (₹)"} name="making_charge" type="number" min="0" step={effectiveMakingChargeType === "Percentage" ? "0.01" : "1"} value={effectiveMakingCharge} onChange={handleChange} placeholder={effectiveMakingChargeType === "Percentage" ? "10" : "500"} />
               <SelectField label="Wastage Type" name="wastage_type" value={effectiveWastageType} onChange={handleChange} options={["Percentage", "Grams"]} />
               <Field label={effectiveWastageType === "Percentage" ? "Wastage (%)" : "Wastage (g)"} name="wastage" type="number" min="0" step="0.001" value={effectiveWastage} onChange={handleChange} placeholder={effectiveWastageType === "Percentage" ? "e.g. 5" : "e.g. 0.5"} />
               <Field label="Stone Weight (g)" name="stone_weight" type="number" min="0" step="0.001" value={formData.stone_weight} onChange={handleChange} placeholder="0" />
-              <Field label="Stone Charges (₹)" name="stone_charges" type="number" min="0" step="0.01" value={formData.stone_charges} onChange={handleChange} placeholder="0" />
+              <Field label="Stone Charges (₹)" name="stone_charges" type="number" min="0" step="1" value={formData.stone_charges} onChange={handleChange} placeholder="0" />
               <SelectField label="Stone Type" name="stone_type" value={formData.stone_type} onChange={handleChange} options={["None", "Diamond", "Ruby", "Other"]} />
               <Field label="Hallmark / HUID" name="huid" value={formData.huid} onChange={handleChange} placeholder="Verified HUID" />
             </div>
@@ -586,8 +596,8 @@ const AddProducts = () => {
                     inputMode="decimal"
                     name="mrp"
                     min="0"
-                    step="0.01"
-                    value={formData.mrp || (estimatedPrice.total > 0 ? estimatedPrice.total.toFixed(2) : "")}
+                    step="1"
+                    value={formData.mrp ? String(roundCurrency(formData.mrp)) : estimatedPrice.total > 0 ? String(estimatedPrice.total) : ""}
                     onChange={handleChange}
                     placeholder="Enter MRP"
                     required
@@ -605,9 +615,9 @@ const AddProducts = () => {
                 </select>
               </label>
               {formData.offer_type === "Percentage" && <Field label="Discount (%)" name="offer" type="number" min="0" max="100" step="0.01" value={formData.offer} onChange={handleChange} placeholder="5" />}
-              {formData.offer_type === "Fixed Amount" && <Field label="Fixed Discount (₹)" name="fixed_discount_amount" type="number" min="0" step="0.01" value={formData.fixed_discount_amount} onChange={handleChange} placeholder="500" />}
-              <Field label="Offer Price (₹)" name="offer_price" type="number" value={pricing.offerPrice.toFixed(2)} onChange={() => {}} readOnly />
-              <Field label="Other Charges (₹)" name="other_charges" type="number" min="0" step="0.01" value={formData.other_charges} onChange={handleChange} />
+              {formData.offer_type === "Fixed Amount" && <Field label="Fixed Discount (₹)" name="fixed_discount_amount" type="number" min="0" step="1" value={formData.fixed_discount_amount} onChange={handleChange} placeholder="500" />}
+              <Field label="Offer Price (₹)" name="offer_price" type="number" value={String(roundCurrency(pricing.offerPrice))} onChange={() => {}} readOnly />
+              <Field label="Other Charges (₹)" name="other_charges" type="number" min="0" step="1" value={formData.other_charges} onChange={handleChange} />
               <Field label="GST (%)" name="gst_rate" type="number" min="0" step="0.01" value={formData.gst_rate} onChange={handleChange} placeholder="Applicable GST" />
             </div>
             <label className="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-slate-700">

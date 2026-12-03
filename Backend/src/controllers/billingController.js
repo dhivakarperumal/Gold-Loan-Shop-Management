@@ -347,6 +347,19 @@ async function postOrderBill(req, res, next) {
   if (!PAYMENT_TYPES.has(paymentType)) {
     return res.status(400).json({ message: 'Select a valid payment type.' });
   }
+  const collectRemaining = body.collect_remaining === true;
+  const collectedAmount = body.collected_amount == null || body.collected_amount === ''
+    ? 0
+    : Number(body.collected_amount);
+  if (!Number.isFinite(collectedAmount) || collectedAmount < 0 || collectedAmount > 9999999999.99) {
+    return res.status(400).json({ message: 'Collected amount must be a valid non-negative amount.' });
+  }
+  const paymentMethod = body.payment_method == null || body.payment_method === ''
+    ? (collectRemaining || collectedAmount > 0 ? 'Cash' : 'Not specified')
+    : body.payment_method;
+  if ((collectedAmount > 0 || paymentMethod !== 'Not specified') && !PAYMENT_METHODS.has(paymentMethod)) {
+    return res.status(400).json({ message: 'Select a valid payment method.' });
+  }
   let exchanges = [];
   if (paymentType === 'EXCHANGE_GOLD') {
     try {
@@ -369,6 +382,9 @@ async function postOrderBill(req, res, next) {
   try {
     const result = await createBillingFromTackOrder(id, {
       payment_type: paymentType,
+      collected_amount: collectedAmount,
+      collect_remaining: collectRemaining,
+      payment_method: paymentMethod,
       exchanges
     });
     return res.status(result.created ? 201 : 200).json(result);
@@ -464,7 +480,7 @@ async function postBillingPayment(req, res, next) {
   } catch (error) {
     if (error.code === 'BILL_NOT_FOUND') return res.status(404).json({ message: error.message });
     if (error.code === 'FUND_ACCOUNT_NOT_FOUND') return res.status(400).json({ message: error.message });
-    if (['REFUND_EXCEEDS_PAID', 'INSUFFICIENT_FUNDS'].includes(error.code)) {
+    if (['REFUND_EXCEEDS_PAID', 'PAYMENT_EXCEEDS_BALANCE', 'INSUFFICIENT_FUNDS'].includes(error.code)) {
       return res.status(409).json({ message: error.message });
     }
     if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ message: 'This billing payment has already been recorded' });

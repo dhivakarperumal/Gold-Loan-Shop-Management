@@ -2,6 +2,9 @@ const crypto = require('node:crypto');
 const { pool } = require('../config/db');
 const { getAccountBalance, insertTransaction } = require('./fundModule');
 const { addDateRangeCondition } = require('../utils/dateRange');
+const { roundMoney } = require('../utils/money');
+
+const MAX_RENEWAL_PAYMENT_DATE = '9999-01-31';
 
 const INTEREST_TYPES = [
   ['simple', 'Simple Interest'],
@@ -21,6 +24,8 @@ async function initializeLoanModule() {
     CREATE TABLE IF NOT EXISTS loans (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       loan_number VARCHAR(40) NOT NULL UNIQUE,
+      manual_bill_no VARCHAR(100) NULL,
+      invest_shop VARCHAR(150) NULL,
       customer_id BIGINT UNSIGNED NOT NULL,
       gold_pledge_number VARCHAR(60) NOT NULL,
       jewellery_type VARCHAR(100) NOT NULL,
@@ -82,7 +87,9 @@ async function initializeLoanModule() {
     metal_type: "ENUM('Gold', 'Silver', 'Platinum', 'Diamond') NOT NULL DEFAULT 'Gold' AFTER jewellery_type",
     rate_unit: "ENUM('gram', 'carat') NOT NULL DEFAULT 'gram' AFTER gold_rate_per_gram",
     gold_rate_date: 'DATE NULL AFTER gold_rate_per_gram',
-    gold_image_url: 'VARCHAR(255) NULL AFTER notes'
+    gold_image_url: 'VARCHAR(255) NULL AFTER notes',
+    manual_bill_no: 'VARCHAR(100) NULL AFTER loan_number',
+    invest_shop: 'VARCHAR(150) NULL AFTER manual_bill_no'
   };
   for (const [column, definition] of Object.entries(loanColumnMigrations)) {
     if (!existingColumns.has(column)) {
@@ -220,6 +227,11 @@ async function initializeLoanModule() {
 async function listGoldReleaseEligible() {
   const [rows] = await pool.query(`
     SELECT l.*, c.customer_code, c.full_name AS customer_name, c.mobile AS customer_mobile,
+      COALESCE((
+        SELECT SUM(renewal.payment_amount)
+        FROM loan_renewals renewal
+        WHERE renewal.loan_id = l.id
+      ), 0) AS amount_paid,
       c.address AS customer_address, c.city AS customer_city, c.district AS customer_district,
       c.state AS customer_state, c.pincode AS customer_pincode
     FROM loans l JOIN loan_customers c ON c.id = l.customer_id
@@ -343,7 +355,15 @@ async function listLoans(dateRange = {}) {
     ${where}
     ORDER BY l.created_at DESC, l.id DESC
   `, values);
-  return rows;
+  const [[dateRow]] = await pool.query(
+    "SELECT DATE_FORMAT(CURRENT_DATE(), '%Y-%m-%d') AS today"
+  );
+  return rows.map((loan) => ({
+    ...loan,
+    interest_due: loan.release_status === 'Released' || loan.loan_status === 'Completed'
+      ? 0
+      : makeRenewalPreview(loan, dateRow.today).accrued_interest
+  }));
 }
 
 function asDateString(value) {
@@ -351,6 +371,37 @@ function asDateString(value) {
     return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
   }
   return String(value || '').slice(0, 10);
+}
+
+function validDateOnly(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value;
+}
+
+function earliestRenewalStartDate(loan, renewals = []) {
+  const firstRenewal = [...renewals].sort((a, b) => (
+    asDateString(a.renewal_date).localeCompare(asDateString(b.renewal_date))
+    || Number(a.id) - Number(b.id)
+  ))[0];
+  const periodStartDate = asDateString(firstRenewal?.period_start_date || loan.loan_date);
+  const loanDate = asDateString(loan.loan_date);
+  return periodStartDate > loanDate ? periodStartDate : loanDate;
+}
+
+function assertRenewalDate(loan, renewalDate, renewals = []) {
+  const earliestDate = earliestRenewalStartDate(loan, renewals);
+  if (
+    !validDateOnly(renewalDate)
+    || renewalDate > MAX_RENEWAL_PAYMENT_DATE
+    || (earliestDate && renewalDate < earliestDate)
+  ) {
+    const error = new Error(
+      `Payment date must be between ${earliestDate} and the latest supported date of 31-01-9999`
+    );
+    error.code = 'INVALID_RENEWAL_DATE';
+    throw error;
+  }
 }
 
 function dateAtUtc(value) {
@@ -532,11 +583,11 @@ function calculateRenewalInterest(loan, periodStart, renewalDate, principal) {
   if (Number(loan.maximum_interest_amount) > 0) {
     interest = Math.min(interest, Number(loan.maximum_interest_amount));
   }
-  return Math.round(interest * 100) / 100;
+  return roundMoney(interest);
 }
 
 function makeRenewalPreview(loan, renewalDate) {
-  const principal = Number(loan.outstanding_principal ?? loan.principal_amount);
+  const principal = roundMoney(Number(loan.outstanding_principal ?? loan.principal_amount));
   const periodStartDate = asDateString(loan.interest_calculation_start_date);
   const maturityDate = asDateString(loan.maturity_date);
   const regularInterestEnd = maturityDate && maturityDate < renewalDate ? maturityDate : renewalDate;
@@ -548,10 +599,10 @@ function makeRenewalPreview(loan, renewalDate) {
   );
   const lateRate = Number(loan.late_payment_interest_rate || 0);
   const latePaymentFee = maturityDate && renewalDate > maturityDate && lateRate > 0
-    ? Math.round(principal * lateRate / 100
-      * periodsBetween(maturityDate, renewalDate, loan.interest_frequency, loan.custom_period_days) * 100) / 100
+    ? roundMoney(principal * lateRate / 100
+      * periodsBetween(maturityDate, renewalDate, loan.interest_frequency, loan.custom_period_days))
     : 0;
-  const accruedInterest = Math.round((regularInterest + latePaymentFee) * 100) / 100;
+  const accruedInterest = roundMoney(regularInterest + latePaymentFee);
   return {
     renewal_date: renewalDate,
     period_start_date: periodStartDate,
@@ -559,35 +610,218 @@ function makeRenewalPreview(loan, renewalDate) {
     regular_interest: regularInterest,
     late_payment_fee: latePaymentFee,
     accrued_interest: accruedInterest,
-    total_due: Math.round((principal + accruedInterest) * 100) / 100,
+    total_due: roundMoney(principal + accruedInterest),
     minimum_payment: accruedInterest,
     next_maturity_date: addMonths(renewalDate, 11)
   };
 }
 
 function allocateRenewalPayment(preview, paymentAmount) {
-  const amount = Math.round(Number(paymentAmount) * 100) / 100;
+  const amount = roundMoney(paymentAmount);
   const interestPaid = Math.min(amount, preview.accrued_interest);
   const principalPaid = Math.min(
     preview.current_principal,
-    Math.max(0, Math.round((amount - interestPaid) * 100) / 100)
+    Math.max(0, roundMoney(amount - interestPaid))
   );
   return {
     paymentAmount: amount,
     interestPaid,
     principalPaid,
-    principalAfter: Math.round((preview.current_principal - principalPaid) * 100) / 100
+    principalAfter: roundMoney(preview.current_principal - principalPaid)
   };
 }
 
-async function getLoanRenewal(id) {
+function replayRenewals(loan, existingRenewals, renewalsToReplay) {
+  const orderedExisting = [...existingRenewals].sort((a, b) => (
+    asDateString(a.renewal_date).localeCompare(asDateString(b.renewal_date))
+    || Number(a.id) - Number(b.id)
+  ));
+  const earliest = orderedExisting[0];
+  const state = {
+    ...loan,
+    outstanding_principal: loan.principal_amount,
+    interest_calculation_start_date: earliest?.period_start_date || loan.loan_date,
+    maturity_date: earliest?.previous_maturity_date || loan.maturity_date,
+    loan_status: 'Active',
+    release_status: 'Not Ready'
+  };
+  const events = [...renewalsToReplay].sort((a, b) => (
+    asDateString(a.renewal_date).localeCompare(asDateString(b.renewal_date))
+    || Number(a.id || Number.MAX_SAFE_INTEGER) - Number(b.id || Number.MAX_SAFE_INTEGER)
+  ));
+  const replayed = [];
+
+  for (const event of events) {
+    const date = asDateString(event.renewal_date);
+    const preview = makeRenewalPreview(state, date);
+    const amount = roundMoney(event.payment_amount);
+    if (!(amount > 0) || amount < preview.minimum_payment || amount > preview.total_due) {
+      const error = new Error(
+        `Recorded payment on ${date} cannot be reconciled after recalculating earlier payments. No changes were made.`
+      );
+      error.code = 'RENEWAL_REPLAY_CONFLICT';
+      throw error;
+    }
+
+    const allocation = allocateRenewalPayment(preview, amount);
+    const fullyRepaid = allocation.principalAfter === 0;
+    const previousMaturityDate = asDateString(state.maturity_date);
+    const newMaturityDate = fullyRepaid ? null : preview.next_maturity_date;
+    const updatedEvent = {
+      ...event,
+      renewal_date: date,
+      period_start_date: preview.period_start_date,
+      previous_maturity_date: previousMaturityDate || null,
+      new_maturity_date: newMaturityDate,
+      payment_amount: amount.toFixed(2),
+      interest_paid: allocation.interestPaid.toFixed(2),
+      late_payment_fee: preview.late_payment_fee.toFixed(2),
+      principal_paid: allocation.principalPaid.toFixed(2),
+      principal_before: preview.current_principal.toFixed(2),
+      principal_after: allocation.principalAfter.toFixed(2),
+      accrued_interest: preview.accrued_interest.toFixed(2)
+    };
+    replayed.push(updatedEvent);
+    state.outstanding_principal = allocation.principalAfter.toFixed(2);
+    state.interest_calculation_start_date = date;
+    state.maturity_date = newMaturityDate || previousMaturityDate;
+    state.loan_status = 'Active';
+    state.release_status = fullyRepaid ? 'Pending Release' : 'Not Ready';
+  }
+
+  return { loan: state, renewals: replayed };
+}
+
+function assertRenewalHistoryMatchesLoan(loan, renewals) {
+  const replayed = replayRenewals(loan, renewals, renewals).loan;
+  const principalMatches = Math.abs(
+    roundMoney(replayed.outstanding_principal) - roundMoney(loan.outstanding_principal ?? loan.principal_amount)
+  ) < 0.01;
+  const startMatches = asDateString(replayed.interest_calculation_start_date)
+    === asDateString(loan.interest_calculation_start_date || loan.loan_date);
+  const maturityMatches = asDateString(replayed.maturity_date) === asDateString(loan.maturity_date);
+  if (!principalMatches || !startMatches || !maturityMatches) {
+    const error = new Error(
+      'This loan has payment history that does not match its current balance. Contact an administrator before recalculating payments.'
+    );
+    error.code = 'RENEWAL_REPLAY_CONFLICT';
+    throw error;
+  }
+}
+
+async function syncRenewalFundTransactions(connection, loan, renewal) {
+  if (!renewal.idempotency_key || !renewal.fund_account_id) {
+    const error = new Error(
+      `Recorded payment on ${asDateString(renewal.renewal_date)} has no linked fund-account details and cannot be safely recalculated.`
+    );
+    error.code = 'RENEWAL_REPLAY_CONFLICT';
+    throw error;
+  }
+
+  const portions = [
+    {
+      key: `${renewal.idempotency_key}:principal`,
+      amount: Number(renewal.principal_paid),
+      category: 'Customer Loan Repayment',
+      description: 'Principal portion of loan repayment'
+    },
+    {
+      key: `${renewal.idempotency_key}:interest`,
+      amount: Number(renewal.interest_paid),
+      category: 'Interest Collection',
+      description: 'Interest portion of loan repayment'
+    }
+  ];
+
+  for (const portion of portions) {
+    const [transactions] = await connection.execute(
+      'SELECT id FROM fund_transactions WHERE idempotency_key = ? FOR UPDATE',
+      [portion.key]
+    );
+    if (portion.amount <= 0) {
+      if (transactions.length) {
+        await connection.execute(
+          "UPDATE fund_transactions SET status = 'VOID' WHERE id = ?",
+          [transactions[0].id]
+        );
+      }
+      continue;
+    }
+
+    const values = [
+      Number(renewal.fund_account_id),
+      portion.category,
+      renewal.renewal_date,
+      portion.amount.toFixed(2),
+      loan.customer_name,
+      loan.loan_number,
+      renewal.payment_method || 'Cash',
+      renewal.reference_number || null,
+      portion.description,
+      portion.key,
+      renewal.created_by || null
+    ];
+    if (transactions.length) {
+      await connection.execute(
+        `UPDATE fund_transactions SET account_id = ?, transaction_type = 'CREDIT', category = ?,
+          transaction_date = ?, amount = ?, party_name = ?, related_reference = ?, payment_method = ?,
+          reference_number = ?, description = ?, status = 'POSTED'
+         WHERE id = ?`,
+        [...values.slice(0, 9), transactions[0].id]
+      );
+    } else {
+      await connection.execute(
+        `INSERT INTO fund_transactions (
+          account_id, transaction_type, category, transaction_date, amount, party_name,
+          related_reference, payment_method, reference_number, description, idempotency_key, created_by
+        ) VALUES (?, 'CREDIT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        values
+      );
+    }
+  }
+}
+
+async function getLoanRenewal(id, requestedDate = null) {
   const connection = await pool.getConnection();
   try {
     const [[dateRow]] = await connection.query(
       "SELECT DATE_FORMAT(CURRENT_DATE(), '%Y-%m-%d') AS renewal_date"
     );
-    const loan = await getLoanById(id);
+    let loan = await getLoanByIdFrom(connection, id);
     if (!loan) return null;
+    const [renewals] = await connection.execute(
+      'SELECT * FROM loan_renewals WHERE loan_id = ? ORDER BY renewal_date, id',
+      [id]
+    );
+    if (requestedDate) {
+      assertRenewalDate(loan, requestedDate, renewals);
+      assertRenewalHistoryMatchesLoan(loan, renewals);
+    }
+    const renewalDate = requestedDate || dateRow.renewal_date;
+    if (requestedDate) {
+      const historicalRenewals = renewals.filter(
+        (renewal) => asDateString(renewal.renewal_date) <= renewalDate
+      );
+      const historicalLoan = replayRenewals(loan, renewals, historicalRenewals).loan;
+      loan = {
+        ...historicalLoan,
+        loan_status: loan.loan_status,
+        release_status: loan.release_status
+      };
+    }
+    let preview = makeRenewalPreview(loan, renewalDate);
+    const storedPrincipal = Number(loan.outstanding_principal ?? loan.principal_amount);
+    if (!requestedDate && storedPrincipal > 0 && preview.total_due === 0 && loan.release_status !== 'Released') {
+      await connection.execute(
+        `UPDATE loans SET outstanding_principal = 0, release_status = 'Pending Release'
+         WHERE id = ? AND outstanding_principal > 0 AND outstanding_principal < 0.5
+           AND release_status <> 'Released'`,
+        [id]
+      );
+      loan = await getLoanByIdFrom(connection, id);
+      if (!loan) return null;
+      preview = makeRenewalPreview(loan, renewalDate);
+    }
     const [history] = await connection.execute(
       `SELECT id, renewal_date, period_start_date, previous_maturity_date, new_maturity_date,
         payment_amount, interest_paid, late_payment_fee, principal_paid, principal_before, principal_after,
@@ -598,7 +832,8 @@ async function getLoanRenewal(id) {
     const reviewActions = await getLoanReviewActionsFrom(connection, id);
     return {
       loan,
-      preview: makeRenewalPreview(loan, dateRow.renewal_date),
+      preview,
+      earliest_payment_date: earliestRenewalStartDate(loan, renewals),
       history,
       reviewActions
     };
@@ -729,6 +964,7 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
   const renewalDetails = {
     account_id: paymentDetails?.account_id ? Number(paymentDetails.account_id) : null,
     payment_method: paymentDetails?.payment_method || 'Cash',
+    payment_date: paymentDetails?.payment_date || null,
     reference_number: paymentDetails?.reference_number || null,
     idempotency_key: paymentDetails?.idempotency_key || crypto.randomUUID()
   };
@@ -749,9 +985,9 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
       error.code = 'LOAN_NOT_FOUND';
       throw error;
     }
-    const loan = loans[0];
+    const loan = await getLoanByIdFrom(connection, id);
     const [previousRenewals] = await connection.execute(
-      'SELECT id FROM loan_renewals WHERE idempotency_key = ? LIMIT 1',
+      'SELECT * FROM loan_renewals WHERE idempotency_key = ? LIMIT 1',
       [renewalDetails.idempotency_key]
     );
     if (previousRenewals.length) {
@@ -777,14 +1013,29 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
     const [[dateRow]] = await connection.query(
       "SELECT DATE_FORMAT(CURRENT_DATE(), '%Y-%m-%d') AS renewal_date"
     );
-    const preview = makeRenewalPreview(loan, dateRow.renewal_date);
-    const amount = Math.round(Number(paymentAmount) * 100) / 100;
+    const [existingRenewals] = await connection.execute(
+      'SELECT * FROM loan_renewals WHERE loan_id = ? ORDER BY renewal_date, id',
+      [id]
+    );
+    assertRenewalHistoryMatchesLoan(loan, existingRenewals);
+    if (renewalDetails.payment_date) {
+      assertRenewalDate(loan, renewalDetails.payment_date, existingRenewals);
+    }
+    const renewalDate = renewalDetails.payment_date || dateRow.renewal_date;
+    const renewalsThroughDate = existingRenewals.filter(
+      (renewal) => asDateString(renewal.renewal_date) <= renewalDate
+    );
+    const loanAtPaymentDate = replayRenewals(loan, existingRenewals, renewalsThroughDate).loan;
+    const preview = makeRenewalPreview(loanAtPaymentDate, renewalDate);
+    const amount = roundMoney(paymentAmount);
+    const minimumPayment = roundMoney(preview.minimum_payment);
+    const totalDue = roundMoney(preview.total_due);
     if (loan.release_status === 'Released') {
       const error = new Error('Gold has already been released and this loan is completed');
       error.code = 'LOAN_NOT_ACTIVE';
       throw error;
     }
-    if (preview.current_principal <= 0) {
+    if (preview.total_due <= 0) {
       const error = new Error('This loan is fully paid. Complete gold release instead of renewing it.');
       error.code = 'LOAN_READY_FOR_GOLD_RELEASE';
       throw error;
@@ -799,22 +1050,36 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
       error.code = 'INVALID_RENEWAL_PAYMENT';
       throw error;
     }
-    if (amount + 0.001 < preview.minimum_payment) {
-      const error = new Error(`The minimum payment is the accrued interest of ${preview.minimum_payment.toFixed(2)}`);
+    if (amount < minimumPayment) {
+      const error = new Error(`The minimum payment is the accrued interest of ${minimumPayment}`);
       error.code = 'RENEWAL_PAYMENT_BELOW_INTEREST';
       throw error;
     }
-    if (amount - 0.001 > preview.total_due) {
-      const error = new Error(`Payment cannot exceed the total due of ${preview.total_due.toFixed(2)}`);
+    if (amount > totalDue) {
+      const error = new Error(`Payment cannot exceed the total due of ${totalDue}`);
       error.code = 'RENEWAL_PAYMENT_EXCEEDS_DUE';
       throw error;
     }
-    const { interestPaid, principalPaid, principalAfter } = allocateRenewalPayment(preview, amount);
-    const latePaymentFee = preview.late_payment_fee;
-    const fullyRepaid = principalAfter === 0;
-    const newMaturityDate = fullyRepaid ? null : preview.next_maturity_date;
-    const previousMaturityDate = asDateString(loan.maturity_date);
-    await connection.execute(
+    const allocation = allocateRenewalPayment(preview, amount);
+    const newRenewal = {
+      loan_id: id,
+      renewal_date: preview.renewal_date,
+      period_start_date: preview.period_start_date,
+      previous_maturity_date: asDateString(loanAtPaymentDate.maturity_date),
+      payment_amount: amount.toFixed(2),
+      interest_paid: allocation.interestPaid.toFixed(2),
+      late_payment_fee: preview.late_payment_fee.toFixed(2),
+      principal_paid: allocation.principalPaid.toFixed(2),
+      principal_before: preview.current_principal.toFixed(2),
+      principal_after: allocation.principalAfter.toFixed(2),
+      accrued_interest: preview.accrued_interest.toFixed(2),
+      fund_account_id: renewalDetails.account_id,
+      payment_method: renewalDetails.payment_method,
+      reference_number: renewalDetails.reference_number || null,
+      idempotency_key: renewalDetails.idempotency_key,
+      created_by: adminUserId || null
+    };
+    const [insertResult] = await connection.execute(
       `INSERT INTO loan_renewals (
         loan_id, renewal_date, period_start_date, previous_maturity_date, new_maturity_date,
         payment_amount, interest_paid, late_payment_fee, principal_paid, principal_before,
@@ -822,45 +1087,51 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
         idempotency_key, created_by
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? )`,
       [
-        id, preview.renewal_date, preview.period_start_date, previousMaturityDate, newMaturityDate,
-        amount.toFixed(2), interestPaid.toFixed(2), latePaymentFee.toFixed(2), principalPaid.toFixed(2),
-        preview.current_principal.toFixed(2), principalAfter.toFixed(2),
-        preview.accrued_interest.toFixed(2), renewalDetails.account_id, renewalDetails.payment_method,
+        id, preview.renewal_date, preview.period_start_date, newRenewal.previous_maturity_date, null,
+        newRenewal.payment_amount, newRenewal.interest_paid, newRenewal.late_payment_fee, newRenewal.principal_paid,
+        newRenewal.principal_before, newRenewal.principal_after,
+        newRenewal.accrued_interest, renewalDetails.account_id, renewalDetails.payment_method,
         renewalDetails.reference_number || null, renewalDetails.idempotency_key, adminUserId || null
       ]
     );
-    if (principalPaid > 0) {
-      await insertTransaction(connection, {
-        account_id: renewalDetails.account_id,
-        transaction_type: 'CREDIT',
-        category: 'Customer Loan Repayment',
-        transaction_date: preview.renewal_date,
-        amount: principalPaid.toFixed(2),
-        party_name: loan.customer_name,
-        related_reference: loan.loan_number,
-        payment_method: renewalDetails.payment_method,
-        reference_number: renewalDetails.reference_number,
-        description: 'Principal portion of loan repayment',
-        idempotency_key: `${renewalDetails.idempotency_key}:principal`,
-        created_by: adminUserId
-      });
+    newRenewal.id = insertResult.insertId;
+    const replay = replayRenewals(loan, existingRenewals, [...existingRenewals, newRenewal]);
+    const replayedById = new Map(replay.renewals.map((renewal) => [Number(renewal.id), renewal]));
+    const dateFields = new Set(['period_start_date', 'previous_maturity_date', 'new_maturity_date']);
+    for (const oldRenewal of existingRenewals) {
+      const recalculated = replayedById.get(Number(oldRenewal.id));
+      const changed = [
+        'period_start_date', 'previous_maturity_date', 'new_maturity_date',
+        'payment_amount', 'interest_paid', 'late_payment_fee', 'principal_paid',
+        'principal_before', 'principal_after', 'accrued_interest'
+      ].some((field) => (
+        dateFields.has(field)
+          ? asDateString(oldRenewal[field]) !== asDateString(recalculated[field])
+          : Number(oldRenewal[field]) !== Number(recalculated[field])
+      ));
+      const fundEntriesChanged = ['interest_paid', 'principal_paid'].some(
+        (field) => Number(oldRenewal[field]) !== Number(recalculated[field])
+      );
+      if (changed) {
+        await connection.execute(
+          `UPDATE loan_renewals SET period_start_date = ?, previous_maturity_date = ?, new_maturity_date = ?,
+            payment_amount = ?, interest_paid = ?, late_payment_fee = ?, principal_paid = ?,
+            principal_before = ?, principal_after = ?, accrued_interest = ? WHERE id = ?`,
+          [
+            recalculated.period_start_date, recalculated.previous_maturity_date, recalculated.new_maturity_date,
+            recalculated.payment_amount, recalculated.interest_paid, recalculated.late_payment_fee,
+            recalculated.principal_paid, recalculated.principal_before, recalculated.principal_after,
+            recalculated.accrued_interest, oldRenewal.id
+          ]
+        );
+        if (fundEntriesChanged) {
+          await syncRenewalFundTransactions(connection, loan, recalculated);
+        }
+      }
     }
-    if (interestPaid > 0) {
-      await insertTransaction(connection, {
-        account_id: renewalDetails.account_id,
-        transaction_type: 'CREDIT',
-        category: 'Interest Collection',
-        transaction_date: preview.renewal_date,
-        amount: interestPaid.toFixed(2),
-        party_name: loan.customer_name,
-        related_reference: loan.loan_number,
-        payment_method: renewalDetails.payment_method,
-        reference_number: renewalDetails.reference_number,
-        description: 'Interest portion of loan repayment',
-        idempotency_key: `${renewalDetails.idempotency_key}:interest`,
-        created_by: adminUserId
-      });
-    }
+    const newRecalculated = replayedById.get(Number(newRenewal.id));
+    await syncRenewalFundTransactions(connection, loan, newRecalculated);
+    const finalLoan = replay.loan;
     const calculatedInterest = calculateEstimatedInterest({
       ...loan,
       principal_amount: principalAfter,
@@ -876,11 +1147,11 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
         interest_calculation_start_date = ?, maturity_date = ?, loan_status = ?, release_status = ?
        WHERE id = ?`,
       [
+        finalLoan.outstanding_principal, finalLoan.interest_calculation_start_date,
         principalAfter.toFixed(2), fixedInterestAmount, preview.renewal_date,
-        newMaturityDate || previousMaturityDate, 'Active', fullyRepaid ? 'Pending Release' : 'Not Ready', id
+        finalLoan.maturity_date, finalLoan.loan_status, finalLoan.release_status, id
       ]
     );
-    const [[renewal]] = await connection.query('SELECT LAST_INSERT_ID() AS id');
     const updatedLoan = await getLoanByIdFrom(connection, id);
     const [history] = await connection.execute(
       `SELECT id, renewal_date, period_start_date, previous_maturity_date, new_maturity_date,
@@ -891,17 +1162,17 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
     );
     await connection.commit();
     return {
-      renewal_id: renewal.id,
+      renewal_id: newRenewal.id,
       payment_amount: amount,
-      interest_paid: interestPaid,
-      principal_paid: principalPaid,
-      principal_after: principalAfter,
+      interest_paid: Number(newRecalculated.interest_paid),
+      principal_paid: Number(newRecalculated.principal_paid),
+      principal_after: Number(newRecalculated.principal_after),
       renewal_date: preview.renewal_date,
-      new_maturity_date: newMaturityDate,
-      loan_status: 'Active',
-      release_status: fullyRepaid ? 'Pending Release' : 'Not Ready',
+      new_maturity_date: newRecalculated.new_maturity_date,
+      loan_status: finalLoan.loan_status,
+      release_status: finalLoan.release_status,
       loan: updatedLoan,
-      preview: makeRenewalPreview(updatedLoan, preview.renewal_date),
+      preview: makeRenewalPreview(updatedLoan, dateRow.renewal_date),
       history
     };
   } catch (error) {
@@ -945,10 +1216,15 @@ async function getLoanByIdFrom(connection, id) {
 
 async function listLoansForCustomer(customerId) {
   const [rows] = await pool.execute(
-    `SELECT id, loan_number, customer_id, gold_pledge_number, jewellery_type, metal_type,
+    `SELECT id, loan_number, manual_bill_no, invest_shop, customer_id, gold_pledge_number, jewellery_type, metal_type,
       gold_purity, net_gold_weight, principal_amount, outstanding_principal,
       interest_type, interest_rate, loan_date, maturity_date, loan_status,
-      release_status, processing_fee, other_charges, created_at
+      release_status, processing_fee, other_charges, created_at,
+      COALESCE((
+        SELECT SUM(renewal.payment_amount)
+        FROM loan_renewals renewal
+        WHERE renewal.loan_id = loans.id
+      ), 0) AS amount_paid
      FROM loans WHERE customer_id = ? ORDER BY created_at DESC, id DESC`,
     [customerId]
   );
@@ -957,7 +1233,7 @@ async function listLoansForCustomer(customerId) {
 
 async function listLoansForUser(userId) {
   const [rows] = await pool.execute(
-    `SELECT l.id, l.loan_number, l.customer_id, l.gold_pledge_number, l.jewellery_type,
+    `SELECT l.id, l.loan_number, l.manual_bill_no, l.invest_shop, l.customer_id, l.gold_pledge_number, l.jewellery_type,
       l.metal_type, l.gold_purity, l.net_gold_weight, l.principal_amount,
       l.outstanding_principal, l.interest_type, l.interest_rate, l.loan_date,
       l.maturity_date, l.loan_status, l.release_status, l.processing_fee,
@@ -1153,6 +1429,7 @@ module.exports = {
   createLoan,
   allocateLoanDisbursement,
   allocateRenewalPayment,
+  assertRenewalDate,
   calculateRenewalInterest,
   deleteLoan,
   getGoldReleaseDetails,
@@ -1168,6 +1445,7 @@ module.exports = {
   listLoansForUser,
   makeRenewalPreview,
   recordLoanReviewAction,
+  replayRenewals,
   releaseGold,
   renewLoan,
   setInterestType,

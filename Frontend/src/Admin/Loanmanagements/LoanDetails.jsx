@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { FiArrowLeft, FiCalendar, FiPrinter, FiUser } from "react-icons/fi";
 import { toast } from "react-hot-toast";
@@ -12,6 +12,11 @@ const rateText = (value) => {
   return Number.isFinite(rate) ? rate.toFixed(2) : "—";
 };
 const dateText = (value) => value ? new Date(value).toLocaleDateString("en-IN") : "—";
+const DETAIL_TABS = [
+  { id: "loan", label: "Loan & Jewellery" },
+  { id: "customer", label: "Customer" },
+  { id: "terms", label: "Contract Terms" }
+];
 
 function Detail({ label, value }) {
   return <div className="rounded-lg bg-slate-50 p-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 break-words text-sm font-semibold text-slate-800">{value || "—"}</p></div>;
@@ -22,6 +27,8 @@ export default function LoanDetails() {
   const [loan, setLoan] = useState(null);
   const [loading, setLoading] = useState(true);
   const [goldImage, setGoldImage] = useState(null);
+  const [activeTab, setActiveTab] = useState("loan");
+  const tabRefs = useRef([]);
 
   useEffect(() => {
     let active = true;
@@ -67,21 +74,74 @@ export default function LoanDetails() {
     : isAwaitingGoldRelease
       ? "Paid · Awaiting Gold Release"
       : loan.loan_status;
+  const handleTabKeyDown = (event, index) => {
+    let nextIndex = index;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % DETAIL_TABS.length;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + DETAIL_TABS.length) % DETAIL_TABS.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = DETAIL_TABS.length - 1;
+    else return;
+    event.preventDefault();
+    setActiveTab(DETAIL_TABS[nextIndex].id);
+    tabRefs.current[nextIndex]?.focus();
+  };
 
   return (
     <main className="space-y-5 p-4 sm:p-6">
-      <Link to="/admin/loans/allloans" className="inline-flex items-center gap-2 text-sm font-semibold text-[#008577]"><FiArrowLeft /> All Loans</Link>
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#003B3B] p-5 text-white shadow-sm">
-        <div><p className="text-xs font-semibold uppercase tracking-widest text-emerald-100">Gold Loan</p><h1 className="mt-1 text-2xl font-extrabold">{loan.loan_number}</h1><p className="mt-1 text-sm text-white/75">Created {dateText(loan.created_at)}</p></div>
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="rounded-full bg-white/15 px-3 py-1.5 text-sm font-bold">{displayLoanStatus}</span>
-          <button type="button" onClick={() => printLoanAgreement(loan.id)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/20">
-            <FiPrinter /> Print / Download PDF
-          </button>
+      <header className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-[#064A41] via-[#056458] to-[#087568] px-5 py-7 text-white shadow-lg shadow-emerald-950/10 sm:px-8 sm:py-8">
+        <div className="pointer-events-none absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[30px] border-white/5" />
+        <div className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-1/2 bg-gradient-to-l from-white/[0.06] to-transparent" />
+        <Link to="/admin/loans/allloans" className="relative mb-5 inline-flex min-h-9 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white/90 transition hover:border-white/35 hover:bg-white/15">
+          <FiArrowLeft /> Back to All Loans
+        </Link>
+        <div className="relative flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-200">Loan Management</p>
+            <h1 className="mt-1 break-words text-2xl font-extrabold tracking-tight sm:text-3xl">{loan.loan_number}</h1>
+            <p className="mt-2 text-sm leading-relaxed text-white/75">
+              {loan.customer_name || "Customer"} · Created {dateText(loan.created_at)}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex min-h-10 items-center rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm font-bold text-white/90">{displayLoanStatus}</span>
+            <button type="button" onClick={() => printLoanAgreement(loan.id)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/20">
+              <FiPrinter /> Print / Download PDF
+            </button>
+          </div>
         </div>
       </header>
 
-      <section className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
+      <div className="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)] md:items-start">
+      <nav aria-label="Loan detail sections" role="tablist" className="flex gap-1 overflow-x-auto rounded-xl border border-emerald-100 bg-white p-1.5 shadow-sm md:flex-col md:overflow-visible">
+        {DETAIL_TABS.map((tab, index) => {
+          const selected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              ref={(element) => { tabRefs.current[index] = element; }}
+              id={`loan-detail-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`loan-detail-panel-${tab.id}`}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => setActiveTab(tab.id)}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
+              className={`shrink-0 rounded-lg px-4 py-3 text-left text-sm font-semibold transition md:w-full ${
+                selected
+                  ? "bg-[#003B3B] text-white shadow-sm"
+                  : "text-slate-600 hover:bg-emerald-50 hover:text-[#003B3B]"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="min-w-0 space-y-5">
+      {activeTab === "customer" && (
+      <section id="loan-detail-panel-customer" role="tabpanel" aria-labelledby="loan-detail-tab-customer" tabIndex={0} className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
         <h2 className="mb-4 flex items-center gap-2 font-bold text-[#003B3B]"><FiUser /> Customer</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Detail label="Customer ID" value={loan.customer_code || loan.customer_id} />
@@ -91,7 +151,10 @@ export default function LoanDetails() {
           <div className="sm:col-span-2 lg:col-span-4"><Detail label="Address" value={[loan.customer_address, loan.customer_city, loan.customer_district].filter(Boolean).join(", ")} /></div>
         </div>
       </section>
+      )}
 
+      {activeTab === "loan" && (
+      <section id="loan-detail-panel-loan" role="tabpanel" aria-labelledby="loan-detail-tab-loan" tabIndex={0} className="space-y-5">
       <section className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
         <h2 className="mb-4 font-bold text-[#003B3B]">Pledged Jewellery & Loan Amount</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -105,6 +168,8 @@ export default function LoanDetails() {
           <Detail label={`${loan.metal_type || "Gold"} Valuation`} value={money(loan.gold_valuation)} />
           {loan.gold_rate_per_gram != null && <Detail label="Applied Rate Snapshot" value={`${money(loan.gold_rate_per_gram)} / ${loan.rate_unit === "carat" ? "carat" : "g"}`} />}
           {loan.gold_rate_date && <Detail label="Rate Date" value={dateText(loan.gold_rate_date)} />}
+          <Detail label="Manual Bill No" value={loan.manual_bill_no} />
+          <Detail label="Invest Shop" value={loan.invest_shop} />
           <Detail label="Loan Amount" value={money(loan.principal_amount)} />
           <Detail label="Current Principal Balance" value={money(loan.outstanding_principal ?? loan.principal_amount)} />
         </div>
@@ -115,8 +180,11 @@ export default function LoanDetails() {
           <img src={goldImageUrl} alt={`Pledged ${loan.jewellery_type}`} className="max-h-96 w-auto rounded-lg border border-slate-200 object-contain" />
         </section>
       )}
+      </section>
+      )}
 
-      <section className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
+      {activeTab === "terms" && (
+      <section id="loan-detail-panel-terms" role="tabpanel" aria-labelledby="loan-detail-tab-terms" tabIndex={0} className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
         <h2 className="mb-4 flex items-center gap-2 font-bold text-[#003B3B]"><FiCalendar /> Contract Terms</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Detail label="Interest Type" value={String(loan.interest_type || "").replaceAll("_", " ")} />
@@ -142,6 +210,9 @@ export default function LoanDetails() {
           ? <Link to={`/admin/loans/completeloan/${loan.id}`} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900 hover:bg-amber-100"><FiCalendar /> Complete loan and release gold</Link>
           : loan.release_status !== "Released" && <Link to={`/admin/loans/loanreniwel/${loan.id}`} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800 hover:bg-emerald-100"><FiCalendar /> Review payment and renew loan</Link>}
       </section>
+      )}
+      </div>
+      </div>
     </main>
   );
 }

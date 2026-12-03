@@ -3,11 +3,13 @@ const { pool } = require('../config/db');
 const { insertTransaction } = require('./fundModule');
 const { addDateRangeCondition } = require('../utils/dateRange');
 const AUTO_COLLECT_MIGRATION_KEY = 'mark-existing-bills-collected-v1';
+const TAKE_ORDER_ADVANCE_BALANCE_MIGRATION_KEY = 'repair-take-order-advance-balances-v1';
 
 async function initializeBillingModule() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS billings (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      user_id INT UNSIGNED NULL,
       invoice_no VARCHAR(50) NOT NULL UNIQUE,
       customers JSON NOT NULL,
       products JSON NOT NULL,
@@ -19,8 +21,25 @@ async function initializeBillingModule() {
       discount_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
       gst_amount DECIMAL(12,2) NOT NULL,
       total_amount DECIMAL(12,2) NOT NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      tack_order_id BIGINT UNSIGNED NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_billings_tack_order_id (tack_order_id)
     )
+  `);
+  const [userIdColumns] = await pool.query("SHOW COLUMNS FROM billings LIKE 'user_id'");
+  if (userIdColumns.length === 0) {
+    await pool.query('ALTER TABLE billings ADD COLUMN user_id INT UNSIGNED NULL AFTER id');
+  }
+  const [userIdIndexes] = await pool.query("SHOW INDEX FROM billings WHERE Key_name = 'idx_billings_user_id'");
+  if (userIdIndexes.length === 0) {
+    await pool.query('CREATE INDEX idx_billings_user_id ON billings (user_id)');
+  }
+  await pool.query(`
+    UPDATE billings b
+    JOIN loan_customers lc
+      ON lc.mobile = JSON_UNQUOTE(JSON_EXTRACT(b.customers, '$[0].phone'))
+    SET b.user_id = lc.user_id
+    WHERE b.user_id IS NULL AND lc.user_id IS NOT NULL
   `);
   const [discountColumns] = await pool.query("SHOW COLUMNS FROM billings LIKE 'discount_amount'");
   if (discountColumns.length === 0) {
@@ -34,6 +53,14 @@ async function initializeBillingModule() {
   if (balanceColumns.length === 0) {
     await pool.query('ALTER TABLE billings ADD COLUMN balance_due DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER paid_amount');
     await pool.query('UPDATE billings SET balance_due = total_amount');
+  }
+  const [tackOrderIdColumns] = await pool.query("SHOW COLUMNS FROM billings LIKE 'tack_order_id'");
+  if (tackOrderIdColumns.length === 0) {
+    await pool.query('ALTER TABLE billings ADD COLUMN tack_order_id BIGINT UNSIGNED NULL AFTER balance_due');
+  }
+  const [tackOrderIdIndexes] = await pool.query("SHOW INDEX FROM billings WHERE Key_name = 'idx_billings_tack_order_id'");
+  if (tackOrderIdIndexes.length === 0) {
+    await pool.query('CREATE INDEX idx_billings_tack_order_id ON billings (tack_order_id)');
   }
   const [paymentMethodColumns] = await pool.query("SHOW COLUMNS FROM billings LIKE 'payment_method'");
   if (paymentMethodColumns.length === 0) {
@@ -71,13 +98,7 @@ async function initializeBillingModule() {
     )
   `);
   await markExistingBillsCollectedOnce();
-  await pool.query(`
-    UPDATE billings b
-    JOIN tack_orders t ON t.id = b.tack_order_id
-    SET b.paid_amount = GREATEST(0, LEAST(t.advance_amount, b.total_amount)),
-        b.balance_due = GREATEST(b.total_amount - GREATEST(0, LEAST(t.advance_amount, b.total_amount)), 0)
-    WHERE b.tack_order_id IS NOT NULL
-  `);
+  await repairTakeOrderAdvanceBalancesOnce();
 }
 
 async function markExistingBillsCollectedOnce() {
@@ -92,6 +113,53 @@ async function markExistingBillsCollectedOnce() {
       await connection.execute(
         'UPDATE billings SET paid_amount = total_amount, balance_due = 0 WHERE balance_due > 0 OR paid_amount < total_amount'
       );
+    }
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+async function repairTakeOrderAdvanceBalancesOnce() {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [migration] = await connection.execute(
+      'INSERT IGNORE INTO billing_migrations (migration_key) VALUES (?)',
+      [TAKE_ORDER_ADVANCE_BALANCE_MIGRATION_KEY]
+    );
+    if (migration.affectedRows === 1) {
+      await connection.execute(`
+        UPDATE billings b
+        JOIN tack_orders t ON t.id = b.tack_order_id
+        SET b.paid_amount = LEAST(GREATEST(t.advance_amount, 0), b.total_amount),
+            b.balance_due = GREATEST(
+              b.total_amount - LEAST(GREATEST(t.advance_amount, 0), b.total_amount),
+              0
+            )
+        WHERE b.payment_type = 'FULL_PAYMENT'
+          AND NOT EXISTS (
+            SELECT 1 FROM billing_payments bp WHERE bp.billing_id = b.id
+          )
+      `);
+      await connection.execute(`
+        UPDATE tack_orders t
+        JOIN billings b ON b.tack_order_id = t.id
+        SET t.paid_amount = b.paid_amount,
+            t.balance_due = b.balance_due,
+            t.payment_status = CASE
+              WHEN b.balance_due <= 0 THEN 'Paid'
+              WHEN b.paid_amount > 0 THEN 'Partial'
+              ELSE 'Pending'
+            END
+        WHERE b.payment_type = 'FULL_PAYMENT'
+          AND NOT EXISTS (
+            SELECT 1 FROM billing_payments bp WHERE bp.billing_id = b.id
+          )
+      `);
     }
     await connection.commit();
   } catch (error) {
@@ -120,7 +188,7 @@ async function listBillings(dateRange = {}) {
   addDateRangeCondition(conditions, values, 'b.created_at', dateRange);
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const [rows] = await pool.execute(`
-    SELECT b.id, b.invoice_no, b.customers, b.products, b.exchanges, b.payment_type,
+    SELECT b.id, b.user_id, b.invoice_no, b.customers, b.products, b.exchanges, b.payment_type,
       b.payment_method, b.tax_mode, b.sub_total, b.discount_amount, b.gst_amount,
       b.total_amount, b.paid_amount, b.balance_due, b.created_at, b.tack_order_id,
       t.order_no AS tack_order_no
@@ -134,7 +202,7 @@ async function listBillings(dateRange = {}) {
 
 async function getBillingById(id) {
   const [rows] = await pool.execute(
-    `SELECT b.id, b.invoice_no, b.customers, b.products, b.exchanges, b.payment_type,
+    `SELECT b.id, b.user_id, b.invoice_no, b.customers, b.products, b.exchanges, b.payment_type,
       b.payment_method, b.tax_mode, b.sub_total, b.discount_amount, b.gst_amount,
       b.total_amount, b.paid_amount, b.balance_due, b.created_at, b.tack_order_id,
       t.order_no AS tack_order_no
@@ -144,6 +212,18 @@ async function getBillingById(id) {
     [id]
   );
   return rows[0] ? normalizeBillingAmounts(rows[0]) : null;
+}
+
+async function findBillingUserId(connection, customers) {
+  const phone = Array.isArray(customers)
+    ? customers.map((customer) => String(customer?.phone || '').trim()).find(Boolean)
+    : '';
+  if (!phone) return null;
+  const [rows] = await connection.execute(
+    'SELECT user_id FROM loan_customers WHERE mobile = ? AND user_id IS NOT NULL LIMIT 1',
+    [phone]
+  );
+  return rows[0]?.user_id ?? null;
 }
 
 async function getBillingProductsByIds(productIds) {
@@ -161,10 +241,11 @@ async function getBillingProductsByIds(productIds) {
 }
 
 async function createBilling(billing) {
+  const userId = await findBillingUserId(pool, billing.customers);
   const [result] = await pool.execute(
     `INSERT INTO billings
-      (invoice_no, customers, products, exchanges, payment_type, payment_method, tax_mode, sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (invoice_no, customers, products, exchanges, payment_type, payment_method, tax_mode, sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due, user_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       billing.invoice_no,
       JSON.stringify(billing.customers),
@@ -178,7 +259,8 @@ async function createBilling(billing) {
       billing.gst_amount,
       billing.total_amount,
       billing.paid_amount == null ? billing.total_amount : billing.paid_amount,
-      billing.balance_due == null ? 0 : billing.balance_due
+      billing.balance_due == null ? 0 : billing.balance_due,
+      userId
     ]
   );
   return getBillingById(result.insertId);
@@ -275,17 +357,29 @@ function billingFromTackOrder(order, billingOptions = {}) {
     if (exchangeCredit <= 0 || exchangeCredit > taxableSubtotal) {
       throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Exchange credit cannot exceed the discounted product subtotal.');
     }
-    const gstRate = taxableSubtotal > 0
-      ? Math.round((gstAmount / taxableSubtotal) * 10000) / 100
-      : 0;
+    const gstRate = order.gst_included ? Number(order.gst_rate) : 0;
+    if (!Number.isFinite(gstRate) || gstRate < 0 || gstRate > 100) {
+      throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Take order GST details are invalid.');
+    }
     const adjustedSubtotal = taxableSubtotal - exchangeCredit;
-    billedGst = Math.round((adjustedSubtotal * gstRate) + Number.EPSILON) / 100;
+    billedGst = Math.round((adjustedSubtotal * gstRate / 100 + Number.EPSILON) * 100) / 100;
     billedTotal = Math.round((adjustedSubtotal + billedGst + Number.EPSILON) * 100) / 100;
     if (advancePaid > billedTotal) {
       throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Exchange credit cannot exceed the remaining balance after the advance.');
     }
   }
-  const paidAmount = advancePaid;
+  const collectedAmount = Number(billingOptions?.collected_amount ?? 0);
+  if (!Number.isFinite(collectedAmount) || collectedAmount < 0 || collectedAmount > 9999999999.99) {
+    throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Collected amount must be a valid non-negative amount.');
+  }
+  const remainingBeforeCollection = Math.max(0, billedTotal - advancePaid);
+  const roundedCollectedAmount = billingOptions?.collect_remaining === true
+    ? Math.round((remainingBeforeCollection + Number.EPSILON) * 100) / 100
+    : Math.round((collectedAmount + Number.EPSILON) * 100) / 100;
+  if (roundedCollectedAmount > remainingBeforeCollection) {
+    throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Collected amount cannot exceed the remaining balance after the advance.');
+  }
+  const paidAmount = Math.round((advancePaid + roundedCollectedAmount + Number.EPSILON) * 100) / 100;
   const balanceDue = Math.max(
     0,
     Math.round((billedTotal - paidAmount + Number.EPSILON) * 100) / 100
@@ -301,7 +395,7 @@ function billingFromTackOrder(order, billingOptions = {}) {
     products,
     exchanges,
     payment_type: paymentType,
-    payment_method: 'Not specified',
+    payment_method: billingOptions?.payment_method || (roundedCollectedAmount > 0 ? 'Cash' : 'Not specified'),
     sub_total: subTotal,
     discount_amount: discountAmount,
     gst_amount: billedGst,
@@ -316,7 +410,7 @@ async function createBillingFromTackOrder(orderId, billingOptions) {
   try {
     await connection.beginTransaction();
     const [orders] = await connection.execute(
-      'SELECT id, order_status, customer, items, sub_total, discount_amount, gst_amount, total_amount, advance_amount FROM tack_orders WHERE id = ? FOR UPDATE',
+      'SELECT id, order_status, customer, items, sub_total, gst_included, gst_rate, discount_amount, gst_amount, total_amount, advance_amount FROM tack_orders WHERE id = ? FOR UPDATE',
       [orderId]
     );
     if (!orders.length) {
@@ -335,11 +429,12 @@ async function createBillingFromTackOrder(orderId, billingOptions) {
       throw orderBillingError('TACK_ORDER_NOT_READY', 'Mark the take order Ready before creating its bill.');
     }
     const billing = billingFromTackOrder(order, billingOptions);
+    const userId = await findBillingUserId(connection, billing.customers);
     const [result] = await connection.execute(
       `INSERT INTO billings
        (invoice_no, customers, products, exchanges, payment_type, payment_method, sub_total,
-        discount_amount, gst_amount, total_amount, paid_amount, balance_due, tack_order_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        discount_amount, gst_amount, total_amount, paid_amount, balance_due, tack_order_id, user_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         billing.invoice_no,
         JSON.stringify(billing.customers),
@@ -353,12 +448,21 @@ async function createBillingFromTackOrder(orderId, billingOptions) {
         billing.total_amount,
         billing.paid_amount,
         billing.balance_due,
-        orderId
+        orderId,
+        userId
       ]
     );
+    const paymentStatus = billing.balance_due <= 0
+      ? 'Paid'
+      : billing.paid_amount > 0 ? 'Partial' : 'Pending';
     const [updateResult] = await connection.execute(
-      "UPDATE tack_orders SET order_status = 'Bill Completed' WHERE id = ? AND order_status = 'Ready'",
-      [orderId]
+      `UPDATE tack_orders
+       SET order_status = 'Bill Completed',
+          paid_amount = ?,
+          balance_due = ?,
+          payment_status = ?
+       WHERE id = ? AND order_status = 'Ready'`,
+      [billing.paid_amount, billing.balance_due, paymentStatus, orderId]
     );
     if (updateResult.affectedRows !== 1) {
       throw orderBillingError('TACK_ORDER_NOT_READY', 'The take order status changed before its bill was created.');
@@ -374,11 +478,12 @@ async function createBillingFromTackOrder(orderId, billingOptions) {
 }
 
 async function updateBilling(id, billing) {
+  const userId = await findBillingUserId(pool, billing.customers);
   await pool.execute(
     `UPDATE billings
      SET customers = ?, products = ?, exchanges = ?, payment_type = ?, payment_method = ?,
        tax_mode = ?, sub_total = ?, discount_amount = ?, gst_amount = ?, total_amount = ?,
-         paid_amount = ?, balance_due = ?
+         paid_amount = ?, balance_due = ?, user_id = ?
      WHERE id = ?`,
     [
       JSON.stringify(billing.customers),
@@ -393,6 +498,7 @@ async function updateBilling(id, billing) {
       billing.total_amount,
       billing.paid_amount,
       billing.balance_due,
+      userId,
       id
     ]
   );
@@ -404,7 +510,7 @@ async function recordBillingPayment(id, payment) {
   try {
     await connection.beginTransaction();
     const [bills] = await connection.execute(
-      'SELECT id, invoice_no, customers, total_amount, paid_amount FROM billings WHERE id = ? FOR UPDATE',
+      'SELECT id, invoice_no, customers, total_amount, paid_amount, tack_order_id FROM billings WHERE id = ? FOR UPDATE',
       [id]
     );
     if (!bills.length) {
@@ -426,6 +532,12 @@ async function recordBillingPayment(id, payment) {
     if (payment.payment_kind === 'REFUND' && Number(payment.amount) > currentPaid) {
       const error = new Error('Refund cannot exceed the amount collected for this bill');
       error.code = 'REFUND_EXCEEDS_PAID';
+      throw error;
+    }
+    if (payment.payment_kind === 'PAYMENT'
+      && Number(payment.amount) > Number(bill.total_amount) - currentPaid) {
+      const error = new Error('Payment cannot exceed the remaining bill balance');
+      error.code = 'PAYMENT_EXCEEDS_BALANCE';
       throw error;
     }
     if (payment.payment_kind === 'REFUND') {
@@ -472,10 +584,21 @@ async function recordBillingPayment(id, payment) {
       created_by: payment.created_by
     });
     const paidAmount = currentPaid + (payment.payment_kind === 'PAYMENT' ? Number(payment.amount) : -Number(payment.amount));
+    const balanceDue = Math.max(
+      0,
+      Math.round((Number(bill.total_amount) - paidAmount + Number.EPSILON) * 100) / 100
+    );
     await connection.execute(
       'UPDATE billings SET paid_amount = ?, balance_due = GREATEST(total_amount - ?, 0) WHERE id = ?',
       [paidAmount.toFixed(2), paidAmount.toFixed(2), id]
     );
+    if (bill.tack_order_id != null) {
+      const paymentStatus = balanceDue <= 0 ? 'Paid' : paidAmount > 0 ? 'Partial' : 'Pending';
+      await connection.execute(
+        'UPDATE tack_orders SET paid_amount = ?, balance_due = ?, payment_status = ? WHERE id = ?',
+        [paidAmount.toFixed(2), balanceDue.toFixed(2), paymentStatus, bill.tack_order_id]
+      );
+    }
     await connection.commit();
     return getBillingById(id);
   } catch (error) {
@@ -506,6 +629,7 @@ module.exports = {
   initializeBillingModule,
   listBillings,
   markExistingBillsCollectedOnce,
+  repairTakeOrderAdvanceBalancesOnce,
   recordBillingPayment,
   updateBilling
 };

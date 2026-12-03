@@ -70,6 +70,11 @@ function getLoanCustomerPhotoPath(reference) {
   return match ? path.join(photoDirectory, match[1]) : null;
 }
 
+function getAvailableLoanCustomerPhotoReference(reference) {
+  const filePath = getLoanCustomerPhotoPath(reference);
+  return filePath && fs.existsSync(filePath) ? reference : null;
+}
+
 function isValidLoanCustomerDocument(filePath, mimeType) {
   const header = Buffer.alloc(8);
   const descriptor = fs.openSync(filePath, 'r');
@@ -121,6 +126,7 @@ async function removeLoanCustomerDocuments(documents) {
 
 module.exports = {
   getLoanCustomerDocumentPath,
+  getAvailableLoanCustomerPhotoReference,
   getLoanCustomerPhotoPath,
   isValidLoanCustomerDocument,
   isValidLoanCustomerPhoto,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { FiArrowLeft, FiCalendar, FiCamera, FiCheck, FiChevronDown, FiPrinter, FiSearch, FiUploadCloud, FiUserPlus } from "react-icons/fi";
 import { toast } from "react-hot-toast";
 import imageCompression from "browser-image-compression";
@@ -7,7 +7,7 @@ import api, { getPrivateFile } from "../../api";
 import { formatRateDate, getRateForPurity } from "../../PrivateRouter/goldRateUtils";
 import useGoldRates from "../../PrivateRouter/useGoldRates";
 import { printLoanAgreement, printLoanDraft } from "./loanPrint";
-import { formatCurrency } from "../../utils/currency";
+import { formatCurrency, roundCurrency } from "../../utils/currency";
 
 const INTEREST_FREQUENCIES = [
   ["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"],
@@ -86,6 +86,8 @@ function initialLoan() {
     jewellery_type: "",
     metal_type: "Gold",
     gold_purity: "",
+    manual_bill_no: "",
+    invest_shop: "",
     gross_weight: "",
     stone_weight: "0",
     gold_valuation: "",
@@ -133,7 +135,7 @@ function periodCount(days, frequency, convention = "actual_365", customDays = 30
 }
 
 function calculateEstimate(form, interestType) {
-  const principal = Number(form.principal_amount);
+  const principal = roundCurrency(Number(form.principal_amount));
   const rate = Number(form.interest_rate);
   if (!interestType || !(principal > 0) || !(rate >= 0) || !form.interest_calculation_start_date || !form.maturity_date) return null;
   const days = elapsedDays(form.interest_calculation_start_date, form.maturity_date, form.day_count_convention);
@@ -166,17 +168,17 @@ function calculateEstimate(form, interestType) {
   }
   if (Number(form.minimum_interest_amount) > 0) interest = Math.max(interest, Number(form.minimum_interest_amount));
   if (Number(form.maximum_interest_amount) > 0) interest = Math.min(interest, Number(form.maximum_interest_amount));
-  interest = Math.round(interest * 100) / 100;
-  const fee = Number(form.processing_fee || 0);
-  const charges = Number(form.other_charges || 0);
+  interest = roundCurrency(interest);
+  const fee = roundCurrency(Number(form.processing_fee || 0));
+  const charges = roundCurrency(Number(form.other_charges || 0));
   return {
     principal, interest, fee, charges,
-    total: principal + interest + fee + charges,
+    total: roundCurrency(principal + interest + fee + charges),
     days, eligibleDays, basis
   };
 }
 
-function FormField({ label, name, form, onChange, type = "text", required = false, min, step, help, readOnly = false, placeholder }) {
+function FormField({ label, name, form, onChange, type = "text", required = false, min, step, help, readOnly = false, placeholder, maxLength }) {
   const fieldPlaceholder = placeholder || (type === "date"
     ? `Select ${label.toLowerCase()}`
     : type === "number"
@@ -194,6 +196,7 @@ function FormField({ label, name, form, onChange, type = "text", required = fals
         required={required}
         min={min}
         step={step}
+        maxLength={maxLength}
         readOnly={readOnly}
         placeholder={fieldPlaceholder}
         title={type === "date" ? fieldPlaceholder : undefined}
@@ -220,6 +223,7 @@ function FormSelect({ label, name, form, onChange, options, required = false, di
 
 export default function CreateLoan() {
   const { id } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const [customers, setCustomers] = useState([]);
   const [interestTypes, setInterestTypes] = useState([]);
@@ -249,6 +253,7 @@ export default function CreateLoan() {
   const goldImageInput = useRef(null);
   const goldImageCameraInput = useRef(null);
   const customerPickerRef = useRef(null);
+  const handledInitialCustomerId = useRef(null);
   const selectedGoldImagePreview = useRef("");
   const loanRequestKey = useRef(null);
   const { current: activeRateSet, loading: ratesLoading, error: ratesError } = useGoldRates();
@@ -468,11 +473,11 @@ export default function CreateLoan() {
     ? loanRecord.rate_unit || "gram"
     : activeGoldRate?.rate_unit || (form.metal_type === "Diamond" ? "carat" : "gram");
   const weightUnit = appliedRateUnit === "carat" ? "ct" : "g";
-  const estimatedGoldValuation = loanRecord && savedPurityUnchanged && loanRecord.gold_rate_per_gram == null
+  const estimatedGoldValuation = roundCurrency(loanRecord && savedPurityUnchanged && loanRecord.gold_rate_per_gram == null
     ? Number(form.gold_valuation) || 0
-    : Math.max(0, Number(form.gross_weight || 0) - Number(form.stone_weight || 0)) * Number(appliedGoldRate || 0);
+    : Math.max(0, Number(form.gross_weight || 0) - Number(form.stone_weight || 0)) * Number(appliedGoldRate || 0));
   const calculatedLoanAmount = Number.isFinite(estimatedGoldValuation) && estimatedGoldValuation > 0
-    ? (Math.round(estimatedGoldValuation * 50) / 100).toFixed(2)
+    ? String(roundCurrency(estimatedGoldValuation * 0.5))
     : "";
   const loanAmountInput = loanAmountMode === "auto" ? calculatedLoanAmount : form.principal_amount;
   const estimate = useMemo(
@@ -514,6 +519,19 @@ export default function CreateLoan() {
       setLoadingCustomer(false);
     }
   };
+
+  useEffect(() => {
+    const requestedCustomerId = location.state?.customerId;
+    if (id || loadingCustomers || !requestedCustomerId || handledInitialCustomerId.current === String(requestedCustomerId)) return;
+    handledInitialCustomerId.current = String(requestedCustomerId);
+    navigate(location.pathname, { replace: true, state: null });
+    const selected = customers.find((item) => String(item.id) === String(requestedCustomerId));
+    if (!selected) {
+      toast.error("The selected customer is not available for loan creation.");
+      return;
+    }
+    void selectCustomer(selected);
+  }, [customers, id, loadingCustomers, location.pathname, location.state, navigate]);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -701,7 +719,7 @@ export default function CreateLoan() {
         jewellery_type: form.jewellery_type === "Other" ? otherJewelleryType.trim() : form.jewellery_type,
         customer_id: String(customer.id),
         net_gold_weight: (gross - stone).toFixed(3),
-        gold_valuation: estimatedGoldValuation.toFixed(2),
+        gold_valuation: String(estimatedGoldValuation),
         principal_amount: loanAmountMode === "auto" ? calculatedLoanAmount : form.principal_amount,
         loan_amount_mode: loanAmountMode,
         ...(!loanRecord && customer.allow_active_loan ? { allow_active_loan: true } : {}),
@@ -806,7 +824,7 @@ export default function CreateLoan() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-[1600px] space-y-6 p-4 sm:p-6 lg:p-8">
+    <main className="mx-auto w-full max-w-[1600px] space-y-6 p-2 sm:p-2 lg:p-2">
       <header className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-[#064A41] via-[#056458] to-[#087568] px-5 py-7 text-white shadow-lg shadow-emerald-950/10 sm:px-8 sm:py-8">
         <div className="pointer-events-none absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[30px] border-white/5" />
         <div className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-1/2 bg-gradient-to-l from-white/[0.06] to-transparent" />
@@ -984,7 +1002,7 @@ export default function CreateLoan() {
             {form.interest_type !== "fixed" && <FormField label="Interest Rate (%)" name="interest_rate" form={form} onChange={handleChange} type="number" min="0" step="0.0001" required />}
             <FormSelect label="Interest Calculation Frequency" name="interest_frequency" form={form} onChange={handleChange} options={INTEREST_FREQUENCIES} required />
             {form.interest_frequency === "custom_period" && <FormField label="Custom Period (days)" name="custom_period_days" form={form} onChange={handleChange} type="number" min="1" max="3650" step="1" required />}
-            {form.interest_type === "fixed" && <FormField label="Fixed Interest Amount (₹/period)" name="fixed_interest_amount" form={form} onChange={handleChange} type="number" min="0.01" step="0.01" required />}
+            {form.interest_type === "fixed" && <FormField label="Fixed Interest Amount (₹/period)" name="fixed_interest_amount" form={form} onChange={handleChange} type="number" min="1" step="1" required />}
             {form.interest_type === "compound" && <FormSelect label="Compounding Frequency" name="compounding_frequency" form={form} onChange={handleChange} options={COMPOUND_FREQUENCIES} required />}
             <FormField label="Calculation Start Date" name="interest_calculation_start_date" form={form} onChange={handleChange} type="date" required />
             <FormField
@@ -998,7 +1016,7 @@ export default function CreateLoan() {
               help="Optional simple charge on outstanding principal, applied from the day after maturity. It is not compounded."
             />
             <FormSelect label="Loan Status" name="loan_status" form={form} onChange={handleChange} options={(loanRecord ? ["Active", "Pending", "Inactive", "Completed"] : ["Active", "Pending"]).map((status) => [status, status])} required />
-            <FormField label="Other Authorized Charges (₹)" name="other_charges" form={form} onChange={handleChange} type="number" min="0" step="0.01" />
+            <FormField label="Other Authorized Charges (₹)" name="other_charges" form={form} onChange={handleChange} type="number" min="0" step="1" />
           </div>
           {!loadingCustomers && selectableInterestTypes.length === 0 && (
             <p className="mt-4 rounded-lg bg-rose-50 p-3 text-xs text-rose-700">
@@ -1112,7 +1130,7 @@ export default function CreateLoan() {
             <FormField label={`Stone Weight (${weightUnit})`} name="stone_weight" form={form} onChange={handleChange} type="number" min="0" step="0.001" />
             <label className={labelClass}>Net {form.metal_type} Weight ({weightUnit})<input className={`${fieldClass} bg-slate-50`} value={Math.max(0, Number(form.gross_weight || 0) - Number(form.stone_weight || 0)).toFixed(3)} readOnly placeholder="Calculated from gross and stone weight" /></label>
             <FormField label={`${form.metal_type} Rate / ${appliedRateUnit === "carat" ? "Carat" : "Gram"} (₹)`} name="gold_rate_per_gram" form={{ gold_rate_per_gram: appliedGoldRate ?? "" }} onChange={() => {}} readOnly help={loanRecord && savedPurityUnchanged && loanRecord.gold_rate_per_gram != null ? `Saved loan rate from ${formatRateDate(loanRecord.gold_rate_date)}; today's changes do not alter it.` : loanRecord && savedPurityUnchanged ? "Legacy loan; its saved valuation is preserved." : ratesLoading ? "Loading today's active rate..." : "Selected by the configured metal purity or quality."} />
-            <FormField label={`${form.metal_type} Valuation (₹)`} name="gold_valuation" form={{ gold_valuation: estimatedGoldValuation.toFixed(2) }} onChange={() => {}} readOnly required min="0.01" step="0.01" help={`Eligible net weight (${weightUnit}) × the applied ${appliedRateUnit} rate snapshot; retail charges are excluded.`} />
+            <FormField label={`${form.metal_type} Valuation (₹)`} name="gold_valuation" form={{ gold_valuation: String(estimatedGoldValuation) }} onChange={() => {}} readOnly required min="1" step="1" help={`Eligible net weight (${weightUnit}) × the applied ${appliedRateUnit} rate snapshot; retail charges are excluded.`} />
           </div>
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-4">
@@ -1148,7 +1166,7 @@ export default function CreateLoan() {
                   </p>
                 </>
               ) : (
-                <FormField label="Loan Amount (₹)" name="principal_amount" form={form} onChange={handleChange} type="number" min="0.01" step="0.01" required placeholder="Enter loan amount" help="Enter the loan amount to disburse." />
+                <FormField label="Loan Amount (₹)" name="principal_amount" form={form} onChange={handleChange} type="number" min="1" step="1" required placeholder="Enter loan amount" help="Enter the loan amount to disburse." />
               )}
               <div className="mt-3 grid gap-2 rounded-lg border border-emerald-100 bg-white p-3 sm:grid-cols-3" aria-live="polite">
                 <div>
@@ -1244,6 +1262,8 @@ export default function CreateLoan() {
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2">
             <label className={labelClass}>Loan Number<input className={`${fieldClass} bg-slate-50`} value={loanRecord?.loan_number || "Auto-generated on save"} readOnly placeholder="Auto-generated on save" /></label>
+            <FormField label="Manual Bill No" name="manual_bill_no" form={form} onChange={handleChange} maxLength={100} />
+            <FormField label="Invest Shop" name="invest_shop" form={form} onChange={handleChange} maxLength={150} />
             <FormField label="Loan Date" name="loan_date" form={form} onChange={handleChange} type="date" required />
             <FormField label="Maturity Date" name="maturity_date" form={form} onChange={handleChange} type="date" required readOnly help="Automatically set to 11 months after the loan date." />
             <FormSelect label="Payment Frequency" name="payment_frequency" form={form} onChange={handleChange} options={PAYMENT_FREQUENCIES} required />

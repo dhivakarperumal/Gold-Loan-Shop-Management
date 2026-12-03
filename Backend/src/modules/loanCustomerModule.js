@@ -9,6 +9,93 @@ const CUSTOMER_COLUMNS = `
   kyc_status, photo_url, notes, created_at, updated_at
 `;
 
+function normalizeMobile(value) {
+  return String(value || '').replace(/[\s()-]/g, '');
+}
+
+function normalizeEmail(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+function normalizedPhoneSql(column) {
+  return `REPLACE(REPLACE(REPLACE(REPLACE(TRIM(${column}), ' ', ''), '-', ''), '(', ''), ')', '')`;
+}
+
+function duplicateContactError(field, customer) {
+  const label = field === 'mobile' ? 'mobile number' : 'email address';
+  const owner = customer
+    ? ` ${customer.full_name}${customer.customer_code ? ` (${customer.customer_code})` : ''}`
+    : ' another account';
+  const contactError = new Error(`This ${label} is already registered to${owner}. Search for the existing customer instead of adding a duplicate.`);
+  contactError.code = field === 'mobile' ? 'DUPLICATE_CUSTOMER_MOBILE' : 'DUPLICATE_CUSTOMER_EMAIL';
+  return contactError;
+}
+
+async function assertUniqueCustomerContacts(connection, customer, {
+  excludeCustomerId = 0,
+  excludeUserId = null,
+  checkMobile = true,
+  checkEmail = true
+} = {}) {
+  const customerConditions = [];
+  const customerValues = [];
+  if (checkMobile) {
+    customerConditions.push(`${normalizedPhoneSql('mobile')} = ?`);
+    customerValues.push(customer.mobile);
+  }
+  if (checkEmail && customer.email) {
+    customerConditions.push('LOWER(TRIM(email)) = ?');
+    customerValues.push(normalizeEmail(customer.email));
+  }
+  if (!customerConditions.length) return;
+
+  const [matchingCustomers] = await connection.execute(
+    `SELECT id, customer_code, full_name, mobile, email
+     FROM loan_customers
+     WHERE id <> ? AND (${customerConditions.join(' OR ')})
+     LIMIT 1 FOR UPDATE`,
+    [excludeCustomerId, ...customerValues]
+  );
+  const matchingCustomer = matchingCustomers[0];
+  if (matchingCustomer) {
+    if (checkMobile && normalizeMobile(matchingCustomer.mobile) === customer.mobile) {
+      throw duplicateContactError('mobile', matchingCustomer);
+    }
+    if (checkEmail && customer.email && normalizeEmail(matchingCustomer.email) === customer.email) {
+      throw duplicateContactError('email', matchingCustomer);
+    }
+  }
+
+  const userConditions = [];
+  const userValues = [];
+  if (checkMobile) {
+    userConditions.push(`${normalizedPhoneSql('phone')} = ?`);
+    userValues.push(customer.mobile);
+  }
+  if (checkEmail && customer.email) {
+    userConditions.push('LOWER(TRIM(email)) = ?');
+    userValues.push(normalizeEmail(customer.email));
+  }
+  if (!userConditions.length) return;
+
+  const userExclusion = excludeUserId == null ? '' : ' AND user_id <> ?';
+  const [matchingUsers] = await connection.execute(
+    `SELECT user_id, phone, email
+     FROM users
+     WHERE (${userConditions.join(' OR ')})${userExclusion}
+     LIMIT 1 FOR UPDATE`,
+    excludeUserId == null ? userValues : [...userValues, excludeUserId]
+  );
+  const matchingUser = matchingUsers[0];
+  if (!matchingUser) return;
+  if (checkMobile && normalizeMobile(matchingUser.phone) === customer.mobile) {
+    throw duplicateContactError('mobile', null);
+  }
+  if (checkEmail && customer.email && normalizeEmail(matchingUser.email) === customer.email) {
+    throw duplicateContactError('email', null);
+  }
+}
+
 async function linkExistingCustomerAccounts() {
   const [customers] = await pool.query(`
     SELECT id, full_name, mobile, email
@@ -182,6 +269,7 @@ async function createLoanCustomer(customer, username, password = customer.mobile
   let id;
   try {
     await connection.beginTransaction();
+    await assertUniqueCustomerContacts(connection, customer);
     const [existingUsers] = await connection.execute(
       'SELECT user_id FROM users WHERE username = ? LIMIT 1 FOR UPDATE',
       [username]
@@ -223,11 +311,48 @@ async function createLoanCustomer(customer, username, password = customer.mobile
 }
 
 async function updateLoanCustomer(id, customer) {
-  const fields = Object.keys(customer);
-  await pool.execute(
-    `UPDATE loan_customers SET ${fields.map((field) => `\`${field}\` = ?`).join(', ')} WHERE id = ?`,
-    [...fields.map((field) => customer[field]), id]
-  );
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [existingRows] = await connection.execute(
+      'SELECT id, user_id, mobile, email FROM loan_customers WHERE id = ? FOR UPDATE',
+      [id]
+    );
+    const existing = existingRows[0];
+    if (!existing) {
+      await connection.commit();
+      return null;
+    }
+    const hasMobile = Object.prototype.hasOwnProperty.call(customer, 'mobile');
+    const hasEmail = Object.prototype.hasOwnProperty.call(customer, 'email');
+    await assertUniqueCustomerContacts(connection, customer, {
+      excludeCustomerId: id,
+      excludeUserId: existing.user_id,
+      checkMobile: hasMobile && normalizeMobile(existing.mobile) !== customer.mobile,
+      checkEmail: hasEmail && normalizeEmail(existing.email) !== normalizeEmail(customer.email)
+    });
+    if (existing.user_id != null && (hasMobile || hasEmail)) {
+      await connection.execute(
+        'UPDATE users SET phone = ?, email = ? WHERE user_id = ?',
+        [
+          hasMobile ? customer.mobile : normalizeMobile(existing.mobile),
+          hasEmail ? customer.email : normalizeEmail(existing.email) || null,
+          existing.user_id
+        ]
+      );
+    }
+    const fields = Object.keys(customer);
+    await connection.execute(
+      `UPDATE loan_customers SET ${fields.map((field) => `\`${field}\` = ?`).join(', ')} WHERE id = ?`,
+      [...fields.map((field) => customer[field]), id]
+    );
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
   return getLoanCustomerById(id);
 }
 

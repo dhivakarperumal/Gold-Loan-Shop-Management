@@ -5,7 +5,7 @@ import { AuthContext } from "../../PrivateRouter/AuthContext";
 import { toast } from "react-hot-toast";
 import { GoogleLogin } from "@react-oauth/google";
 import { jwtDecode } from "jwt-decode";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Home } from "lucide-react";
 import { Link } from "react-router-dom";
 
 function Login() {
@@ -51,11 +51,7 @@ function Login() {
       const res = await api.post("/auth/google-login", googleUser);
       login(res.data.user, res.data.token);
       toast.success("Google Login Successful!");
-      if (res.data.user.role === "admin") {
-        navigate("/admin");
-      } else {
-        navigate("/");
-      }
+      navigate("/");
     } catch (error) {
       console.error("Google Login Error:", error);
       toast.error(error.response?.data?.message || error.message || "Google Login Failed");
@@ -111,7 +107,7 @@ function Login() {
 
       {/* RIGHT FORM */}
       <div className="w-full lg:w-7/12 min-h-screen flex flex-col justify-center px-6 py-10 sm:px-16 lg:px-24 relative z-10">
-        <div className="max-w-md mx-auto w-full">
+        <div className="mx-auto w-full max-w-md rounded-3xl border border-white/70 bg-white/55 p-4 shadow-[0_20px_60px_rgba(80,57,20,0.12)] backdrop-blur-2xl sm:p-6">
 
           {/* Logo & Header */}
           <div className="text-center mb-5">
@@ -130,7 +126,7 @@ function Login() {
             <p className="text-gray-500 text-sm">Sign in to explore jewellery made for every occasion.</p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-gray-100 p-4 sm:p-5">
+          <form onSubmit={handleSubmit} className="space-y-4">
 
             {/* Email/Mobile */}
             <div>
@@ -227,6 +223,12 @@ function Login() {
                 width="320"
                 logo_alignment="center"
               />
+            </div>
+
+            <div className="flex justify-center">
+              <Link to="/" className="inline-flex items-center gap-2 rounded-xl border border-yellow-200 bg-white px-4 py-2 text-sm font-semibold text-yellow-800 shadow-sm transition hover:border-yellow-300 hover:bg-yellow-50 focus:outline-none focus:ring-2 focus:ring-yellow-500/30">
+                <Home size={16} aria-hidden="true" /> Home
+              </Link>
             </div>
 
             {/* Register Link */}

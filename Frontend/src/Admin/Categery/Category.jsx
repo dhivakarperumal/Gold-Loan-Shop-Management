@@ -405,13 +405,12 @@ const Category = () => {
                         <table className="w-full text-left whitespace-nowrap">
                             <thead>
                                 <tr className="bg-[#003B3B] border-b border-[#008577]">
-                                    <th className="px-4 py-4 w-12 text-center "><input type="checkbox" className="rounded accent-[#D4AF37] w-4 h-4 border-amber-300" /></th>
-                                    <th className="px-4 py-4 text-[10px] font-bold text-white uppercase tracking-wider w-10">S.NO.</th>
-                                    <th className="px-4 py-4 text-[10px] font-bold text-white uppercase tracking-wider w-10">CATEGORY</th>
-                                    <th className="px-4 py-4 text-[10px] font-bold text-white uppercase tracking-wider w-10">DESCRIPTION</th>
-                                    <th className="px-4 py-4 text-[10px] font-bold text-white uppercase tracking-wider w-10">PRODUCTS</th>
-                                    <th className="px-4 py-4 text-[10px] font-bold text-white uppercase tracking-wider w-10">STATUS</th>
-                                    <th className="px-4 py-4 text-[10px] font-bold text-white uppercase tracking-wider w-10">ACTIONS</th>
+                                    <th className="text-[10px] font-bold text-white uppercase tracking-wider w-10 px-4 py-4">S.NO.</th>
+                                    <th className="text-[10px] font-bold text-white uppercase tracking-wider w-10 px-4 py-4">CATEGORY</th>
+                                    <th className="text-[10px] font-bold text-white uppercase tracking-wider w-10 px-4 py-4">DESCRIPTION</th>
+                                    <th className="text-[10px] font-bold text-white uppercase tracking-wider w-10 px-4 py-4">PRODUCTS</th>
+                                    <th className="text-[10px] font-bold text-white uppercase tracking-wider w-10 px-4 py-4">STATUS</th>
+                                    <th className="text-[10px] font-bold text-white uppercase tracking-wider w-10 px-4 py-4">ACTIONS</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-50">
@@ -422,8 +421,7 @@ const Category = () => {
 
                                     return (
                                         <tr key={cat.catId} className="hover:bg-gray-50/50 transition-colors group">
-                                            <td className="px-6 py-4 text-center"><input type="checkbox" className="rounded accent-[#D4AF37] focus:ring-amber-500 w-4 h-4 border-gray-300" /></td>
-                                            <td className="px-4 py-4 text-sm font-bold text-gray-500">{sNo}</td>
+                                            <td className="text-sm font-bold text-gray-500 px-4 py-4">{sNo}</td>
                                             <td className="px-4 py-4">
                                                 <div className="flex items-center gap-4">
                                                     <div className="w-12 h-12 rounded-xl overflow-hidden bg-gray-100 shrink-0 border border-gray-200">
@@ -439,13 +437,13 @@ const Category = () => {
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-4 py-4 text-sm font-medium text-gray-500 max-w-[200px] truncate">
+                                            <td className="text-sm font-medium text-gray-500 max-w-[200px] truncate px-4 py-4">
                                                 {cat.description || "No description"}
                                             </td>
-                                            <td className="px-4 py-4 text-sm font-bold text-slate-800 text-center">
+                                            <td className="text-sm font-bold text-slate-800 text-center px-4 py-4">
                                                 {totalProds}
                                             </td>
-                                            <td className="px-4 py-4 text-center">
+                                            <td className="text-center px-4 py-4">
                                                 {status === 'Active' ? (
                                                     <span className="inline-block px-3 py-1 bg-amber-50 text-amber-800 text-[11px] font-bold rounded-lg">
                                                         Active
@@ -456,7 +454,7 @@ const Category = () => {
                                                     </span>
                                                 )}
                                             </td>
-                                            <td className="px-6 py-4">
+                                            <td className="px-4 py-4">
                                                 <div className="flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                                                     <button disabled={refreshing} onClick={() => openEditModal(cat)} className="w-8 h-8 flex items-center justify-center rounded-full bg-amber-50 text-amber-700 hover:bg-amber-100 transition-colors disabled:cursor-not-allowed disabled:opacity-50" title="Edit">
                                                         <FiEdit2 size={14} />

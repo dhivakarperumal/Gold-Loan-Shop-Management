@@ -672,18 +672,18 @@ export default function LoanCustomerManagement() {
                 <th className="px-4 py-4">Location</th>
                 <th className="px-4 py-4">KYC Status</th>
                 <th className="px-4 py-4">Added</th>
-                <th className="px-4 py-4 text-right">Actions</th>
+                <th className="text-right px-4 py-4">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan="8" className="px-4 py-12 text-center text-sm text-slate-400">Loading customers...</td></tr>
+                <tr><td colSpan="8" className="text-center text-sm text-slate-400 px-4 py-4">Loading customers...</td></tr>
               ) : filteredCustomers.length === 0 ? (
-                <tr><td colSpan="8" className="px-4 py-12 text-center text-sm text-slate-400">No customers found.</td></tr>
+                <tr><td colSpan="8" className="text-center text-sm text-slate-400 px-4 py-4">No customers found.</td></tr>
               ) : filteredCustomers.map((customer, index) => (
                 <tr key={customer.id} className="transition hover:bg-emerald-50/40">
-                  <td className="px-4 py-3 text-sm font-semibold text-slate-500">{index + 1}</td>
-                  <td className="px-4 py-3">
+                  <td className="text-sm font-semibold text-slate-500 px-4 py-4">{index + 1}</td>
+                  <td className="px-4 py-4">
                     <div className="flex items-center gap-3">
                       {customerPhotoPreviews[String(customer.id)] ? (
                         <img src={customerPhotoPreviews[String(customer.id)]} alt={`${customer.full_name} profile`} className="h-10 w-10 shrink-0 rounded-full border border-slate-200 object-cover" />
@@ -698,18 +698,18 @@ export default function LoanCustomerManagement() {
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-sm">
+                  <td className="text-sm px-4 py-4">
                     <p>{customer.mobile}</p>
                     {customer.alternate_mobile && <p className="text-xs text-slate-400">{customer.alternate_mobile}</p>}
                     {customer.email && <p className="text-xs text-slate-500">{customer.email}</p>}
                   </td>
-                  <td className="px-4 py-3 text-sm">{customer.customer_type}</td>
-                  <td className="px-4 py-3 text-sm text-slate-600">
+                  <td className="text-sm px-4 py-4">{customer.customer_type}</td>
+                  <td className="text-sm text-slate-600 px-4 py-4">
                     <span className="inline-flex items-center gap-1"><FiMapPin className="shrink-0" />{[customer.city, customer.district].filter(Boolean).join(", ") || "—"}</span>
                   </td>
-                  <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${getKycStyle(customer.kyc_status)}`}>{customer.kyc_status}</span></td>
-                  <td className="px-4 py-3 text-sm text-slate-500">{customer.created_at ? new Date(customer.created_at).toLocaleDateString("en-IN") : "—"}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${getKycStyle(customer.kyc_status)}`}>{customer.kyc_status}</span></td>
+                  <td className="text-sm text-slate-500 px-4 py-4">{customer.created_at ? new Date(customer.created_at).toLocaleDateString("en-IN") : "—"}</td>
+                  <td className="px-4 py-4">
                     <div className="flex justify-end gap-2">
                       {customer.kyc_status !== "Verified" && (
                         <button
@@ -722,6 +722,15 @@ export default function LoanCustomerManagement() {
                           {verifyingCustomerId === customer.id ? "Verifying..." : "Verify KYC"}
                         </button>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => navigate("/admin/loans/createloan", { state: { customerId: customer.id } })}
+                        aria-label={`Create loan for ${customer.full_name}`}
+                        title="Create loan"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#008577] px-2.5 py-2 text-xs font-semibold text-white transition hover:bg-[#006b62]"
+                      >
+                        <FiPlus /> Create Loan
+                      </button>
                       <button type="button" onClick={() => navigate(`/admin/loans/customers/${customer.id}`)} aria-label={`View ${customer.full_name}`} title="View customer" className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"><FiEye /></button>
                       <button type="button" onClick={() => openEditCustomer(customer)} aria-label={`Edit ${customer.full_name}`} className="rounded-lg p-2 text-[#008577] hover:bg-emerald-50"><FiEdit2 /></button>
                       <button type="button" onClick={() => handleDelete(customer)} aria-label={`Delete ${customer.full_name}`} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50"><FiTrash2 /></button>
@@ -769,6 +778,14 @@ export default function LoanCustomerManagement() {
                       <p className="text-xs text-slate-400">Added {customer.created_at ? new Date(customer.created_at).toLocaleDateString("en-IN") : "—"}</p>
                     </div>
                     <div className="mt-3 flex justify-end gap-2 border-t border-slate-100 pt-3">
+                      <button
+                        type="button"
+                        onClick={() => navigate("/admin/loans/createloan", { state: { customerId: customer.id } })}
+                        aria-label={`Create loan for ${customer.full_name}`}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#008577] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#006b62]"
+                      >
+                        <FiPlus /> Create Loan
+                      </button>
                       <button type="button" onClick={() => navigate(`/admin/loans/customers/${customer.id}`)} aria-label={`View ${customer.full_name}`} title="View customer" className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"><FiEye /></button>
                       <button type="button" onClick={() => openEditCustomer(customer)} aria-label={`Edit ${customer.full_name}`} className="rounded-lg p-2 text-[#008577] hover:bg-emerald-50"><FiEdit2 /></button>
                       <button type="button" onClick={() => handleDelete(customer)} aria-label={`Delete ${customer.full_name}`} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50"><FiTrash2 /></button>

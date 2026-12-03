@@ -97,10 +97,10 @@ async function startServer() {
   await initializeReviewModule();
   await initializeDealerModule();
   await initializeStoreModule();
+  await initializeTackOrderModule();
   await initializeBillingModule();
   await initializeReceiptSettingsModule();
   await initializeHomeSectionModule();
-  await initializeTackOrderModule();
   const server = app.listen(PORT, () => {
     console.log(`Backend server is running on port ${PORT}`);
   });

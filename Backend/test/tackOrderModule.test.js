@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { parseOrders } = require("../src/modules/tackOrderModule");
+const { formatTackOrderNumber, parseOrders } = require("../src/modules/tackOrderModule");
 
 const orderRow = {
   id: 2,
@@ -8,6 +8,12 @@ const orderRow = {
   items: JSON.stringify([{ product_id: 4 }]),
   gst_included: 0
 };
+
+test("formats take order numbers with a Take prefix and five-digit minimum", () => {
+  assert.equal(formatTackOrderNumber(1), "Take00001");
+  assert.equal(formatTackOrderNumber(42), "Take00042");
+  assert.equal(formatTackOrderNumber(100000), "Take100000");
+});
 
 test("parses a single take order as an object, not an array", () => {
   const order = parseOrders([orderRow], 2);

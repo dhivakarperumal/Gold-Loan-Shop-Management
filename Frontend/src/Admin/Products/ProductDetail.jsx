@@ -273,18 +273,25 @@ function ProductDetail() {
 
   return (
     <main className="space-y-5 pb-8 text-[#35443f]">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs font-medium text-[#78817c] sm:text-sm">
-          <Link to="/admin/products/all" className="hover:text-[#174a3f]">Products</Link>
-          <span>›</span>
-          <Link to="/admin/products/all" className="hover:text-[#174a3f]">All Products</Link>
-          <span>›</span>
-          <span className="font-semibold text-[#34443e]">Product Details</span>
+      <header className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-[#064A41] via-[#056458] to-[#087568] px-5 py-7 text-white shadow-lg shadow-emerald-950/10 sm:px-8 sm:py-8">
+        <div className="pointer-events-none absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[30px] border-white/5" />
+        <div className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-1/2 bg-gradient-to-l from-white/[0.06] to-transparent" />
+        <div className="relative flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
+          <div className="min-w-0">
+            <Link to="/admin/products/all" className="relative mb-4 inline-flex min-h-9 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white/90 transition hover:border-white/35 hover:bg-white/15">
+              <FiArrowLeft /> Back to All Products
+            </Link>
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-200">Product Management</p>
+            <h1 className="mt-1 break-words text-2xl font-extrabold tracking-tight sm:text-3xl">{product.name || "Product Details"}</h1>
+            <p className="mt-2 line-clamp-2 max-w-2xl text-sm leading-relaxed text-white/75">
+              {product.description || product.full_description || "Review product information, pricing, stock and specifications."}
+            </p>
+          </div>
+          <Link to={`/admin/products/edit/${id}`} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/20">
+            <FiEdit /> Edit Product
+          </Link>
         </div>
-        <Link to="/admin/products/all" className="inline-flex items-center gap-2 rounded-full border border-[#ece6da] bg-white px-4 py-2 text-xs font-semibold text-[#34443e] shadow-sm transition hover:border-[#174a3f]">
-          <FiArrowLeft /> Back to Products
-        </Link>
-      </div>
+      </header>
 
       <div className="grid gap-4 xl:grid-cols-12">
         <section className="min-w-0 rounded-2xl border border-[#eee8dc] bg-white p-3 shadow-sm xl:col-span-4">
@@ -328,7 +335,6 @@ function ProductDetail() {
               <span className="h-2 w-2 rounded-full bg-current" />{stockStatus}
             </span>
           </div>
-          <h1 className="mt-3 font-serif text-2xl font-bold leading-tight text-[#173f38] sm:text-3xl">{product.name || "Unnamed Product"}</h1>
 
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#64716b]">
             {product.rating != null && (
@@ -356,10 +362,7 @@ function ProductDetail() {
             {product.making_charge != null && <><span>|</span><span>Making Charges: {product.making_charge === 0 ? "Included" : "Available"}</span></>}
           </div>
 
-          <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <Link to={`/admin/products/edit/${id}`} className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#174a3f] px-3 py-3 text-sm font-bold text-white transition hover:bg-[#10382f]">
-              <FiEdit /> Edit Product
-            </Link>
+          <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button type="button" onClick={refreshProduct} className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#ece7dd] bg-[#fbfaf7] px-3 py-3 text-sm font-semibold text-[#40514a] transition hover:bg-[#f3f0e8]">
               <FiRefreshCw /> Refresh
             </button>
