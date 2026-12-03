@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { FiArrowLeft, FiCalendar, FiPrinter, FiUser } from "react-icons/fi";
 import { toast } from "react-hot-toast";
@@ -12,6 +12,11 @@ const rateText = (value) => {
   return Number.isFinite(rate) ? rate.toFixed(2) : "—";
 };
 const dateText = (value) => value ? new Date(value).toLocaleDateString("en-IN") : "—";
+const DETAIL_TABS = [
+  { id: "loan", label: "Loan & Jewellery" },
+  { id: "customer", label: "Customer" },
+  { id: "terms", label: "Contract Terms" }
+];
 
 function Detail({ label, value }) {
   return <div className="rounded-lg bg-slate-50 p-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 break-words text-sm font-semibold text-slate-800">{value || "—"}</p></div>;
@@ -22,6 +27,8 @@ export default function LoanDetails() {
   const [loan, setLoan] = useState(null);
   const [loading, setLoading] = useState(true);
   const [goldImage, setGoldImage] = useState(null);
+  const [activeTab, setActiveTab] = useState("loan");
+  const tabRefs = useRef([]);
 
   useEffect(() => {
     let active = true;
@@ -67,6 +74,17 @@ export default function LoanDetails() {
     : isAwaitingGoldRelease
       ? "Paid · Awaiting Gold Release"
       : loan.loan_status;
+  const handleTabKeyDown = (event, index) => {
+    let nextIndex = index;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % DETAIL_TABS.length;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + DETAIL_TABS.length) % DETAIL_TABS.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = DETAIL_TABS.length - 1;
+    else return;
+    event.preventDefault();
+    setActiveTab(DETAIL_TABS[nextIndex].id);
+    tabRefs.current[nextIndex]?.focus();
+  };
 
   return (
     <main className="space-y-5 p-4 sm:p-6">
@@ -93,7 +111,37 @@ export default function LoanDetails() {
         </div>
       </header>
 
-      <section className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
+      <div className="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)] md:items-start">
+      <nav aria-label="Loan detail sections" role="tablist" className="flex gap-1 overflow-x-auto rounded-xl border border-emerald-100 bg-white p-1.5 shadow-sm md:flex-col md:overflow-visible">
+        {DETAIL_TABS.map((tab, index) => {
+          const selected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              ref={(element) => { tabRefs.current[index] = element; }}
+              id={`loan-detail-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`loan-detail-panel-${tab.id}`}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => setActiveTab(tab.id)}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
+              className={`shrink-0 rounded-lg px-4 py-3 text-left text-sm font-semibold transition md:w-full ${
+                selected
+                  ? "bg-[#003B3B] text-white shadow-sm"
+                  : "text-slate-600 hover:bg-emerald-50 hover:text-[#003B3B]"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="min-w-0 space-y-5">
+      {activeTab === "customer" && (
+      <section id="loan-detail-panel-customer" role="tabpanel" aria-labelledby="loan-detail-tab-customer" tabIndex={0} className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
         <h2 className="mb-4 flex items-center gap-2 font-bold text-[#003B3B]"><FiUser /> Customer</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Detail label="Customer ID" value={loan.customer_code || loan.customer_id} />
@@ -103,7 +151,10 @@ export default function LoanDetails() {
           <div className="sm:col-span-2 lg:col-span-4"><Detail label="Address" value={[loan.customer_address, loan.customer_city, loan.customer_district].filter(Boolean).join(", ")} /></div>
         </div>
       </section>
+      )}
 
+      {activeTab === "loan" && (
+      <section id="loan-detail-panel-loan" role="tabpanel" aria-labelledby="loan-detail-tab-loan" tabIndex={0} className="space-y-5">
       <section className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
         <h2 className="mb-4 font-bold text-[#003B3B]">Pledged Jewellery & Loan Amount</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -127,8 +178,11 @@ export default function LoanDetails() {
           <img src={goldImageUrl} alt={`Pledged ${loan.jewellery_type}`} className="max-h-96 w-auto rounded-lg border border-slate-200 object-contain" />
         </section>
       )}
+      </section>
+      )}
 
-      <section className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
+      {activeTab === "terms" && (
+      <section id="loan-detail-panel-terms" role="tabpanel" aria-labelledby="loan-detail-tab-terms" tabIndex={0} className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
         <h2 className="mb-4 flex items-center gap-2 font-bold text-[#003B3B]"><FiCalendar /> Contract Terms</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Detail label="Interest Type" value={String(loan.interest_type || "").replaceAll("_", " ")} />
@@ -154,6 +208,9 @@ export default function LoanDetails() {
           ? <Link to={`/admin/loans/completeloan/${loan.id}`} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900 hover:bg-amber-100"><FiCalendar /> Complete loan and release gold</Link>
           : loan.release_status !== "Released" && <Link to={`/admin/loans/loanreniwel/${loan.id}`} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800 hover:bg-emerald-100"><FiCalendar /> Review payment and renew loan</Link>}
       </section>
+      )}
+      </div>
+      </div>
     </main>
   );
 }

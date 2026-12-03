@@ -5,6 +5,7 @@ const {
   createBilling,
   createBillingFromTackOrder,
   markExistingBillsCollectedOnce,
+  recordBillingPayment,
   repairTakeOrderAdvanceBalancesOnce,
   updateBilling
 } = require('../src/modules/billingModule');
@@ -89,6 +90,78 @@ test('bill edits persist the selected payment method', async () => {
   }
 });
 
+test('recorded take-order payments update the bill and order balances atomically', async () => {
+  const originalGetConnection = pool.getConnection;
+  const originalExecute = pool.execute;
+  const events = [];
+  let billUpdateValues;
+  let orderUpdateValues;
+  pool.getConnection = async () => ({
+    beginTransaction: async () => events.push('begin'),
+    execute: async (query, values) => {
+      if (query.includes('FROM billings WHERE id = ? FOR UPDATE')) {
+        return [[{
+          id: 33,
+          invoice_no: 'BILL-TEST',
+          customers: JSON.stringify([{ name: 'Customer' }]),
+          total_amount: 20752.79,
+          paid_amount: 752.79,
+          tack_order_id: 17
+        }]];
+      }
+      if (query.includes('FROM fund_accounts WHERE id = ?')) return [[{ id: 1, is_active: 1 }]];
+      if (query.includes('INSERT INTO billing_payments')) return [{ insertId: 5 }];
+      if (query.includes('INSERT INTO fund_transactions')) return [{ insertId: 8 }];
+      if (query.startsWith('UPDATE billings SET paid_amount')) {
+        billUpdateValues = values;
+        events.push('update-bill');
+        return [{ affectedRows: 1 }];
+      }
+      if (query.startsWith('UPDATE tack_orders SET paid_amount')) {
+        orderUpdateValues = values;
+        events.push('update-order');
+        return [{ affectedRows: 1 }];
+      }
+      throw new Error(`Unexpected payment query: ${query}`);
+    },
+    commit: async () => events.push('commit'),
+    rollback: async () => events.push('rollback'),
+    release: () => events.push('release')
+  });
+  pool.execute = async (query, values) => {
+    if (query.includes('FROM billings b') && query.includes('WHERE b.id = ?')) {
+      assert.deepEqual(values, [33]);
+      return [[{
+        id: 33,
+        total_amount: 20752.79,
+        paid_amount: 20752.79,
+        balance_due: 0,
+        tack_order_id: 17
+      }]];
+    }
+    throw new Error(`Unexpected payment result query: ${query}`);
+  };
+
+  try {
+    const bill = await recordBillingPayment(33, {
+      payment_kind: 'PAYMENT',
+      account_id: 1,
+      amount: '20000.00',
+      payment_method: 'Cash',
+      payment_date: '2026-12-03 15:23:00',
+      idempotency_key: 'take-order-17-payment-test'
+    });
+
+    assert.deepEqual(billUpdateValues, ['20752.79', '20752.79', 33]);
+    assert.deepEqual(orderUpdateValues, ['20752.79', '0.00', 'Paid', 17]);
+    assert.equal(bill.balance_due, 0);
+    assert.deepEqual(events, ['begin', 'update-bill', 'update-order', 'commit', 'release']);
+  } finally {
+    pool.getConnection = originalGetConnection;
+    pool.execute = originalExecute;
+  }
+});
+
 test('existing unpaid bills are marked collected only once', async () => {
   const originalGetConnection = pool.getConnection;
   let migrationInsertCount = 0;
@@ -165,7 +238,7 @@ test('legacy Take Order bills are restored to their advance balances only once',
   }
 });
 
-test('take-order bills retain their advance balance and complete atomically', async () => {
+test('take-order bills record the collected amount and payment method atomically', async () => {
   const originalGetConnection = pool.getConnection;
   const originalExecute = pool.execute;
   const insertValues = [];
@@ -227,19 +300,33 @@ test('take-order bills retain their advance balance and complete atomically', as
   };
 
   try {
-    const result = await createBillingFromTackOrder(7);
+    const result = await createBillingFromTackOrder(7, {
+      collected_amount: 1800,
+      payment_method: 'Other'
+    });
     const savedProducts = JSON.parse(insertValues[2]);
     assert.equal(result.created, true);
     assert.equal(result.bill.tack_order_id, 7);
-    assert.equal(insertValues[10], 500);
-    assert.equal(insertValues[11], 1800);
-    assert.equal(result.bill.paid_amount, 500);
-    assert.equal(result.bill.balance_due, 1800);
-    assert.deepEqual(orderUpdateValues, [500, 1800, 'Partial', 7]);
+    assert.equal(insertValues[5], 'Other');
+    assert.equal(insertValues[10], 2300);
+    assert.equal(insertValues[11], 0);
+    assert.equal(result.bill.paid_amount, 2300);
+    assert.equal(result.bill.balance_due, 0);
+    assert.deepEqual(orderUpdateValues, [2300, 0, 'Paid', 7]);
     assert.equal(insertValues[13], 17);
     assert.equal(savedProducts[0].price, 2400);
     assert.equal(savedProducts[0].quantity, 2);
     assert.deepEqual(events, ['begin', 'insert', 'update-order', 'commit', 'release']);
+
+    const insertLength = insertValues.length;
+    await assert.rejects(createBillingFromTackOrder(7, {
+      collected_amount: 1800.01,
+      payment_method: 'Other'
+    }), {
+      code: 'TACK_ORDER_BILL_DATA_INVALID',
+      message: /cannot exceed the remaining balance/
+    });
+    assert.equal(insertValues.length, insertLength);
   } finally {
     pool.getConnection = originalGetConnection;
     pool.execute = originalExecute;

@@ -5,6 +5,7 @@ import { formatAmount, formatCompactCurrency, formatCurrency } from "../src/util
 test("formats INR values with grouping and exactly two decimal places", () => {
   assert.match(formatCurrency(35), /35\.00$/);
   assert.match(formatCurrency(1234.5), /1,234\.50$/);
+  assert.match(formatCurrency(1234.56), /1,234\.56$/);
   assert.match(formatCurrency(0), /0\.00$/);
 });
 

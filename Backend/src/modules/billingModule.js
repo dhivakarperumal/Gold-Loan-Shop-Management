@@ -357,7 +357,16 @@ function billingFromTackOrder(order, billingOptions = {}) {
       throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Exchange credit cannot exceed the remaining balance after the advance.');
     }
   }
-  const paidAmount = advancePaid;
+  const collectedAmount = Number(billingOptions?.collected_amount ?? 0);
+  if (!Number.isFinite(collectedAmount) || collectedAmount < 0 || collectedAmount > 9999999999.99) {
+    throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Collected amount must be a valid non-negative amount.');
+  }
+  const roundedCollectedAmount = Math.round((collectedAmount + Number.EPSILON) * 100) / 100;
+  const remainingBeforeCollection = Math.max(0, billedTotal - advancePaid);
+  if (roundedCollectedAmount > remainingBeforeCollection) {
+    throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Collected amount cannot exceed the remaining balance after the advance.');
+  }
+  const paidAmount = Math.round((advancePaid + roundedCollectedAmount + Number.EPSILON) * 100) / 100;
   const balanceDue = Math.max(
     0,
     Math.round((billedTotal - paidAmount + Number.EPSILON) * 100) / 100
@@ -373,7 +382,7 @@ function billingFromTackOrder(order, billingOptions = {}) {
     products,
     exchanges,
     payment_type: paymentType,
-    payment_method: 'Not specified',
+    payment_method: billingOptions?.payment_method || (roundedCollectedAmount > 0 ? 'Cash' : 'Not specified'),
     sub_total: subTotal,
     discount_amount: discountAmount,
     gst_amount: billedGst,
@@ -488,7 +497,7 @@ async function recordBillingPayment(id, payment) {
   try {
     await connection.beginTransaction();
     const [bills] = await connection.execute(
-      'SELECT id, invoice_no, customers, total_amount, paid_amount FROM billings WHERE id = ? FOR UPDATE',
+      'SELECT id, invoice_no, customers, total_amount, paid_amount, tack_order_id FROM billings WHERE id = ? FOR UPDATE',
       [id]
     );
     if (!bills.length) {
@@ -510,6 +519,12 @@ async function recordBillingPayment(id, payment) {
     if (payment.payment_kind === 'REFUND' && Number(payment.amount) > currentPaid) {
       const error = new Error('Refund cannot exceed the amount collected for this bill');
       error.code = 'REFUND_EXCEEDS_PAID';
+      throw error;
+    }
+    if (payment.payment_kind === 'PAYMENT'
+      && Number(payment.amount) > Number(bill.total_amount) - currentPaid) {
+      const error = new Error('Payment cannot exceed the remaining bill balance');
+      error.code = 'PAYMENT_EXCEEDS_BALANCE';
       throw error;
     }
     if (payment.payment_kind === 'REFUND') {
@@ -556,10 +571,21 @@ async function recordBillingPayment(id, payment) {
       created_by: payment.created_by
     });
     const paidAmount = currentPaid + (payment.payment_kind === 'PAYMENT' ? Number(payment.amount) : -Number(payment.amount));
+    const balanceDue = Math.max(
+      0,
+      Math.round((Number(bill.total_amount) - paidAmount + Number.EPSILON) * 100) / 100
+    );
     await connection.execute(
       'UPDATE billings SET paid_amount = ?, balance_due = GREATEST(total_amount - ?, 0) WHERE id = ?',
       [paidAmount.toFixed(2), paidAmount.toFixed(2), id]
     );
+    if (bill.tack_order_id != null) {
+      const paymentStatus = balanceDue <= 0 ? 'Paid' : paidAmount > 0 ? 'Partial' : 'Pending';
+      await connection.execute(
+        'UPDATE tack_orders SET paid_amount = ?, balance_due = ?, payment_status = ? WHERE id = ?',
+        [paidAmount.toFixed(2), balanceDue.toFixed(2), paymentStatus, bill.tack_order_id]
+      );
+    }
     await connection.commit();
     return getBillingById(id);
   } catch (error) {
