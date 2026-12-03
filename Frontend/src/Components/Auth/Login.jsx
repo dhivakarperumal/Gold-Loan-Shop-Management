@@ -107,7 +107,7 @@ function Login() {
 
       {/* RIGHT FORM */}
       <div className="w-full lg:w-7/12 min-h-screen flex flex-col justify-center px-6 py-10 sm:px-16 lg:px-24 relative z-10">
-        <div className="max-w-md mx-auto w-full">
+        <div className="mx-auto w-full max-w-md rounded-3xl border border-white/70 bg-white/55 p-4 shadow-[0_20px_60px_rgba(80,57,20,0.12)] backdrop-blur-2xl sm:p-6">
 
           {/* Logo & Header */}
           <div className="text-center mb-5">
@@ -126,7 +126,7 @@ function Login() {
             <p className="text-gray-500 text-sm">Sign in to explore jewellery made for every occasion.</p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-white/70 bg-white/55 p-4 shadow-[0_20px_60px_rgba(80,57,20,0.12)] backdrop-blur-2xl sm:p-5">
+          <form onSubmit={handleSubmit} className="space-y-4">
 
             {/* Email/Mobile */}
             <div>
