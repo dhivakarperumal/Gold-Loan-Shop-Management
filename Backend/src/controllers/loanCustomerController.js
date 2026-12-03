@@ -12,6 +12,7 @@ const {
 } = require('../modules/loanCustomerModule');
 const { parseDateRange } = require('../utils/dateRange');
 const {
+  getAvailableLoanCustomerPhotoReference,
   getLoanCustomerDocumentPath,
   getLoanCustomerPhotoPath,
   isValidLoanCustomerDocument,
@@ -111,7 +112,11 @@ async function getCustomers(req, res, next) {
   const range = parseDateRange(req.query);
   if (range.error) return res.status(400).json({ message: range.error });
   try {
-    return res.json(await listLoanCustomers(String(req.query.search || '').trim(), range));
+    const customers = await listLoanCustomers(String(req.query.search || '').trim(), range);
+    return res.json(customers.map((customer) => ({
+      ...customer,
+      photo_url: getAvailableLoanCustomerPhotoReference(customer.photo_url)
+    })));
   } catch (error) {
     return next(error);
   }
@@ -122,7 +127,10 @@ async function getCustomerById(req, res, next) {
   try {
     const customer = await getLoanCustomerById(req.params.id);
     if (!customer) return res.status(404).json({ message: 'Customer not found' });
-    return res.json(customer);
+    return res.json({
+      ...customer,
+      photo_url: getAvailableLoanCustomerPhotoReference(customer.photo_url)
+    });
   } catch (error) {
     return next(error);
   }
