@@ -12,3 +12,9 @@ private_uploads/loan-customer-documents/*
 !private_uploads/loan-customer-documents/.gitkeep
 private_uploads/kyc/*
 !private_uploads/kyc/.gitkeep
+uploads/.private/loan-customers/*
+!uploads/.private/loan-customers/.gitkeep
+uploads/.private/loan-customer-documents/*
+!uploads/.private/loan-customer-documents/.gitkeep
+uploads/.private/kyc/*
+!uploads/.private/kyc/.gitkeep

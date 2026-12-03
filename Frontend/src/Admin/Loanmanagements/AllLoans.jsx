@@ -9,6 +9,7 @@ import StatCardGrid from "../Components/StatCardGrid";
 import { isLoanReviewDue } from "./loanPolicy";
 import { formatCurrency } from "../../utils/currency";
 import useAdminCachedList, { invalidateAdminListCache } from "../useAdminCachedList";
+import LoanStickerPrintModal from "./LoanStickerPrintModal";
 
 const rateText = (value) => {
   if (value == null || value === "") return "—";
@@ -52,6 +53,7 @@ export default function AllLoans() {
   const [statusFilter, setStatusFilter] = useState("All");
   const [viewMode, setViewMode] = useState("table");
   const [currentPage, setCurrentPage] = useState(1);
+  const [stickerPrintOpen, setStickerPrintOpen] = useState(false);
   const pageSize = 10;
   const now = new Date();
   const todayUtc = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
@@ -253,9 +255,9 @@ export default function AllLoans() {
         </section>
       )}
 
-      <section aria-label="Loan list controls" className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_2px_10px_rgba(15,23,42,0.04)] sm:flex-row sm:items-center sm:justify-between sm:p-4">
+      <section aria-label="Loan list controls" className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_2px_10px_rgba(15,23,42,0.04)] sm:flex-row sm:items-center sm:justify-between sm:p-4 xl:flex-nowrap">
        
-        <label className="relative min-w-0 sm:w-1/3 sm:min-w-[280px] sm:flex-none">
+        <label className="relative min-w-0 sm:w-1/3 sm:min-w-[280px] sm:flex-none xl:w-auto xl:flex-1">
           <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
           <span className="sr-only">Search loans</span>
           <input type="search" placeholder="Search loans by number, customer..." value={searchTerm} onChange={(event) => { setSearchTerm(event.target.value); setCurrentPage(1); }}
@@ -263,10 +265,10 @@ export default function AllLoans() {
         </label>
 
         
-        <div className="flex flex-wrap items-center justify-between gap-2 sm:ml-auto sm:justify-start sm:gap-3">
-          <div> <DateRangeFilter onApply={(range) => { setCurrentPage(1); setDateRange(range); }} /></div>
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:ml-auto sm:justify-start sm:gap-3 xl:ml-0 xl:flex-nowrap xl:gap-2">
+          <div className="shrink-0"> <DateRangeFilter compact onApply={(range) => { setCurrentPage(1); setDateRange(range); }} /></div>
           <select aria-label="Filter loans by status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setCurrentPage(1); }}
-            className="min-w-[142px] rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 text-sm font-semibold text-slate-600 outline-none transition hover:border-slate-300 focus:border-[#008577] focus:ring-4 focus:ring-emerald-700/10">
+            className="w-[190px] min-w-[142px] shrink-0 rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 text-sm font-semibold text-slate-600 outline-none transition hover:border-slate-300 focus:border-[#008577] focus:ring-4 focus:ring-emerald-700/10">
             <option value="All">Select Status</option>
             {["Active", "Suspended", "Awaiting Gold Release", "Inactive", "Completed", "Pending"].map((status) => <option key={status} value={status}>{status}</option>)}
           </select>
@@ -274,7 +276,8 @@ export default function AllLoans() {
             <button type="button" onClick={() => setViewMode("table")} aria-label="List view" aria-pressed={viewMode === "table"} className={`rounded-lg p-2.5 transition-all ${viewMode === "table" ? "bg-[#064A41] text-white shadow-sm" : "text-slate-400 hover:text-slate-700"}`}><FiList size={17} /></button>
             <button type="button" onClick={() => setViewMode("grid")} aria-label="Card view" aria-pressed={viewMode === "grid"} className={`rounded-lg p-2.5 transition-all ${viewMode === "grid" ? "bg-[#064A41] text-white shadow-sm" : "text-slate-400 hover:text-slate-700"}`}><FiGrid size={17} /></button>
           </div>
-          <Link to="/admin/loans/createloan" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#064A41] px-4 py-3 text-sm font-bold text-white shadow-md shadow-emerald-950/15 transition hover:-translate-y-0.5 hover:bg-[#087263] focus:outline-none focus:ring-4 focus:ring-emerald-700/20"><FiPlus size={16} /> Create Loan</Link>
+          <button type="button" onClick={() => setStickerPrintOpen(true)} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-[#064A41] bg-[#064A41] px-3 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#087263] focus:outline-none focus:ring-4 focus:ring-emerald-700/15"><FiPrinter size={16} /> Loan Sticker Print</button>
+          <Link to="/admin/loans/createloan" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#064A41] px-3 py-3 text-sm font-bold text-white shadow-md shadow-emerald-950/15 transition hover:-translate-y-0.5 hover:bg-[#087263] focus:outline-none focus:ring-4 focus:ring-emerald-700/20"><FiPlus size={16} /> Create Loan</Link>
         </div>
          
 
@@ -380,6 +383,7 @@ export default function AllLoans() {
           </div>
         </nav>
       )}
+      {stickerPrintOpen && <LoanStickerPrintModal onClose={() => setStickerPrintOpen(false)} />}
     </main>
   );
 }
