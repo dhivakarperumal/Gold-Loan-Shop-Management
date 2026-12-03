@@ -365,7 +365,7 @@ test('take-order bills record the collected amount and payment method atomically
   }
 });
 
-test('take-order Exchange Gold credit reduces the total and remaining balance', async () => {
+test('take-order Exchange Gold collection uses the server-calculated remaining balance', async () => {
   const originalGetConnection = pool.getConnection;
   const originalExecute = pool.execute;
   const insertValues = [];
@@ -380,9 +380,11 @@ test('take-order Exchange Gold credit reduces the total and remaining balance', 
       total_price: 2400
     }]),
     sub_total: 2400,
+    gst_included: true,
+    gst_rate: 10,
     discount_amount: 100,
-    gst_amount: 230,
-    total_amount: 2530,
+    gst_amount: 240,
+    total_amount: 2540,
     advance_amount: 500
   };
   pool.getConnection = async () => ({
@@ -396,7 +398,7 @@ test('take-order Exchange Gold credit reduces the total and remaining balance', 
         return [{ insertId: 43 }];
       }
       if (query.startsWith('UPDATE tack_orders')) {
-        assert.deepEqual(values, [500, 1920, 'Partial', 7]);
+        assert.deepEqual(values, [2420, 0, 'Paid', 7]);
         return [{ affectedRows: 1 }];
       }
       throw new Error(`Unexpected take-order billing query: ${query}`);
@@ -422,16 +424,18 @@ test('take-order Exchange Gold credit reduces the total and remaining balance', 
   try {
     const result = await createBillingFromTackOrder(7, {
       payment_type: 'EXCHANGE_GOLD',
+      collected_amount: 1920.01,
+      collect_remaining: true,
       exchanges: [{ product_name: 'Gold exchange item', credit_amount: 100 }]
     });
     const savedExchanges = JSON.parse(insertValues[3]);
     assert.equal(insertValues[4], 'EXCHANGE_GOLD');
     assert.equal(insertValues[8], 220);
     assert.equal(insertValues[9], 2420);
-    assert.equal(insertValues[10], 500);
-    assert.equal(insertValues[11], 1920);
+    assert.equal(insertValues[10], 2420);
+    assert.equal(insertValues[11], 0);
     assert.equal(savedExchanges[0].credit_amount, 100);
-    assert.equal(result.bill.balance_due, 1920);
+    assert.equal(result.bill.balance_due, 0);
   } finally {
     pool.getConnection = originalGetConnection;
     pool.execute = originalExecute;

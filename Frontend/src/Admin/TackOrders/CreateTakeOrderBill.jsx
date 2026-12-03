@@ -56,6 +56,15 @@ function roundMoney(value) {
   return roundCurrency(value);
 }
 
+function roundWeight(value) {
+  return Math.round((value + Number.EPSILON) * 1000) / 1000;
+}
+
+function normalizeExchangeRate(value) {
+  const rate = Number(value);
+  return Number.isFinite(rate) ? roundMoney(rate) : rate;
+}
+
 function moneyValue(value) {
   const number = Number(value);
   return Number.isFinite(number) ? roundCurrency(number) : 0;
@@ -69,10 +78,10 @@ function ExchangeFields({ item, index, categories, rates, onChange, onCategoryCh
   const selectedRate = findRate(rates, item.metal_type, item.purity);
   const rateUnit = selectedRate?.rate_unit || (item.metal_type === "Diamond" ? "carat" : "gram");
   const dailyRate = Number(selectedRate?.rate_per_unit ?? selectedRate?.rate_per_gram) || 0;
-  const enteredRate = item.rate_per_unit === "" ? dailyRate : Number(item.rate_per_unit) || 0;
+  const enteredRate = normalizeExchangeRate(item.rate_per_unit === "" ? dailyRate : Number(item.rate_per_unit) || 0);
   const weight = Number(item.weight) || 0;
   const wastageWeight = Number(item.wastage_weight) || 0;
-  const netWeight = Math.round(Math.max(0, weight - wastageWeight) * 1000) / 1000;
+  const netWeight = roundWeight(Math.max(0, weight - wastageWeight));
   const amount = roundMoney(netWeight * enteredRate);
   const metalTypes = [...new Set(rates.map((rate) => rate.metal_type))];
 
@@ -269,10 +278,10 @@ export default function CreateTakeOrderBill() {
   const exchangeCredit = useMemo(() => exchanges.reduce((sum, item) => {
     const rate = findRate(rates, item.metal_type, item.purity);
     const currentRate = Number(rate?.rate_per_unit ?? rate?.rate_per_gram) || 0;
-    const enteredRate = item.rate_per_unit === "" ? currentRate : Number(item.rate_per_unit) || 0;
-    const weight = Number(item.weight) || 0;
-    const wastage = Number(item.wastage_weight) || 0;
-    const netWeight = Math.max(0, weight - wastage);
+    const enteredRate = normalizeExchangeRate(item.rate_per_unit === "" ? currentRate : Number(item.rate_per_unit) || 0);
+    const weight = roundWeight(Number(item.weight) || 0);
+    const wastage = roundWeight(Number(item.wastage_weight) || 0);
+    const netWeight = roundWeight(Math.max(0, weight - wastage));
     return sum + roundMoney(netWeight * enteredRate);
   }, 0), [exchanges, rates]);
   const exchangeSubtotal = Math.max(0, taxableSubtotal - exchangeCredit);
@@ -301,11 +310,11 @@ export default function CreateTakeOrderBill() {
     exchanges.length === 0
     || exchanges.some((item) => {
       const currentRate = findRate(rates, item.metal_type, item.purity);
-      const rate = item.rate_per_unit === ""
+      const rate = normalizeExchangeRate(item.rate_per_unit === ""
         ? Number(currentRate?.rate_per_unit ?? currentRate?.rate_per_gram)
-        : Number(item.rate_per_unit);
-      const weight = Number(item.weight);
-      const wastage = Number(item.wastage_weight || 0);
+        : item.rate_per_unit);
+      const weight = roundWeight(Number(item.weight));
+      const wastage = roundWeight(Number(item.wastage_weight || 0));
       return !item.category.trim()
         || !Number.isFinite(weight)
         || weight <= 0
@@ -369,7 +378,8 @@ export default function CreateTakeOrderBill() {
     try {
       const payload = {
         payment_type: paymentType,
-        collected_amount: collectedAmount,
+        collected_amount: collectedAmountInput == null ? null : collectedAmount,
+        collect_remaining: collectedAmountInput == null,
         payment_method: paymentMethod,
         exchanges: paymentType === "EXCHANGE_GOLD"
           ? exchanges.map((item) => ({
@@ -377,12 +387,12 @@ export default function CreateTakeOrderBill() {
             category: item.category,
             metal_type: item.metal_type,
             purity: item.purity,
-            weight: Number(item.weight),
-            wastage_weight: Number(item.wastage_weight || 0),
-            rate_per_unit: item.rate_per_unit === ""
+            weight: roundWeight(Number(item.weight)),
+            wastage_weight: roundWeight(Number(item.wastage_weight || 0)),
+            rate_per_unit: normalizeExchangeRate(item.rate_per_unit === ""
               ? Number(findRate(rates, item.metal_type, item.purity)?.rate_per_unit
                 ?? findRate(rates, item.metal_type, item.purity)?.rate_per_gram)
-              : Number(item.rate_per_unit)
+              : item.rate_per_unit)
           }))
           : []
       };

@@ -357,11 +357,12 @@ function billingFromTackOrder(order, billingOptions = {}) {
     if (exchangeCredit <= 0 || exchangeCredit > taxableSubtotal) {
       throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Exchange credit cannot exceed the discounted product subtotal.');
     }
-    const gstRate = taxableSubtotal > 0
-      ? Math.round((gstAmount / taxableSubtotal) * 10000) / 100
-      : 0;
+    const gstRate = order.gst_included ? Number(order.gst_rate) : 0;
+    if (!Number.isFinite(gstRate) || gstRate < 0 || gstRate > 100) {
+      throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Take order GST details are invalid.');
+    }
     const adjustedSubtotal = taxableSubtotal - exchangeCredit;
-    billedGst = Math.round((adjustedSubtotal * gstRate) + Number.EPSILON) / 100;
+    billedGst = Math.round((adjustedSubtotal * gstRate / 100 + Number.EPSILON) * 100) / 100;
     billedTotal = Math.round((adjustedSubtotal + billedGst + Number.EPSILON) * 100) / 100;
     if (advancePaid > billedTotal) {
       throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Exchange credit cannot exceed the remaining balance after the advance.');
@@ -371,8 +372,10 @@ function billingFromTackOrder(order, billingOptions = {}) {
   if (!Number.isFinite(collectedAmount) || collectedAmount < 0 || collectedAmount > 9999999999.99) {
     throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Collected amount must be a valid non-negative amount.');
   }
-  const roundedCollectedAmount = Math.round((collectedAmount + Number.EPSILON) * 100) / 100;
   const remainingBeforeCollection = Math.max(0, billedTotal - advancePaid);
+  const roundedCollectedAmount = billingOptions?.collect_remaining === true
+    ? Math.round((remainingBeforeCollection + Number.EPSILON) * 100) / 100
+    : Math.round((collectedAmount + Number.EPSILON) * 100) / 100;
   if (roundedCollectedAmount > remainingBeforeCollection) {
     throw orderBillingError('TACK_ORDER_BILL_DATA_INVALID', 'Collected amount cannot exceed the remaining balance after the advance.');
   }
@@ -407,7 +410,7 @@ async function createBillingFromTackOrder(orderId, billingOptions) {
   try {
     await connection.beginTransaction();
     const [orders] = await connection.execute(
-      'SELECT id, order_status, customer, items, sub_total, discount_amount, gst_amount, total_amount, advance_amount FROM tack_orders WHERE id = ? FOR UPDATE',
+      'SELECT id, order_status, customer, items, sub_total, gst_included, gst_rate, discount_amount, gst_amount, total_amount, advance_amount FROM tack_orders WHERE id = ? FOR UPDATE',
       [orderId]
     );
     if (!orders.length) {

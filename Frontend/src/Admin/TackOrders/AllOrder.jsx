@@ -64,12 +64,16 @@ function getOrderDateKey(value) {
 }
 
 function getPaymentStatus(order) {
+  const hasBalance = order.balance_due != null && order.balance_due !== "";
+  const balance = Number(order.balance_due);
+  if (hasBalance && Number.isFinite(balance)) {
+    if (balance <= 0) return "PAID";
+    const total = Number(order.total_amount);
+    if (Number.isFinite(total) && balance < total) return "PARTIAL";
+    return Number(order.paid_amount) > 0 ? "PARTIAL" : "UNPAID";
+  }
   if (order.payment_status === "Paid") return "PAID";
   if (order.payment_status === "Partial") return "PARTIAL";
-  const balance = Number(order.balance_due);
-  if (Number.isFinite(balance) && balance <= 0) return "PAID";
-  const total = Number(order.total_amount);
-  if (Number.isFinite(balance) && Number.isFinite(total) && balance < total) return "PARTIAL";
   return Number(order.advance_amount) > 0 ? "PARTIAL" : "UNPAID";
 }
 
@@ -150,6 +154,8 @@ async function printTackOrder(order) {
   const shopPhone = escapeHtml(receiptSettings.phone);
   const shopEmail = escapeHtml(receiptSettings.email);
   const date = order.created_at ? new Date(order.created_at).toLocaleDateString("en-IN") : "—";
+  const paymentStatus = getPaymentStatus(order);
+  const paymentStatusLabel = paymentStatus === "PAID" ? "Paid" : paymentStatus === "PARTIAL" ? "Partial" : "Pending";
 
   try {
     printWindow.document.open();
@@ -201,7 +207,7 @@ async function printTackOrder(order) {
             <p>Order ID: <strong>${escapeHtml(order.order_no || "—")}</strong></p>
             <div class="invoice-meta-right">
               <p>Date: ${escapeHtml(date)}</p>
-              <p>Payment: ${escapeHtml(order.payment_status || "Pending")}</p>
+              <p>Payment: ${escapeHtml(paymentStatusLabel)}</p>
               <p>Status: ${escapeHtml(getOrderStatus(order))}</p>
             </div>
           </div>
@@ -546,7 +552,8 @@ export default function AllTackOrders() {
                 .join(", ");
               const itemCount = order.items.reduce((total, item) => total + Number(item.quantity || 0), 0);
               const orderStatus = order.order_status || "Order Placed";
-              const paymentStatus = order.payment_status || "Pending";
+              const paymentStatus = getPaymentStatus(order);
+              const paymentStatusLabel = paymentStatus === "PAID" ? "Paid" : paymentStatus === "PARTIAL" ? "Partial" : "Pending";
               const paidAmount = Number.isFinite(Number(order.paid_amount))
                 ? Number(order.paid_amount)
                 : Math.max(0, Number(order.total_amount) - Number(order.balance_due));
@@ -744,9 +751,9 @@ export default function AllTackOrders() {
                         </option>
                       </CustomSelect>
                       <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${
-                        paymentStatus === "Paid" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
+                        paymentStatus === "PAID" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
                       }`}>
-                        Payment: {paymentStatus}
+                        Payment: {paymentStatusLabel}
                       </span>
                       <div className="flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-slate-600 shadow-sm">
                         <FiCalendar aria-hidden="true" />

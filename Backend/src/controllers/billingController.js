@@ -347,6 +347,7 @@ async function postOrderBill(req, res, next) {
   if (!PAYMENT_TYPES.has(paymentType)) {
     return res.status(400).json({ message: 'Select a valid payment type.' });
   }
+  const collectRemaining = body.collect_remaining === true;
   const collectedAmount = body.collected_amount == null || body.collected_amount === ''
     ? 0
     : Number(body.collected_amount);
@@ -354,7 +355,7 @@ async function postOrderBill(req, res, next) {
     return res.status(400).json({ message: 'Collected amount must be a valid non-negative amount.' });
   }
   const paymentMethod = body.payment_method == null || body.payment_method === ''
-    ? (collectedAmount > 0 ? 'Cash' : 'Not specified')
+    ? (collectRemaining || collectedAmount > 0 ? 'Cash' : 'Not specified')
     : body.payment_method;
   if ((collectedAmount > 0 || paymentMethod !== 'Not specified') && !PAYMENT_METHODS.has(paymentMethod)) {
     return res.status(400).json({ message: 'Select a valid payment method.' });
@@ -382,6 +383,7 @@ async function postOrderBill(req, res, next) {
     const result = await createBillingFromTackOrder(id, {
       payment_type: paymentType,
       collected_amount: collectedAmount,
+      collect_remaining: collectRemaining,
       payment_method: paymentMethod,
       exchanges
     });
