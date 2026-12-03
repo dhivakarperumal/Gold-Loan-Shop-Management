@@ -74,6 +74,7 @@ test('applies the saved late-payment rate only after maturity and reports it sep
   assert.equal(preview.regular_interest, 11000);
   assert.equal(preview.late_payment_fee, 1500);
   assert.equal(preview.accrued_interest, 12500);
+  assert.equal(preview.minimum_payment, 12500);
   assert.equal(preview.total_due, 62500);
 });
 
@@ -107,6 +108,104 @@ test('allocates payment to accrued interest first and reduces principal with the
     interestPaid: 11000,
     principalPaid: 30000,
     principalAfter: 20000
+  });
+});
+
+test('allows renewal at the interest-and-fee minimum and fully settles at total due', () => {
+  const preview = {
+    current_principal: 134100,
+    accrued_interest: 32095,
+    minimum_payment: 32095,
+    total_due: 166195
+  };
+
+  assert.deepEqual(allocateRenewalPayment(preview, preview.minimum_payment), {
+    paymentAmount: 32095,
+    interestPaid: 32095,
+    principalPaid: 0,
+    principalAfter: 134100
+  });
+  assert.deepEqual(allocateRenewalPayment(preview, preview.total_due), {
+    paymentAmount: 166195,
+    interestPaid: 32095,
+    principalPaid: 134100,
+    principalAfter: 0
+  });
+});
+
+test('rounds a legacy fractional balance so the displayed whole-rupee payoff is accepted', () => {
+  const loan = {
+    principal_amount: '65.99',
+    outstanding_principal: '65.99',
+    interest_calculation_start_date: '2026-12-03',
+    maturity_date: '2027-01-03',
+    interest_type: 'simple',
+    interest_rate: '0.0000',
+    interest_frequency: 'monthly',
+    grace_period_days: 0,
+    interest_free_days: 0
+  };
+  const preview = makeRenewalPreview(loan, '2026-12-03');
+
+  assert.equal(preview.current_principal, 66);
+  assert.equal(preview.total_due, 66);
+  assert.deepEqual(allocateRenewalPayment(preview, 66), {
+    paymentAmount: 66,
+    interestPaid: 0,
+    principalPaid: 66,
+    principalAfter: 0
+  });
+});
+
+test('accepts and fully settles the displayed rounded total when the stored due has paise', () => {
+  const loan = {
+    principal_amount: '135699.55',
+    outstanding_principal: '135699.55',
+    interest_calculation_start_date: '2026-11-03',
+    maturity_date: '2027-01-03',
+    interest_type: 'fixed',
+    fixed_interest_amount: '27228.00',
+    interest_rate: '0.0000',
+    interest_frequency: 'monthly',
+    grace_period_days: 0,
+    interest_free_days: 0
+  };
+  const preview = makeRenewalPreview(loan, '2026-12-03');
+
+  assert.equal(Number(loan.outstanding_principal) + Number(loan.fixed_interest_amount), 162927.55);
+  assert.equal(preview.current_principal + preview.accrued_interest, 162928);
+  assert.equal(preview.total_due, 162928);
+  assert.deepEqual(allocateRenewalPayment(preview, 162928), {
+    paymentAmount: 162928,
+    interestPaid: 27228,
+    principalPaid: 135700,
+    principalAfter: 0
+  });
+});
+
+test('allows accrued interest to be paid when a legacy sub-rupee principal rounds to zero', () => {
+  const loan = {
+    principal_amount: '0.49',
+    outstanding_principal: '0.49',
+    interest_calculation_start_date: '2026-11-03',
+    maturity_date: '2027-12-03',
+    interest_type: 'fixed',
+    fixed_interest_amount: '10.00',
+    interest_rate: '0.0000',
+    interest_frequency: 'monthly',
+    grace_period_days: 0,
+    interest_free_days: 0
+  };
+  const preview = makeRenewalPreview(loan, '2026-12-03');
+
+  assert.equal(preview.current_principal, 0);
+  assert.equal(preview.accrued_interest, 10);
+  assert.equal(preview.total_due, 10);
+  assert.deepEqual(allocateRenewalPayment(preview, 10), {
+    paymentAmount: 10,
+    interestPaid: 10,
+    principalPaid: 0,
+    principalAfter: 0
   });
 });
 

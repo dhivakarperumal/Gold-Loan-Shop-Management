@@ -352,6 +352,7 @@ export default function GoldRelease() {
       const { data } = await api.post(`/loans/${id}/gold-release`, formData);
       setDetails(data);
       toast.success("Gold release recorded. The loan is now completed.");
+      navigate(`/admin/loans/completeloan/${id}`);
     } catch (error) {
       console.error("Failed to record gold release:", error);
       toast.error(error.response?.data?.message || "Could not record gold release.");
@@ -511,9 +512,12 @@ export default function GoldRelease() {
           loan={releaseModalLoan}
           completionPage={completionPage}
           onClose={() => setReleaseModalLoan(null)}
-          onReleased={(updatedLoan) => setLoans((current) => completionPage
-            ? current.map((item) => item.id === updatedLoan.id ? { ...item, ...updatedLoan } : item)
-            : current.filter((item) => item.id !== updatedLoan.id))}
+          onReleased={(updatedLoan) => {
+            setLoans((current) => completionPage
+              ? current.map((item) => item.id === updatedLoan.id ? { ...item, ...updatedLoan } : item)
+              : current.filter((item) => item.id !== updatedLoan.id));
+            if (!completionPage) navigate(`/admin/loans/completeloan/${updatedLoan.id}`);
+          }}
         />}
       </main>
     );

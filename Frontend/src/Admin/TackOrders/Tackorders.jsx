@@ -3,28 +3,28 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useOutletContext } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import api from "../../api";
-import { formatCurrency } from "../../utils/currency";
+import { formatCurrency, roundCurrency } from "../../utils/currency";
 import { calculatePriceForNetWeight } from "../../utils/productPricing";
 import { getProductImageUrl } from "../../Components/Home/productDisplay";
 import { FiArrowLeft, FiBox, FiMinus, FiPlus, FiSearch, FiTrash2, FiUser } from "react-icons/fi";
 
 function calculateOrderTotals(cart, gstIncluded, gstRate, discountType, discountValue) {
-  const subtotal = cart.reduce(
+  const subtotal = roundCurrency(cart.reduce(
     (total, item) => total + Number(item.total_price ?? Number(item.price || 0) * Number(item.quantity || 0)),
     0
-  );
+  ));
   const gstPercent = Math.min(100, Math.max(0, Number(gstRate) || 0));
-  const gstAmount = gstIncluded ? subtotal * gstPercent / 100 : 0;
+  const gstAmount = gstIncluded ? roundCurrency(subtotal * gstPercent / 100) : 0;
   const requestedDiscount = Math.max(0, Number(discountValue) || 0);
-  const discount = Math.min(
+  const discount = roundCurrency(Math.min(
     subtotal,
     discountType === "Percent" ? subtotal * Math.min(requestedDiscount, 100) / 100 : requestedDiscount
-  );
+  ));
   return {
     subtotal,
     gstAmount,
     discount,
-    total: Math.max(0, subtotal + gstAmount - discount)
+    total: Math.max(0, roundCurrency(subtotal + gstAmount - discount))
   };
 }
 
@@ -253,7 +253,7 @@ function OrderSummary({
                   type="number"
                   min="0"
                   max="100"
-                  step="0.01"
+                  step={discountType === "Percent" ? "0.01" : "1"}
                   value={gstRate}
                   onChange={(event) => setGstRate(event.target.value)}
                   className="w-20 rounded-lg border border-white/15 bg-white/10 px-2 py-1.5 text-right font-bold text-white outline-none focus:border-orange-400"
@@ -297,7 +297,7 @@ function OrderSummary({
                   type="number"
                   min="0"
                   max={discountType === "Percent" ? "100" : undefined}
-                  step="0.01"
+                  step="1"
                   value={discountValue}
                   onChange={(event) => setDiscountValue(event.target.value)}
                   aria-label={discountType === "Percent" ? "Discount percentage" : "Discount amount"}

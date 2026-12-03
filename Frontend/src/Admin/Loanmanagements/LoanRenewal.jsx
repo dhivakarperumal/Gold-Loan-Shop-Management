@@ -4,7 +4,7 @@ import { FiAlertCircle, FiArrowLeft, FiCalendar, FiCheckCircle, FiChevronRight, 
 import { toast } from "react-hot-toast";
 import api, { getPrivateFile } from "../../api";
 import { isLoanReviewDue, loanReviewDate } from "./loanPolicy";
-import { formatCurrency as money } from "../../utils/currency";
+import { formatCurrency as money, roundCurrency } from "../../utils/currency";
 import DateRangeFilter from "../Components/DateRangeFilter";
 import StatCardGrid from "../Components/StatCardGrid";
 
@@ -22,6 +22,20 @@ function rateText(value) {
   return Number.isFinite(rate) ? `${rate.toFixed(2)}%` : "—";
 }
 
+function payableAmountFor(preview) {
+  const totalDue = Number(preview?.total_due);
+  return Number.isFinite(totalDue) && totalDue > 0
+    ? String(roundCurrency(totalDue))
+    : "";
+}
+
+function wholeRupeeInput(value) {
+  const amount = Number(value);
+  return value === "" || !Number.isFinite(amount)
+    ? value
+    : String(roundCurrency(amount));
+}
+
 function localDateKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
@@ -36,6 +50,7 @@ function Info({ label, value }) {
 }
 
 export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
+  const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [fundAccounts, setFundAccounts] = useState([]);
   const [accountId, setAccountId] = useState("");
@@ -57,6 +72,7 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
       if (!active) return;
       const activeAccounts = accountsResponse.data.filter((account) => account.is_active);
       setData(renewalResponse.data);
+      setPaymentAmount(payableAmountFor(renewalResponse.data?.preview));
       setFundAccounts(activeAccounts);
       setAccountId(String(activeAccounts[0]?.id || ""));
       setLoadError("");
@@ -74,23 +90,29 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
 
   const loan = data?.loan;
   const preview = data?.preview;
+  useEffect(() => {
+    if (data?.loan?.release_status === "Pending Release" && Number(data?.preview?.total_due) === 0) {
+      navigate(`/admin/loans/goldrelease/${loanRow.id}`);
+    }
+  }, [data, loanRow.id, navigate]);
+
   const amount = Number(paymentAmount);
-  const amountInCents = Math.round(amount * 100);
-  const totalDueInCents = Math.round(Number(preview?.total_due || 0) * 100);
-  const minimumPaymentInCents = Math.round(Number(preview?.minimum_payment || 0) * 100);
+  const amountInRupees = roundCurrency(amount);
+  const totalDueInRupees = roundCurrency(Number(preview?.total_due || 0));
+  const minimumPaymentInRupees = roundCurrency(Number(preview?.minimum_payment || 0));
   const principalReduction = preview && Number.isFinite(amount)
-    ? Math.max(0, Math.min(preview.current_principal, amount - preview.accrued_interest))
+    ? Math.max(0, Math.min(preview.current_principal, amountInRupees - preview.accrued_interest))
     : 0;
   const canPay = Boolean(
     loan
     && preview
     && loan.loan_status === "Active"
-    && preview.current_principal > 0
+    && preview.total_due > 0
     && accountId
     && Number.isFinite(amount)
-    && amountInCents > 0
-    && amountInCents >= minimumPaymentInCents
-    && amountInCents <= totalDueInCents
+    && amountInRupees > 0
+    && amountInRupees >= minimumPaymentInRupees
+    && amountInRupees <= totalDueInRupees
   );
 
   const submitPayment = async (event) => {
@@ -99,17 +121,17 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
     setSaving(true);
     try {
       const { data: updatedData } = await api.post(`/loans/${loanRow.id}/renewal`, {
-        payment_amount: amount,
+        payment_amount: amountInRupees,
         account_id: accountId,
         payment_method: paymentMethod,
         reference_number: referenceNumber.trim(),
         idempotency_key: crypto.randomUUID()
       });
       setData(updatedData);
-      setPaymentAmount("");
+      setPaymentAmount(payableAmountFor(updatedData?.preview));
       setReferenceNumber("");
       onLoanUpdated(updatedData.loan);
-      toast.success(updatedData.preview.current_principal === 0
+      toast.success(Number(updatedData.loan?.outstanding_principal ?? updatedData.preview?.current_principal) === 0
         ? "Loan paid in full. Complete and record the gold release."
         : `Payment recorded. Loan renewed through ${dateText(updatedData.loan.maturity_date)}.`);
     } catch (error) {
@@ -151,19 +173,13 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
                   <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold text-slate-800"><span>Total due</span><span>{money(preview.total_due)}</span></div>
                   <p className="pt-1 text-[11px] leading-relaxed text-slate-500">Overdue extra interest uses the loan&apos;s saved late-payment rate. Total due is principal plus accrued interest and overdue charges; processing and other charges are not included.</p>
                 </div>
-                {preview.current_principal > 0 ? (
+                {preview.total_due > 0 ? (
                   <form onSubmit={submitPayment} className="space-y-3">
                     <label className="block text-sm font-semibold text-slate-700">Payable amount
                       <span className="mt-1.5 flex min-h-12 items-center rounded-xl border border-slate-200 bg-white px-3 focus-within:border-[#008577] focus-within:ring-4 focus-within:ring-emerald-700/10">
                         <span className="mr-2 text-slate-400">₹</span>
-                        <input type="number" inputMode="decimal" min="0.01" max={totalDueInCents / 100} step="0.01" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} disabled={loan.loan_status !== "Active" || saving} placeholder="Enter amount received" className="w-full border-0 bg-transparent text-sm font-bold text-slate-800 outline-none" />
+                        <input type="number" inputMode="decimal" min="1" max={totalDueInRupees} step="any" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} onBlur={(event) => setPaymentAmount(wholeRupeeInput(event.currentTarget.value))} disabled={loan.loan_status !== "Active" || saving} placeholder="Enter amount received" className="w-full border-0 bg-transparent text-sm font-bold text-slate-800 outline-none" />
                       </span>
-                    </label>
-                    <label className="block text-sm font-semibold text-slate-700">Deposit account
-                      <select required value={accountId} onChange={(event) => setAccountId(event.target.value)} disabled={saving || !fundAccounts.length} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 outline-none focus:border-[#008577]">
-                        <option value="">Select account</option>
-                        {fundAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
-                      </select>
                     </label>
                     <label className="block text-sm font-semibold text-slate-700">Payment method
                       <select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} disabled={saving} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 outline-none focus:border-[#008577]">
@@ -174,7 +190,7 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
                       <input value={referenceNumber} onChange={(event) => setReferenceNumber(event.target.value)} maxLength={100} disabled={saving} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal text-slate-700 outline-none focus:border-[#008577]" />
                     </label>
                     {!fundAccounts.length && <p className="text-xs text-rose-600">No active fund accounts are available. Add or activate a fund account before recording this payment.</p>}
-                    <div className="rounded-xl border border-amber-100 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">Minimum interest payment: <strong>{money(preview.minimum_payment)}</strong>. Any extra payment reduces the principal; remaining balance earns interest at the saved rate for the next 11 months.</div>
+                    <div className="rounded-xl border border-amber-100 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">Minimum renewal payment (total interest and late fees): <strong>{money(preview.minimum_payment)}</strong>. Any extra payment reduces the principal; remaining balance earns interest at the saved rate for the next 11 months.</div>
                     {paymentAmount && Number.isFinite(amount) && amount > 0 && <div className="space-y-1 rounded-xl border border-emerald-100 bg-emerald-50/70 p-3 text-xs">
                       <p className="flex justify-between gap-2 text-slate-600"><span>Interest covered</span><strong>{money(Math.min(amount, preview.accrued_interest))}</strong></p>
                       <p className="flex justify-between gap-2 text-slate-600"><span>Principal reduction</span><strong>{money(principalReduction)}</strong></p>
@@ -183,6 +199,9 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
                     <button type="submit" disabled={!canPay || saving} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#064A41] px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#087263] disabled:cursor-not-allowed disabled:opacity-50">
                       {saving ? "Saving payment..." : <><FiRefreshCw /> Record Payment &amp; Renew</>}
                     </button>
+                    {paymentAmount && amountInRupees < minimumPaymentInRupees && <p className="text-xs text-rose-600">Payment must cover total interest and late fees of {money(preview.minimum_payment)}.</p>}
+                    {paymentAmount && amountInRupees > totalDueInRupees && <p className="text-xs text-rose-600">Payment cannot exceed the total due of {money(preview.total_due)}.</p>}
+                    {fundAccounts.length > 0 && !accountId && <p className="text-xs text-rose-600">Select a deposit account to record this payment.</p>}
                     {loan.loan_status !== "Active" && <p className="text-center text-xs font-semibold text-slate-500">This loan is not active and cannot be renewed.</p>}
                   </form>
                 ) : <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
@@ -226,7 +245,10 @@ export default function LoanRenewal() {
     setLoading(true);
     const request = id
       ? api.get(`/loans/${id}/renewal`).then(({ data }) => {
-        if (active) setRenewalData(data);
+        if (active) {
+          setRenewalData(data);
+          setPaymentAmount(payableAmountFor(data?.preview));
+        }
       })
       : api.get("/loans", {
         params: { startDate: dateRange.startDate, endDate: dateRange.endDate }
@@ -250,6 +272,13 @@ export default function LoanRenewal() {
   }, [id, dateRange.startDate, dateRange.endDate]);
 
   const loan = renewalData?.loan;
+  useEffect(() => {
+    if (id && renewalData?.loan?.release_status === "Pending Release"
+      && Number(renewalData.preview?.total_due) === 0) {
+      navigate(`/admin/loans/goldrelease/${id}`);
+    }
+  }, [id, navigate, renewalData]);
+
   useEffect(() => {
     if (!id) return undefined;
     let active = true;
@@ -379,21 +408,22 @@ export default function LoanRenewal() {
 
   const amount = Number(paymentAmount);
   const preview = renewalData?.preview;
-  const amountInCents = Math.round(amount * 100);
-  const totalDueInCents = Math.round(Number(preview?.total_due || 0) * 100);
-  const minimumPaymentInCents = Math.round(Number(preview?.minimum_payment || 0) * 100);
+  const amountInRupees = roundCurrency(amount);
+  const totalDueInRupees = roundCurrency(Number(preview?.total_due || 0));
+  const minimumPaymentInRupees = roundCurrency(Number(preview?.minimum_payment || 0));
   const principalReduction = Number.isFinite(amount) && preview
-    ? Math.max(0, Math.min(preview.current_principal, amount - preview.accrued_interest))
+    ? Math.max(0, Math.min(preview.current_principal, amountInRupees - preview.accrued_interest))
     : 0;
   const canRenew = Boolean(
     loan
     && preview
-    && preview.current_principal > 0
+    && preview.total_due > 0
     && loan.loan_status === "Active"
+    && accountId
     && Number.isFinite(amount)
-    && amountInCents > 0
-    && amountInCents >= minimumPaymentInCents
-    && amountInCents <= totalDueInCents
+    && amountInRupees > 0
+    && amountInRupees >= minimumPaymentInRupees
+    && amountInRupees <= totalDueInRupees
   );
 
   const handleRenewal = async (event) => {
@@ -402,19 +432,18 @@ export default function LoanRenewal() {
     setSaving(true);
     try {
       const { data } = await api.post(`/loans/${id}/renewal`, {
-        payment_amount: amount,
+        payment_amount: amountInRupees,
         account_id: accountId,
         payment_method: paymentMethod,
         reference_number: referenceNumber.trim(),
         idempotency_key: crypto.randomUUID()
       });
       setRenewalData(data);
-      setPaymentAmount("");
+      setPaymentAmount(payableAmountFor(data?.preview));
       setReferenceNumber("");
-      if (data.preview.current_principal === 0) {
-        toast.success("Loan paid in full. Complete and record the gold release."          && Boolean(accountId)
-        );
-        navigate(`/admin/loans/completeloan/${id}`);
+      if (Number(data.loan?.outstanding_principal ?? data.preview?.current_principal) === 0) {
+        toast.success("Loan paid in full. Record the gold handover.");
+        navigate(`/admin/loans/goldrelease/${id}`);
       } else {
         toast.success(`Payment recorded. Loan renewed through ${dateText(data.loan.maturity_date)}.`);
       }
@@ -552,7 +581,12 @@ export default function LoanRenewal() {
         {paymentLoan && <LoanPaymentModal
           loan={paymentLoan}
           onClose={() => setPaymentLoan(null)}
-          onLoanUpdated={(updatedLoan) => setLoans((current) => current.map((item) => item.id === updatedLoan.id ? { ...item, ...updatedLoan } : item))}
+          onLoanUpdated={(updatedLoan) => {
+            const fullyPaid = Number(updatedLoan.outstanding_principal ?? updatedLoan.principal_amount) === 0;
+            setLoans((current) => fullyPaid
+              ? current.filter((item) => item.id !== updatedLoan.id)
+              : current.map((item) => item.id === updatedLoan.id ? { ...item, ...updatedLoan } : item));
+          }}
         />}
       </main>
     );
@@ -734,7 +768,7 @@ export default function LoanRenewal() {
               <p className="pt-1 text-[11px] leading-relaxed text-slate-500">Total due is current principal plus accrued interest. Processing and other charges are not included.</p>
             </div>
             <form onSubmit={handleRenewal} className="mt-4 space-y-3">
-              {preview.current_principal <= 0 ? (
+              {preview.total_due <= 0 ? (
                 <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
                   <p className="text-sm font-semibold text-emerald-900">This loan is paid in full. The loan remains open until its pledged gold is handed back and recorded.</p>
                   <Link to={`/admin/loans/goldrelease/${id}`} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#064A41] px-4 py-3 text-sm font-bold text-white hover:bg-[#087263]"><FiCheckCircle /> Continue to Gold Release</Link>
@@ -744,16 +778,9 @@ export default function LoanRenewal() {
               <label className="block text-sm font-semibold text-slate-700">Payable amount
                 <span className="mt-1.5 flex min-h-12 items-center rounded-xl border border-slate-200 bg-white px-3 focus-within:border-[#008577] focus-within:ring-4 focus-within:ring-emerald-700/10">
                   <span className="mr-2 text-slate-400">₹</span>
-                  <input type="number" inputMode="decimal" min="0.01" max={totalDueInCents / 100} step="0.01" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} disabled={!active || saving}
+                  <input type="number" inputMode="decimal" min="1" max={totalDueInRupees} step="any" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} onBlur={(event) => setPaymentAmount(wholeRupeeInput(event.currentTarget.value))} disabled={!active || saving}
                     placeholder="Enter amount received" className="w-full border-0 bg-transparent text-sm font-bold text-slate-800 outline-none" />
                 </span>
-              </label>
-              <label className="block text-sm font-semibold text-slate-700">Deposit account
-                <select value={accountId} onChange={(event) => setAccountId(event.target.value)} disabled={saving || fundAccounts.length === 0}
-                  className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 outline-none focus:border-[#008577]">
-                  <option value="">Select account</option>
-                  {fundAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
-                </select>
               </label>
               <label className="block text-sm font-semibold text-slate-700">Payment method
                 <select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} disabled={saving}
@@ -767,7 +794,7 @@ export default function LoanRenewal() {
               </label>
               {fundAccounts.length === 0 && <p className="text-xs text-rose-600">No active fund accounts are available. Add or activate a fund account before recording this payment.</p>}
               <div className="rounded-xl border border-amber-100 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
-                Minimum interest payment: <strong>{money(preview.minimum_payment)}</strong>. Any extra payment reduces the principal; remaining balance earns interest at the saved rate for the next 11 months.
+                Minimum renewal payment (total interest and late fees): <strong>{money(preview.minimum_payment)}</strong>. Any extra payment reduces the principal; remaining balance earns interest at the saved rate for the next 11 months.
               </div>
               {paymentAmount && Number.isFinite(amount) && amount > 0 && (
                 <div className="space-y-1 rounded-xl border border-emerald-100 bg-emerald-50/70 p-3 text-xs">
@@ -777,11 +804,12 @@ export default function LoanRenewal() {
                 </div>
               )}
               <button type="submit" disabled={!canRenew || saving} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#064A41] px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#087263] disabled:cursor-not-allowed disabled:opacity-50">
-                {saving ? "Saving payment..." : <><FiRefreshCw /> {preview.current_principal <= 0 ? "Renew Loan" : "Record Payment & Renew"}</>}
+                {saving ? "Saving payment..." : <><FiRefreshCw /> {preview.total_due <= 0 ? "Continue to Gold Release" : "Record Payment & Renew"}</>}
               </button>
               {!active && <p className="text-center text-xs font-semibold text-slate-500">This loan is not active and cannot be renewed.</p>}
-              {active && amountInCents > totalDueInCents && <p className="text-xs text-rose-600">Payment cannot exceed the total due.</p>}
-              {active && paymentAmount && amountInCents < minimumPaymentInCents && <p className="text-xs text-rose-600">Payment must cover the accrued interest before the loan can renew.</p>}
+              {active && paymentAmount && amountInRupees < minimumPaymentInRupees && <p className="text-xs text-rose-600">Payment must cover total interest and late fees of {money(preview.minimum_payment)} before the loan can renew.</p>}
+              {active && paymentAmount && amountInRupees > totalDueInRupees && <p className="text-xs text-rose-600">Payment cannot exceed the total due of {money(preview.total_due)}.</p>}
+              {active && fundAccounts.length > 0 && !accountId && <p className="text-xs text-rose-600">Select a deposit account to record this payment.</p>}
                 </>
               )}
             </form>

@@ -19,6 +19,7 @@ const {
   updateLoan
 } = require('../modules/loanModule');
 const { parseDateRange } = require('../utils/dateRange');
+const { roundMoney } = require('../utils/money');
 
 const { findGoldRateForPurity, getCurrentGoldRates } = require('../modules/goldRateModule');
 const fs = require('node:fs');
@@ -292,8 +293,10 @@ async function getLoanRenewalDetails(req, res, next) {
 
 async function postLoanRenewal(req, res, next) {
   if (!validId(req.params.id)) return res.status(400).json({ message: 'Loan ID is invalid' });
-  const amount = parseAmount(req.body?.payment_amount, 'Payment amount', { min: 0.01 });
-  if (amount.error) return res.status(400).json({ message: amount.error });
+  const parsedAmount = parseAmount(req.body?.payment_amount, 'Payment amount', { min: 0.01 });
+  if (parsedAmount.error) return res.status(400).json({ message: parsedAmount.error });
+  const paymentAmount = roundMoney(Number(parsedAmount.value));
+  if (paymentAmount < 1) return res.status(400).json({ message: 'Payment amount must be at least ₹1' });
   if (!validId(req.body?.account_id) || !PAYMENT_METHODS.has(req.body?.payment_method)) {
     return res.status(400).json({ message: 'Select a valid fund account and payment method' });
   }
@@ -308,7 +311,7 @@ async function postLoanRenewal(req, res, next) {
     : String(req.body.idempotency_key).trim();
   if (idempotencyKey.length > 150) return res.status(400).json({ message: 'Payment retry key is invalid' });
   try {
-    return res.json(await renewLoan(req.params.id, amount.value, req.adminUser.user_id, {
+    return res.json(await renewLoan(req.params.id, paymentAmount, req.adminUser.user_id, {
       account_id: req.body.account_id,
       payment_method: req.body.payment_method,
       reference_number: referenceNumber,

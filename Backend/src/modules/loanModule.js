@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const { pool } = require('../config/db');
 const { getAccountBalance, insertTransaction } = require('./fundModule');
 const { addDateRangeCondition } = require('../utils/dateRange');
+const { roundMoney } = require('../utils/money');
 
 const INTEREST_TYPES = [
   ['simple', 'Simple Interest'],
@@ -436,11 +437,11 @@ function calculateRenewalInterest(loan, periodStart, renewalDate, principal) {
   if (Number(loan.maximum_interest_amount) > 0) {
     interest = Math.min(interest, Number(loan.maximum_interest_amount));
   }
-  return Math.round(interest * 100) / 100;
+  return roundMoney(interest);
 }
 
 function makeRenewalPreview(loan, renewalDate) {
-  const principal = Number(loan.outstanding_principal ?? loan.principal_amount);
+  const principal = roundMoney(Number(loan.outstanding_principal ?? loan.principal_amount));
   const periodStartDate = asDateString(loan.interest_calculation_start_date);
   const maturityDate = asDateString(loan.maturity_date);
   const regularInterestEnd = maturityDate && maturityDate < renewalDate ? maturityDate : renewalDate;
@@ -452,10 +453,10 @@ function makeRenewalPreview(loan, renewalDate) {
   );
   const lateRate = Number(loan.late_payment_interest_rate || 0);
   const latePaymentFee = maturityDate && renewalDate > maturityDate && lateRate > 0
-    ? Math.round(principal * lateRate / 100
-      * periodsBetween(maturityDate, renewalDate, loan.interest_frequency, loan.custom_period_days) * 100) / 100
+    ? roundMoney(principal * lateRate / 100
+      * periodsBetween(maturityDate, renewalDate, loan.interest_frequency, loan.custom_period_days))
     : 0;
-  const accruedInterest = Math.round((regularInterest + latePaymentFee) * 100) / 100;
+  const accruedInterest = roundMoney(regularInterest + latePaymentFee);
   return {
     renewal_date: renewalDate,
     period_start_date: periodStartDate,
@@ -463,24 +464,24 @@ function makeRenewalPreview(loan, renewalDate) {
     regular_interest: regularInterest,
     late_payment_fee: latePaymentFee,
     accrued_interest: accruedInterest,
-    total_due: Math.round((principal + accruedInterest) * 100) / 100,
+    total_due: roundMoney(principal + accruedInterest),
     minimum_payment: accruedInterest,
     next_maturity_date: addMonths(renewalDate, 11)
   };
 }
 
 function allocateRenewalPayment(preview, paymentAmount) {
-  const amount = Math.round(Number(paymentAmount) * 100) / 100;
+  const amount = roundMoney(paymentAmount);
   const interestPaid = Math.min(amount, preview.accrued_interest);
   const principalPaid = Math.min(
     preview.current_principal,
-    Math.max(0, Math.round((amount - interestPaid) * 100) / 100)
+    Math.max(0, roundMoney(amount - interestPaid))
   );
   return {
     paymentAmount: amount,
     interestPaid,
     principalPaid,
-    principalAfter: Math.round((preview.current_principal - principalPaid) * 100) / 100
+    principalAfter: roundMoney(preview.current_principal - principalPaid)
   };
 }
 
@@ -490,8 +491,21 @@ async function getLoanRenewal(id) {
     const [[dateRow]] = await connection.query(
       "SELECT DATE_FORMAT(CURRENT_DATE(), '%Y-%m-%d') AS renewal_date"
     );
-    const loan = await getLoanById(id);
+    let loan = await getLoanByIdFrom(connection, id);
     if (!loan) return null;
+    let preview = makeRenewalPreview(loan, dateRow.renewal_date);
+    const storedPrincipal = Number(loan.outstanding_principal ?? loan.principal_amount);
+    if (storedPrincipal > 0 && preview.total_due === 0 && loan.release_status !== 'Released') {
+      await connection.execute(
+        `UPDATE loans SET outstanding_principal = 0, release_status = 'Pending Release'
+         WHERE id = ? AND outstanding_principal > 0 AND outstanding_principal < 0.5
+           AND release_status <> 'Released'`,
+        [id]
+      );
+      loan = await getLoanByIdFrom(connection, id);
+      if (!loan) return null;
+      preview = makeRenewalPreview(loan, dateRow.renewal_date);
+    }
     const [history] = await connection.execute(
       `SELECT id, renewal_date, period_start_date, previous_maturity_date, new_maturity_date,
         payment_amount, interest_paid, late_payment_fee, principal_paid, principal_before, principal_after,
@@ -502,7 +516,7 @@ async function getLoanRenewal(id) {
     const reviewActions = await getLoanReviewActionsFrom(connection, id);
     return {
       loan,
-      preview: makeRenewalPreview(loan, dateRow.renewal_date),
+      preview,
       history,
       reviewActions
     };
@@ -682,13 +696,15 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
       "SELECT DATE_FORMAT(CURRENT_DATE(), '%Y-%m-%d') AS renewal_date"
     );
     const preview = makeRenewalPreview(loan, dateRow.renewal_date);
-    const amount = Math.round(Number(paymentAmount) * 100) / 100;
+    const amount = roundMoney(paymentAmount);
+    const minimumPayment = roundMoney(preview.minimum_payment);
+    const totalDue = roundMoney(preview.total_due);
     if (loan.release_status === 'Released') {
       const error = new Error('Gold has already been released and this loan is completed');
       error.code = 'LOAN_NOT_ACTIVE';
       throw error;
     }
-    if (preview.current_principal <= 0) {
+    if (preview.total_due <= 0) {
       const error = new Error('This loan is fully paid. Complete gold release instead of renewing it.');
       error.code = 'LOAN_READY_FOR_GOLD_RELEASE';
       throw error;
@@ -703,13 +719,13 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
       error.code = 'INVALID_RENEWAL_PAYMENT';
       throw error;
     }
-    if (amount + 0.001 < preview.minimum_payment) {
-      const error = new Error(`The minimum payment is the accrued interest of ${preview.minimum_payment.toFixed(2)}`);
+    if (amount < minimumPayment) {
+      const error = new Error(`The minimum payment is the accrued interest of ${minimumPayment}`);
       error.code = 'RENEWAL_PAYMENT_BELOW_INTEREST';
       throw error;
     }
-    if (amount - 0.001 > preview.total_due) {
-      const error = new Error(`Payment cannot exceed the total due of ${preview.total_due.toFixed(2)}`);
+    if (amount > totalDue) {
+      const error = new Error(`Payment cannot exceed the total due of ${totalDue}`);
       error.code = 'RENEWAL_PAYMENT_EXCEEDS_DUE';
       throw error;
     }
