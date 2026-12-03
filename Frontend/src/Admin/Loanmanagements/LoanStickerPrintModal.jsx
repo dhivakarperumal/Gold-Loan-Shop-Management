@@ -98,7 +98,7 @@ export default function LoanStickerPrintModal({ onClose }) {
   const [customerId, setCustomerId] = useState("");
   const [selectedLoanIds, setSelectedLoanIds] = useState(new Set());
   const [layoutMode, setLayoutMode] = useState("a4");
-  const [stickerWidth, setStickerWidth] = useState("70");
+  const [stickerWidth, setStickerWidth] = useState("50");
   const [stickerHeight, setStickerHeight] = useState("20");
   const [previewPageIndex, setPreviewPageIndex] = useState(0);
   const [downloading, setDownloading] = useState(false);

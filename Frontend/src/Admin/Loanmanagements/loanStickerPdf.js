@@ -6,19 +6,20 @@ function loanLabel(loan) {
 }
 
 function addSticker(pdf, loan, shopName, x, y, width, height) {
-  const scale = Math.min(width / 70, height / 20);
-  const textWidth = Math.max(8, width - 4 * scale);
-  const textX = x + 2 * scale;
+  const textScale = Math.min(width / 70, height / 20);
+  const verticalScale = height / 20;
+  const textWidth = Math.max(8, width - 4 * textScale);
+  const textX = x + 2 * textScale;
   const line = (text, offset, size, color = [20, 20, 20], bold = false) => {
     pdf.setFont("helvetica", bold ? "bold" : "normal");
-    pdf.setFontSize(Math.max(4, size * scale));
+    pdf.setFontSize(Math.max(4, size * textScale));
     pdf.setTextColor(...color);
-    pdf.text(String(text), textX, y + offset * scale, { maxWidth: textWidth });
+    pdf.text(String(text), textX, y + offset * verticalScale, { maxWidth: textWidth });
   };
 
   pdf.setDrawColor(6, 74, 65);
-  pdf.setLineWidth(0.25 * scale);
-  pdf.roundedRect(x, y, width, height, 1 * scale, 1 * scale);
+  pdf.setLineWidth(0.25 * textScale);
+  pdf.roundedRect(x, y, width, height, 1 * textScale, 1 * textScale);
   line(shopName, 3.3, 7, [6, 74, 65], true);
   line(loan.customer_name || "Customer name unavailable", 7.2, 8, [15, 23, 42], true);
   line(`Loan ${loanLabel(loan)}`, 10.8, 7, [6, 74, 65], true);
