@@ -32,7 +32,7 @@ export function roundCurrency(value) {
 
 export function formatCurrency(value) {
   const number = numericValue(value);
-  return number == null ? "—" : inrCurrencyFormatter.format(roundCurrency(number));
+  return number == null ? "—" : inrCurrencyFormatter.format(number);
 }
 
 export function formatCurrencyRounded(value) {

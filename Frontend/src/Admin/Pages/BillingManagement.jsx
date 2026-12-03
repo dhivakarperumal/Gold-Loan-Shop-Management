@@ -1932,7 +1932,7 @@ export default function BillingManagement() {
                       {billSummaryBalance > 0 ? "Partially Paid" : "Full Paid"}
                     </strong>
                   </p>
-                  <p><span className="text-slate-500">Due Amount:</span> <strong className={billSummaryBalance > 0 ? "text-rose-700" : "text-emerald-700"}>{currency(billSummaryBalance)}</strong></p>
+                  
                 </div>
               </div>
             ) : (
@@ -1988,7 +1988,7 @@ export default function BillingManagement() {
           </section>
 
           <section className="ml-auto w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_16px_40px_rgba(15,23,42,0.12)]">
-            <div className="flex items-center justify-between bg-gradient-to-r from-[#00655d] to-[#0b7d72] px-6 py-5 text-white">
+            <div className="flex items-center justify-between bg-linear-to-r from-[#00655d] to-[#0b7d72] px-6 py-5 text-white">
               <div>
                 <p className="text-[11px] font-black uppercase tracking-[0.22em] text-white/75">Final review</p>
                 <h2 className="mt-1 text-xl font-black">Bill Summary</h2>

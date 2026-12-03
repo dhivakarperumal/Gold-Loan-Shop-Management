@@ -6,6 +6,7 @@ test("formats INR values as grouped whole rupees", () => {
   assert.equal(formatCurrency(35), "₹35");
   assert.equal(formatCurrency(1234.5), "₹1,235");
   assert.equal(formatCurrency(1234.49), "₹1,234");
+  assert.match(formatCurrency(1234.56), /1,234\.56$/);
   assert.equal(formatCurrency(1234567), "₹12,34,567");
   assert.equal(formatCurrency(0), "₹0");
 });
