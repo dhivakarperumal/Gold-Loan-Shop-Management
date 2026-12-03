@@ -112,6 +112,12 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
 
   const handlePaymentDateChange = async (event) => {
     const nextPaymentDate = event.target.value;
+    const enteredAmount = paymentAmount === "" ? null : roundCurrency(Number(paymentAmount));
+    const previousPreview = data?.preview;
+    const wasFullPayment = enteredAmount != null
+      && enteredAmount === roundCurrency(Number(previousPreview?.total_due));
+    const wasInterestOnlyPayment = enteredAmount != null
+      && enteredAmount === roundCurrency(Number(previousPreview?.minimum_payment));
     setPaymentDate(nextPaymentDate);
     setPaymentDateError("");
     if (!nextPaymentDate) return;
@@ -124,6 +130,11 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
       });
       if (previewRequestId.current !== requestId) return;
       setData(updatedData);
+      if (wasFullPayment) {
+        setPaymentAmount(String(roundCurrency(Number(updatedData.preview?.total_due))));
+      } else if (wasInterestOnlyPayment) {
+        setPaymentAmount(String(roundCurrency(Number(updatedData.preview?.minimum_payment))));
+      }
     } catch (error) {
       if (previewRequestId.current !== requestId) return;
       const message = error.response?.data?.message || error.message || "Could not update the payment preview.";
