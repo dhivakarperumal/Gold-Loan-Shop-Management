@@ -296,11 +296,17 @@ async function getLoan(req, res, next) {
 
 async function getLoanRenewalDetails(req, res, next) {
   if (!validId(req.params.id)) return res.status(400).json({ message: 'Loan ID is invalid' });
+  const paymentDate = req.query?.payment_date == null ? null : String(req.query.payment_date);
+  if (paymentDate && !validDate(paymentDate)) {
+    return res.status(400).json({ message: 'Payment date must be a valid date' });
+  }
   try {
-    const renewal = await getLoanRenewal(req.params.id);
+    const renewal = await getLoanRenewal(req.params.id, paymentDate);
     if (!renewal) return res.status(404).json({ message: 'Loan not found' });
     return res.json(renewal);
   } catch (error) {
+    if (error.code === 'INVALID_RENEWAL_DATE') return res.status(400).json({ message: error.message });
+    if (error.code === 'RENEWAL_REPLAY_CONFLICT') return res.status(409).json({ message: error.message });
     return next(error);
   }
 }
@@ -311,6 +317,10 @@ async function postLoanRenewal(req, res, next) {
   if (parsedAmount.error) return res.status(400).json({ message: parsedAmount.error });
   const paymentAmount = roundMoney(Number(parsedAmount.value));
   if (paymentAmount < 1) return res.status(400).json({ message: 'Payment amount must be at least ₹1' });
+  const paymentDate = req.body?.payment_date == null ? null : String(req.body.payment_date).trim();
+  if (paymentDate && !validDate(paymentDate)) {
+    return res.status(400).json({ message: 'Payment date must be a valid date' });
+  }
   if (!validId(req.body?.account_id) || !PAYMENT_METHODS.has(req.body?.payment_method)) {
     return res.status(400).json({ message: 'Select a valid fund account and payment method' });
   }
@@ -328,6 +338,7 @@ async function postLoanRenewal(req, res, next) {
     return res.json(await renewLoan(req.params.id, paymentAmount, req.adminUser.user_id, {
       account_id: req.body.account_id,
       payment_method: req.body.payment_method,
+      payment_date: paymentDate,
       reference_number: referenceNumber,
       idempotency_key: idempotencyKey
     }));
@@ -337,13 +348,15 @@ async function postLoanRenewal(req, res, next) {
       'LOAN_NOT_ACTIVE',
       'LOAN_READY_FOR_GOLD_RELEASE',
       'FUND_ACCOUNT_NOT_FOUND',
-      'DUPLICATE_RENEWAL'
+      'DUPLICATE_RENEWAL',
+      'RENEWAL_REPLAY_CONFLICT'
     ].includes(error.code)) {
       return res.status(409).json({ message: error.message });
     }
     if (error.code === 'FUND_ACCOUNT_NOT_FOUND') return res.status(400).json({ message: error.message });
     if ([
       'INVALID_RENEWAL_PAYMENT',
+      'INVALID_RENEWAL_DATE',
       'RENEWAL_PAYMENT_BELOW_INTEREST',
       'RENEWAL_PAYMENT_EXCEEDS_DUE'
     ].includes(error.code)) {

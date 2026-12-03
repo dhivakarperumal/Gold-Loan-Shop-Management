@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { FiAlertCircle, FiArrowLeft, FiCalendar, FiCheckCircle, FiChevronRight, FiEye, FiGrid, FiLayers, FiList, FiPlus, FiRefreshCw, FiSearch, FiShield, FiX } from "react-icons/fi";
 import { toast } from "react-hot-toast";
@@ -40,6 +40,11 @@ function localDateKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
+function dateInputHint(value) {
+  const [year, month, day] = String(value || "").slice(0, 10).split("-");
+  return year && month && day ? `${day}-${month}-${year}` : "";
+}
+
 function Info({ label, value }) {
   return (
     <div className="min-w-0 rounded-xl border border-slate-100 bg-slate-50/80 p-3">
@@ -55,11 +60,15 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
   const [fundAccounts, setFundAccounts] = useState([]);
   const [accountId, setAccountId] = useState("");
   const [paymentAmount, setPaymentAmount] = useState("");
+  const [paymentDate, setPaymentDate] = useState(localDateKey(new Date()));
   const [paymentMethod, setPaymentMethod] = useState("Cash");
   const [referenceNumber, setReferenceNumber] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [paymentDateError, setPaymentDateError] = useState("");
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const previewRequestId = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -72,7 +81,8 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
       if (!active) return;
       const activeAccounts = accountsResponse.data.filter((account) => account.is_active);
       setData(renewalResponse.data);
-      setPaymentAmount(payableAmountFor(renewalResponse.data?.preview));
+      setPaymentAmount("");
+      setPaymentDate(renewalResponse.data?.preview?.renewal_date || localDateKey(new Date()));
       setFundAccounts(activeAccounts);
       setAccountId(String(activeAccounts[0]?.id || ""));
       setLoadError("");
@@ -90,11 +100,39 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
 
   const loan = data?.loan;
   const preview = data?.preview;
+  const earliestPaymentDate = data?.earliest_payment_date
+    || data?.history?.[data.history.length - 1]?.period_start_date
+    || loan?.loan_date
+    || preview?.period_start_date;
   useEffect(() => {
     if (data?.loan?.release_status === "Pending Release" && Number(data?.preview?.total_due) === 0) {
       navigate(`/admin/loans/goldrelease/${loanRow.id}`);
     }
   }, [data, loanRow.id, navigate]);
+
+  const handlePaymentDateChange = async (event) => {
+    const nextPaymentDate = event.target.value;
+    setPaymentDate(nextPaymentDate);
+    setPaymentDateError("");
+    if (!nextPaymentDate) return;
+    const requestId = previewRequestId.current + 1;
+    previewRequestId.current = requestId;
+    setPreviewLoading(true);
+    try {
+      const { data: updatedData } = await api.get(`/loans/${loanRow.id}/renewal`, {
+        params: { payment_date: nextPaymentDate }
+      });
+      if (previewRequestId.current !== requestId) return;
+      setData(updatedData);
+    } catch (error) {
+      if (previewRequestId.current !== requestId) return;
+      const message = error.response?.data?.message || error.message || "Could not update the payment preview.";
+      setPaymentDateError(message);
+      toast.error(message);
+    } finally {
+      if (previewRequestId.current === requestId) setPreviewLoading(false);
+    }
+  };
 
   const amount = Number(paymentAmount);
   const amountInRupees = roundCurrency(amount);
@@ -108,6 +146,8 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
     && preview
     && loan.loan_status === "Active"
     && preview.total_due > 0
+    && !paymentDateError
+    && !previewLoading
     && accountId
     && Number.isFinite(amount)
     && amountInRupees > 0
@@ -122,13 +162,15 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
     try {
       const { data: updatedData } = await api.post(`/loans/${loanRow.id}/renewal`, {
         payment_amount: amountInRupees,
+        payment_date: paymentDate,
         account_id: accountId,
         payment_method: paymentMethod,
         reference_number: referenceNumber.trim(),
         idempotency_key: crypto.randomUUID()
       });
       setData(updatedData);
-      setPaymentAmount(payableAmountFor(updatedData?.preview));
+      setPaymentAmount("");
+      setPaymentDate(updatedData?.preview?.renewal_date || paymentDate);
       setReferenceNumber("");
       onLoanUpdated(updatedData.loan);
       toast.success(Number(updatedData.loan?.outstanding_principal ?? updatedData.preview?.current_principal) === 0
@@ -143,60 +185,94 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-3 sm:p-5" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="loan-payment-title" className="my-auto max-h-[95vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white p-4 sm:p-5">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:p-5" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="loan-payment-title" className="my-auto max-h-[95vh] w-full max-w-5xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/10 bg-gradient-to-r from-[#064A41] to-[#087568] px-5 py-4 text-white">
           <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Payment and renewal</p>
-            <h2 id="loan-payment-title" className="mt-1 truncate text-lg font-black text-slate-900">{loanRow.loan_number} · {loanRow.customer_name || "Customer"}</h2>
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-200">Payment &amp; Renewal</p>
+            <h2 id="loan-payment-title" className="mt-1 truncate text-base font-black">{loanRow.loan_number} · {loanRow.customer_name || "Customer"}</h2>
           </div>
-          <button type="button" onClick={onClose} disabled={saving} aria-label="Close payment details" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50"><FiX size={20} /></button>
+          <button type="button" onClick={onClose} disabled={saving} aria-label="Close payment details" className="rounded-lg p-2 text-white/80 transition hover:bg-white/10 hover:text-white disabled:opacity-50"><FiX size={20} /></button>
         </div>
 
         {loading
           ? <p className="p-8 text-center text-sm text-slate-500">Loading payment details...</p>
           : loadError || !loan || !preview
             ? <div className="p-6"><p role="alert" className="text-sm text-rose-700">{loadError || "Payment details are unavailable."}</p></div>
-            : <div className="p-4 sm:p-5">
-              <section className="space-y-4">
-                <div className="flex items-center gap-2">
-                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-emerald-50 text-[#008577]"><FiCalendar /></span>
-                  <div><h3 className="font-bold text-slate-800">Payment and renewal</h3><p className="text-xs text-slate-500">Renewal date: {dateText(preview.renewal_date)}</p></div>
+            : <div className="grid gap-4 p-4 md:grid-cols-2 sm:p-5">
+              <section aria-label="Loan summary" className="space-y-3">
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/70 p-3.5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-100 text-[#008577]"><FiCalendar /></span>
+                    <div className="min-w-0">
+                      <h3 className="font-bold text-slate-800">Loan summary</h3>
+                      <p className="text-xs text-slate-500">Renewal date: {dateText(preview.renewal_date)}</p>
+                    </div>
+                  </div>
+                  <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-emerald-800">{loan.loan_status}</span>
                 </div>
-                <div className="space-y-2 rounded-xl bg-slate-50 p-4 text-sm">
-                  <div className="flex justify-between gap-3 text-slate-600"><span>Current principal</span><strong className="text-slate-800">{money(preview.current_principal)}</strong></div>
-                  <div className="flex justify-between gap-3 text-slate-600"><span>Maturity date</span><strong className="text-slate-800">{dateText(loan.maturity_date)}</strong></div>
-                  <div className="flex justify-between gap-3 text-slate-600"><span>Regular interest accrued</span><strong className="text-slate-800">{money(preview.regular_interest)}</strong></div>
-                  <div className="flex justify-between gap-3 text-slate-600"><span>Overdue extra interest / late fee</span><strong className="text-rose-700">{money(preview.late_payment_fee)}</strong></div>
-                  <div className="flex justify-between gap-3 text-xs text-slate-500"><span>Saved late-payment interest rate</span><strong>{rateText(loan.late_payment_interest_rate)}</strong></div>
-                  <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 text-slate-600"><span>Total interest and late fee</span><strong className="text-slate-800">{money(preview.accrued_interest)}</strong></div>
-                  <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold text-slate-800"><span>Total due</span><span>{money(preview.total_due)}</span></div>
-                  <p className="pt-1 text-[11px] leading-relaxed text-slate-500">Overdue extra interest uses the loan&apos;s saved late-payment rate. Total due is principal plus accrued interest and overdue charges; processing and other charges are not included.</p>
+                <dl className="grid grid-cols-2 gap-2">
+                  <Info label="Current principal" value={money(preview.current_principal)} />
+                  <Info label="Maturity date" value={dateText(loan.maturity_date)} />
+                </dl>
+                <section className="rounded-2xl border border-slate-100 p-3.5">
+                  <h3 className="text-xs font-extrabold uppercase tracking-[0.12em] text-slate-500">Amount breakdown</h3>
+                  <div className="mt-3 space-y-2.5 text-xs">
+                    <div className="flex justify-between gap-3 text-slate-600"><span>Regular interest accrued</span><strong className="text-slate-800">{money(preview.regular_interest)}</strong></div>
+                    <p className="-mt-2 text-[10px] text-slate-400">From {dateText(preview.period_start_date)} through {dateText(preview.renewal_date)}</p>
+                    <div className="flex justify-between gap-3 text-slate-600"><span>Interest rate / frequency</span><strong className="text-slate-800">{rateText(loan.interest_rate)} / {String(loan.interest_frequency || "").replaceAll("_", " ")}</strong></div>
+                    <div className="flex justify-between gap-3 text-slate-600"><span>Overdue interest / late fee</span><strong className="text-rose-700">{money(preview.late_payment_fee)}</strong></div>
+                    <div className="flex justify-between gap-3 text-slate-500"><span>Saved late-payment rate</span><strong>{rateText(loan.late_payment_interest_rate)}</strong></div>
+                    <div className="flex justify-between gap-3 border-t border-slate-100 pt-2 text-slate-600"><span>Total interest and late fee</span><strong className="text-slate-800">{money(preview.accrued_interest)}</strong></div>
+                    <div className="flex justify-between gap-3 text-slate-600"><span>Principal after payment</span><strong className="text-slate-800">{money(Math.max(0, preview.current_principal - principalReduction))}</strong></div>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-[#064A41] px-3.5 py-3 text-sm font-bold text-white">
+                    <span>Total due on {dateText(preview.renewal_date)}</span><span>{money(preview.total_due)}</span>
+                  </div>
+                  <p className="mt-2.5 text-[10px] leading-relaxed text-slate-500">Overdue extra interest uses the loan&apos;s saved late-payment rate. Processing and other charges are not included.</p>
+                </section>
+              </section>
+
+              <section aria-label="Record a payment" className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4 sm:p-5">
+                <div className="mb-4">
+                  <h3 className="font-extrabold text-slate-900">Record a payment</h3>
+                  <p className="mt-1 text-xs text-slate-500">Enter the amount received and payment details.</p>
                 </div>
                 {preview.total_due > 0 ? (
                   <form onSubmit={submitPayment} className="space-y-3">
-                    <label className="block text-sm font-semibold text-slate-700">Payable amount
+                    <label className="block text-xs font-bold text-slate-700">Payment date
+                      <input type="date" value={paymentDate} min={earliestPaymentDate} max="9999-01-31" onChange={handlePaymentDateChange} disabled={saving || previewLoading} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 outline-none focus:border-[#008577] focus:ring-4 focus:ring-emerald-700/10 disabled:opacity-60" />
+                      <span className="mt-1 block text-[10px] font-normal text-slate-500">Available from {dateInputHint(earliestPaymentDate)} · DD-MM-YYYY: {dateInputHint(paymentDate)}</span>
+                      <span className="block text-[10px] font-medium text-amber-700">Future-dated payments are recorded immediately and update this loan now.</span>
+                    </label>
+                    <label className="block text-xs font-bold text-slate-700">
+                      <span className="flex items-center justify-between gap-2">Payable amount
+                        <button type="button" onClick={() => setPaymentAmount(String(totalDueInRupees))} disabled={saving || previewLoading} className="text-[10px] font-bold text-emerald-700 hover:text-emerald-900 disabled:opacity-50">Full payment · {money(preview.total_due)}</button>
+                      </span>
                       <span className="mt-1.5 flex min-h-12 items-center rounded-xl border border-slate-200 bg-white px-3 focus-within:border-[#008577] focus-within:ring-4 focus-within:ring-emerald-700/10">
                         <span className="mr-2 text-slate-400">₹</span>
-                        <input type="number" inputMode="decimal" min="1" max={totalDueInRupees} step="any" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} onBlur={(event) => setPaymentAmount(wholeRupeeInput(event.currentTarget.value))} disabled={loan.loan_status !== "Active" || saving} placeholder="Enter amount received" className="w-full border-0 bg-transparent text-sm font-bold text-slate-800 outline-none" />
+                        <input type="number" inputMode="decimal" min="1" max={totalDueInRupees} step="any" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} onBlur={(event) => setPaymentAmount(wholeRupeeInput(event.currentTarget.value))} disabled={loan.loan_status !== "Active" || saving || previewLoading} placeholder="Enter amount received" className="w-full border-0 bg-transparent text-sm font-bold text-slate-800 outline-none" />
                       </span>
+                      <span className="mt-1 block text-[10px] font-normal text-slate-500">Minimum payment: {money(preview.minimum_payment)} · Maximum: {money(preview.total_due)}</span>
                     </label>
-                    <label className="block text-sm font-semibold text-slate-700">Payment method
+                    <label className="block text-xs font-bold text-slate-700">Payment method
                       <select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} disabled={saving} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 outline-none focus:border-[#008577]">
                         {["Cash", "UPI", "Card", "Bank Transfer", "Cheque", "Other"].map((method) => <option key={method} value={method}>{method}</option>)}
                       </select>
                     </label>
-                    <label className="block text-sm font-semibold text-slate-700">Reference number <span className="font-normal text-slate-400">(optional)</span>
-                      <input value={referenceNumber} onChange={(event) => setReferenceNumber(event.target.value)} maxLength={100} disabled={saving} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 px-3 text-sm font-normal text-slate-700 outline-none focus:border-[#008577]" />
+                    <label className="block text-xs font-bold text-slate-700">Reference number <span className="font-normal text-slate-400">(optional)</span>
+                      <input value={referenceNumber} onChange={(event) => setReferenceNumber(event.target.value)} maxLength={100} disabled={saving} placeholder="Enter transaction or receipt reference" className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-slate-700 outline-none focus:border-[#008577]" />
                     </label>
                     {!fundAccounts.length && <p className="text-xs text-rose-600">No active fund accounts are available. Add or activate a fund account before recording this payment.</p>}
-                    <div className="rounded-xl border border-amber-100 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">Minimum renewal payment (total interest and late fees): <strong>{money(preview.minimum_payment)}</strong>. Any extra payment reduces the principal; remaining balance earns interest at the saved rate for the next 11 months.</div>
+                    <div className="rounded-xl border border-amber-100 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-900">Any amount above the minimum interest payment reduces the principal. Remaining balance earns interest at the saved rate until the next maturity date.</div>
+                    {previewLoading && <p className="text-xs text-slate-500">Updating payment preview...</p>}
+                    {paymentDateError && <p role="alert" className="text-xs text-rose-600">{paymentDateError}</p>}
                     {paymentAmount && Number.isFinite(amount) && amount > 0 && <div className="space-y-1 rounded-xl border border-emerald-100 bg-emerald-50/70 p-3 text-xs">
                       <p className="flex justify-between gap-2 text-slate-600"><span>Interest covered</span><strong>{money(Math.min(amount, preview.accrued_interest))}</strong></p>
                       <p className="flex justify-between gap-2 text-slate-600"><span>Principal reduction</span><strong>{money(principalReduction)}</strong></p>
                       <p className="flex justify-between gap-2 font-bold text-[#064A41]"><span>Principal after payment</span><strong>{money(preview.current_principal - principalReduction)}</strong></p>
                     </div>}
-                    <button type="submit" disabled={!canPay || saving} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#064A41] px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#087263] disabled:cursor-not-allowed disabled:opacity-50">
+                    <button type="submit" disabled={!canPay || saving} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#064A41] px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#087263] disabled:cursor-not-allowed disabled:opacity-50">
                       {saving ? "Saving payment..." : <><FiRefreshCw /> Record Payment &amp; Renew</>}
                     </button>
                     {paymentAmount && amountInRupees < minimumPaymentInRupees && <p className="text-xs text-rose-600">Payment must cover total interest and late fees of {money(preview.minimum_payment)}.</p>}
@@ -209,7 +285,6 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
                   <Link to={`/admin/loans/goldrelease/${loan.id}`} onClick={onClose} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#064A41] px-3 py-2 font-bold text-white hover:bg-[#087263]"><FiCheckCircle /> Continue to Gold Release</Link>
                 </div>}
               </section>
-
             </div>}
       </section>
     </div>

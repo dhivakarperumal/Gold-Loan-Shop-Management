@@ -1,10 +1,12 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { postLoanRenewal } = require('../src/controllers/loanController');
+const { getLoanRenewalDetails, postLoanRenewal } = require('../src/controllers/loanController');
 const {
   allocateRenewalPayment,
+  assertRenewalDate,
   isLoanReviewDue,
-  makeRenewalPreview
+  makeRenewalPreview,
+  replayRenewals
 } = require('../src/modules/loanModule');
 
 test('requires both maturity and the 15-month date before review is due', () => {
@@ -225,6 +227,97 @@ test('does not charge minimum interest for a period with no elapsed time', () =>
   assert.equal(makeRenewalPreview(loan, '2026-09-19').accrued_interest, 0);
 });
 
+test('allows future payment dates while keeping the loan start and supported date bounds', () => {
+  const loan = { loan_date: '2022-01-01' };
+
+  assert.doesNotThrow(() => assertRenewalDate(loan, '2028-07-14'));
+  assert.throws(
+    () => assertRenewalDate(loan, '2021-12-31'),
+    { code: 'INVALID_RENEWAL_DATE' }
+  );
+  assert.throws(
+    () => assertRenewalDate(loan, '9999-02-01'),
+    { code: 'INVALID_RENEWAL_DATE' }
+  );
+});
+
+test('replays later renewals against a newly inserted historical payment', () => {
+  const loan = {
+    principal_amount: '1000.00',
+    outstanding_principal: '735.00',
+    interest_calculation_start_date: '2026-03-01',
+    maturity_date: '2027-02-01',
+    interest_type: 'simple',
+    interest_rate: '10.0000',
+    interest_frequency: 'monthly',
+    grace_period_days: 0,
+    interest_free_days: 0,
+    loan_date: '2026-01-01'
+  };
+  const existingRenewal = {
+    id: 8,
+    renewal_date: '2026-03-01',
+    period_start_date: '2026-01-01',
+    previous_maturity_date: '2026-12-01',
+    new_maturity_date: '2027-02-01',
+    payment_amount: '200.00',
+    interest_paid: '85.00',
+    late_payment_fee: '0.00',
+    principal_paid: '115.00',
+    principal_before: '850.00',
+    principal_after: '735.00',
+    accrued_interest: '85.00'
+  };
+  const historicalPayment = {
+    renewal_date: '2026-02-01',
+    payment_amount: '250.00'
+  };
+
+  const replay = replayRenewals(
+    loan,
+    [existingRenewal],
+    [existingRenewal, historicalPayment]
+  );
+
+  assert.equal(replay.renewals[0].interest_paid, '100.00');
+  assert.equal(replay.renewals[0].principal_after, '850.00');
+  assert.equal(replay.renewals[1].interest_paid, '85.00');
+  assert.equal(replay.renewals[1].principal_paid, '115.00');
+  assert.equal(replay.loan.outstanding_principal, '735.00');
+  assert.equal(replay.loan.interest_calculation_start_date, '2026-03-01');
+  assert.equal(replay.loan.maturity_date, '2027-02-01');
+});
+
+test('rejects a historical replay that would make a later recorded payment exceed its due', () => {
+  const loan = {
+    principal_amount: '1000.00',
+    outstanding_principal: '0.00',
+    interest_calculation_start_date: '2026-03-01',
+    maturity_date: '2027-02-01',
+    interest_type: 'simple',
+    interest_rate: '10.0000',
+    interest_frequency: 'monthly',
+    grace_period_days: 0,
+    interest_free_days: 0,
+    loan_date: '2026-01-01'
+  };
+  const laterPayment = {
+    id: 8,
+    renewal_date: '2026-03-01',
+    period_start_date: '2026-01-01',
+    payment_amount: '1200.00'
+  };
+  const historicalPayment = {
+    renewal_date: '2026-02-01',
+    payment_amount: '250.00'
+  };
+
+  assert.throws(
+    () => replayRenewals(loan, [laterPayment], [laterPayment, historicalPayment]),
+    { code: 'RENEWAL_REPLAY_CONFLICT' }
+  );
+});
+
 test('returns a validation response when renewal payment account details are missing', async () => {
   const response = {
     statusCode: 200,
@@ -247,4 +340,56 @@ test('returns a validation response when renewal payment account details are mis
 
   assert.equal(response.statusCode, 400);
   assert.equal(response.body.message, 'Select a valid fund account and payment method');
+});
+
+test('rejects invalid payment dates when loading a renewal preview', async () => {
+  const response = {
+    statusCode: 200,
+    body: null,
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    }
+  };
+
+  await getLoanRenewalDetails({
+    params: { id: '5' },
+    query: { payment_date: '2026-02-31' }
+  }, response, () => assert.fail('Unexpected error handler call'));
+
+  assert.equal(response.statusCode, 400);
+  assert.equal(response.body.message, 'Payment date must be a valid date');
+});
+
+test('rejects invalid payment dates before recording a renewal payment', async () => {
+  const response = {
+    statusCode: 200,
+    body: null,
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    }
+  };
+
+  await postLoanRenewal({
+    params: { id: '5' },
+    body: {
+      payment_amount: '100',
+      payment_date: '2026-02-31',
+      account_id: '1',
+      payment_method: 'Cash'
+    },
+    adminUser: { user_id: 1 }
+  }, response, () => assert.fail('Unexpected error handler call'));
+
+  assert.equal(response.statusCode, 400);
+  assert.equal(response.body.message, 'Payment date must be a valid date');
 });
