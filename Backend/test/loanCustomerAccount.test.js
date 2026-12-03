@@ -25,6 +25,19 @@ test('allows optional customer details and photos to be omitted', () => {
   assert.equal(customer.photo_url, null);
 });
 
+test('normalizes primary mobile and email before duplicate checks', () => {
+  const { customer, error } = normalizeCustomer({
+    full_name: 'Gold Customer',
+    mobile: ' +91 (98765) 43210 ',
+    email: ' CUSTOMER@EXAMPLE.COM ',
+    gender: 'Female'
+  });
+
+  assert.equal(error, undefined);
+  assert.equal(customer.mobile, '+919876543210');
+  assert.equal(customer.email, 'customer@example.com');
+});
+
 test('requires a non-empty customer account username', () => {
   assert.deepEqual(normalizeCustomerUsername('  '), { error: 'Username is required' });
   assert.deepEqual(normalizeCustomerUsername(null), { error: 'Username is required' });

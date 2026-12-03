@@ -133,15 +133,15 @@ const navItems = [
   },
 
 
-  {
-    label: "Dealers",
-    icon: Handshake,
-    children: [
-      { path: "/admin/dealers", label: "Dealer", icon: List },
-      { path: "/admin/dealers/purchases", label: "Purchases & Payables", icon: Files },
-      // { path: "/admin/dealers/refining", label: "Old Gold & Refining", icon: Gem },
-    ],
-  },
+  // {
+  //   label: "Dealers",
+  //   icon: Handshake,
+  //   children: [
+  //     { path: "/admin/dealers", label: "Dealer", icon: List },
+  //     { path: "/admin/dealers/purchases", label: "Purchases & Payables", icon: Files },
+  //     // { path: "/admin/dealers/refining", label: "Old Gold & Refining", icon: Gem },
+  //   ],
+  // },
 
   { path: "/admin/reports", label: "Reports", icon: BarChart3 },
   
