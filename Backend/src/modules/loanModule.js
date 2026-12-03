@@ -841,7 +841,12 @@ async function listLoansForCustomer(customerId) {
     `SELECT id, loan_number, customer_id, gold_pledge_number, jewellery_type, metal_type,
       gold_purity, net_gold_weight, principal_amount, outstanding_principal,
       interest_type, interest_rate, loan_date, maturity_date, loan_status,
-      release_status, processing_fee, other_charges, created_at
+      release_status, processing_fee, other_charges, created_at,
+      COALESCE((
+        SELECT SUM(renewal.payment_amount)
+        FROM loan_renewals renewal
+        WHERE renewal.loan_id = loans.id
+      ), 0) AS amount_paid
      FROM loans WHERE customer_id = ? ORDER BY created_at DESC, id DESC`,
     [customerId]
   );

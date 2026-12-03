@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { FiArrowLeft, FiCalendar, FiDownload, FiEdit2, FiMapPin, FiUser } from "react-icons/fi";
+import { FiArrowLeft, FiCalendar, FiCheckCircle, FiClock, FiDollarSign, FiDownload, FiEdit2, FiLayers, FiMapPin, FiUser } from "react-icons/fi";
 import { toast } from "react-hot-toast";
 import api, { getPrivateFile } from "../../api";
 import { formatCurrency } from "../../utils/currency";
+import StatCardGrid from "../Components/StatCardGrid";
+import { getLoanCustomerSummary } from "./loanCustomerSummary";
 
 const DOCUMENT_TYPE_LABELS = {
   aadhaar: "Aadhaar Card",
@@ -23,6 +25,16 @@ function formatDate(value, includeTime = false) {
     : date.toLocaleString("en-IN", includeTime ? undefined : { dateStyle: "medium" });
 }
 
+function getResponseRecords(response, label) {
+  const records = Array.isArray(response.data) ? response.data : response.data?.data;
+  if (!Array.isArray(records)) throw new Error(`The server returned invalid ${label}.`);
+  return records;
+}
+
+function phoneDigits(value) {
+  return String(value || "").replace(/\D/g, "");
+}
+
 function Detail({ label, value }) {
   return (
     <div className="rounded-lg border border-slate-100 bg-white p-3">
@@ -38,9 +50,15 @@ export default function LoanCustomerDetails() {
   const [customer, setCustomer] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [loans, setLoans] = useState([]);
+  const [billingOrders, setBillingOrders] = useState([]);
+  const [takeOrders, setTakeOrders] = useState([]);
   const [photoUrl, setPhotoUrl] = useState("");
   const [loading, setLoading] = useState(true);
   const [openingDocument, setOpeningDocument] = useState("");
+  const [billingOrdersLoading, setBillingOrdersLoading] = useState(true);
+  const [takeOrdersLoading, setTakeOrdersLoading] = useState(true);
+  const [billingOrdersError, setBillingOrdersError] = useState("");
+  const [takeOrdersError, setTakeOrdersError] = useState("");
   const [activeTab, setActiveTab] = useState("personal");
 
   useEffect(() => {
@@ -66,6 +84,36 @@ export default function LoanCustomerDetails() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [id]);
+
+  useEffect(() => {
+    let active = true;
+    api.get("/orders")
+      .then((response) => {
+        const records = getResponseRecords(response, "billing orders");
+        if (active) setBillingOrders(records);
+      })
+      .catch((error) => {
+        console.error("Failed to load customer billing orders:", error);
+        if (active) setBillingOrdersError(error.response?.data?.message || error.message || "Could not load billing orders.");
+      })
+      .finally(() => { if (active) setBillingOrdersLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    api.get("/tack-orders")
+      .then((response) => {
+        const records = getResponseRecords(response, "take orders");
+        if (active) setTakeOrders(records);
+      })
+      .catch((error) => {
+        console.error("Failed to load customer take orders:", error);
+        if (active) setTakeOrdersError(error.response?.data?.message || error.message || "Could not load take orders.");
+      })
+      .finally(() => { if (active) setTakeOrdersLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (!customer?.photo_url) {
@@ -125,40 +173,121 @@ export default function LoanCustomerDetails() {
 
   const address = [customer.address, customer.city, customer.district, customer.state, customer.pincode].filter(Boolean).join(", ");
   const activeLoans = loans.filter((loan) => loan.loan_status === "Active");
+  const loanSummary = getLoanCustomerSummary(loans);
+  const billingOrdersForCustomer = billingOrders.filter((order) => {
+    if (String(order.order_type || "").toLowerCase() !== "shop") return false;
+    return (customer.user_id != null && String(order.user_id) === String(customer.user_id))
+      || (order.loan_customer_id != null && String(order.loan_customer_id) === String(customer.id));
+  });
+  const customerPhone = phoneDigits(customer.mobile);
+  const takeOrdersForCustomer = takeOrders.filter((order) => (
+    String(order.customer_id) === String(customer.id)
+    || (order.customer_id == null && customerPhone && phoneDigits(order.customer?.phone) === customerPhone)
+  ));
+  const summaryCards = [
+    {
+      id: "total_loan_amount",
+      label: "Total Loan Amount",
+      value: formatCurrency(loanSummary.totalLoanCents / 100),
+      trend: "Loan portfolio",
+      sub: `${loans.length} total loan${loans.length === 1 ? "" : "s"}`,
+      icon: <FiLayers />,
+      iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+      cardStyle: { backgroundColor: "#123B32", borderColor: "#2C6A55" },
+      trendColor: "#86EFAC",
+      pulse: true,
+      chartColor: "#6EE7B7",
+      actionLabel: "View loan history",
+      onAction: () => setActiveTab("loans")
+    },
+    {
+      id: "total_amount_paid",
+      label: "Total Amount Paid",
+      value: formatCurrency(loanSummary.amountPaidCents / 100),
+      trend: "Recorded repayments",
+      sub: "Payments collected",
+      icon: <FiDollarSign />,
+      iconStyle: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+      cardStyle: { backgroundColor: "#3D3019", borderColor: "#8B6D2E" },
+      trendColor: "#86EFAC",
+      pulse: false,
+      chartColor: "#FCD36B",
+      actionLabel: "View loan history",
+      onAction: () => setActiveTab("loans")
+    },
+    {
+      id: "pending_amount",
+      label: "Pending Amount",
+      value: formatCurrency(loanSummary.pendingAmountCents / 100),
+      trend: "Outstanding balance",
+      sub: "Principal remaining",
+      icon: <FiClock />,
+      iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
+      cardStyle: { backgroundColor: "#14324A", borderColor: "#35719A" },
+      trendColor: "#FCD34D",
+      pulse: false,
+      chartColor: "#7DD3FC",
+      actionLabel: "View loan history",
+      onAction: () => setActiveTab("loans")
+    },
+    {
+      id: "completed_loans",
+      label: "Completed Loans",
+      value: loanSummary.completedLoans.toLocaleString("en-IN"),
+      trend: "Closed & released",
+      sub: "Gold released",
+      icon: <FiCheckCircle />,
+      iconStyle: { backgroundColor: "#0F766E", color: "#FFFFFF" },
+      cardStyle: { backgroundColor: "#472923", borderColor: "#98445D" },
+      trendColor: "#5EEAD4",
+      pulse: false,
+      chartColor: "#FDAE9A",
+      actionLabel: "View loan history",
+      onAction: () => setActiveTab("loans")
+    }
+  ];
 
   return (
     <main className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link to="/admin/loans/customermanagement" className="inline-flex items-center gap-2 text-sm font-semibold text-[#008577] hover:text-[#003B3B]">
-          <FiArrowLeft /> Customer Management
+      <header className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-[#064A41] via-[#056458] to-[#087568] px-5 py-7 text-white shadow-lg shadow-emerald-950/10 sm:px-8 sm:py-8">
+        <div className="pointer-events-none absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[30px] border-white/5" />
+        <div className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-1/2 bg-gradient-to-l from-white/[0.06] to-transparent" />
+        <Link to="/admin/loans/customermanagement" className="relative mb-5 inline-flex min-h-9 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white/90 transition hover:border-white/35 hover:bg-white/15">
+          <FiArrowLeft /> Back to Customer Management
         </Link>
-        <button
-          type="button"
-          onClick={() => navigate("/admin/loans/customermanagement", { state: { editCustomerId: customer.id } })}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#003B3B] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#008577]"
-        >
-          <FiEdit2 /> Edit Customer
-        </button>
-      </div>
-
-      <section className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
-        <div className="flex flex-wrap items-center gap-4">
-          {photoUrl ? (
-            <img src={photoUrl} alt={`${customer.full_name} profile`} className="h-20 w-20 rounded-full border border-slate-200 object-cover" />
-          ) : (
-            <span className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-50 text-3xl font-bold text-[#008577]">
-              {customer.full_name?.trim().charAt(0).toUpperCase() || <FiUser />}
-            </span>
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-bold uppercase tracking-widest text-[#008577]">Customer Profile</p>
-            <h1 className="mt-1 break-words text-2xl font-extrabold text-[#003B3B]">{customer.full_name}</h1>
-            <p className="mt-1 text-sm text-slate-500">Customer Code: {customer.customer_code || "—"} · Customer ID: {customer.id}</p>
+        <div className="relative flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 items-center gap-4">
+            {photoUrl ? (
+              <img src={photoUrl} alt={`${customer.full_name} profile`} className="h-16 w-16 shrink-0 rounded-full border-2 border-white/30 object-cover sm:h-20 sm:w-20" />
+            ) : (
+              <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border-2 border-white/20 bg-white/10 text-2xl font-bold text-white sm:h-20 sm:w-20">
+                {customer.full_name?.trim().charAt(0).toUpperCase() || <FiUser />}
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-200">Loan Customer</p>
+              <h1 className="mt-1 break-words text-2xl font-extrabold tracking-tight sm:text-3xl">{customer.full_name}</h1>
+              <p className="mt-2 text-sm leading-relaxed text-white/75">Customer Code: {customer.customer_code || "—"} · Customer ID: {customer.id}</p>
+              <span className={`mt-3 inline-flex rounded-full border border-white/15 px-3 py-1 text-xs font-bold ${customer.kyc_status === "Verified" ? "bg-emerald-300/15 text-emerald-100" : customer.kyc_status === "Rejected" ? "bg-rose-300/15 text-rose-100" : "bg-amber-300/15 text-amber-100"}`}>
+                KYC {customer.kyc_status}
+              </span>
+            </div>
           </div>
-          <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${customer.kyc_status === "Verified" ? "bg-emerald-50 text-emerald-700" : customer.kyc_status === "Rejected" ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"}`}>
-            KYC {customer.kyc_status}
-          </span>
+          <button
+            type="button"
+            onClick={() => navigate("/admin/loans/customermanagement", { state: { editCustomerId: customer.id } })}
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/20"
+          >
+            <FiEdit2 /> Edit Customer
+          </button>
         </div>
+      </header>
+
+      <section aria-label="Loan summary">
+        <StatCardGrid
+          gridClassName="grid grid-cols-1 gap-x-2 gap-y-3 sm:grid-cols-2 xl:grid-cols-4"
+          cards={summaryCards}
+        />
       </section>
 
       <div className="grid items-start gap-4 lg:grid-cols-[230px_minmax(0,1fr)]">
@@ -167,7 +296,9 @@ export default function LoanCustomerDetails() {
             ["personal", "Personal & Contact"],
             ["guarantor", "Guarantor / Surety"],
             ["documents", `KYC Documents (${documents.length})`],
-            ["loans", `Loan History (${loans.length})`]
+            ["loans", `Loan History (${loans.length})`],
+            ["billing", `Billing Orders (${billingOrdersForCustomer.length})`],
+            ["take-orders", `Take Orders (${takeOrdersForCustomer.length})`]
           ].map(([tab, label]) => (
             <button
               key={tab}
@@ -276,6 +407,80 @@ export default function LoanCustomerDetails() {
                           <td className="px-4 py-3">{formatCurrency(loan.principal_amount)}</td>
                           <td className="px-4 py-3"><span className="inline-flex items-center gap-1"><FiCalendar /> {formatDate(loan.maturity_date)}</span></td>
                           <td className="px-4 py-3">{loan.loan_status}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
+          {activeTab === "billing" && (
+            <section className="rounded-xl border border-slate-100 bg-slate-50/70 p-4 sm:p-5">
+              <h2 className="mb-3 text-base font-bold text-[#003B3B]">Billing Orders ({billingOrdersForCustomer.length})</h2>
+              {billingOrdersLoading ? (
+                <p className="rounded-lg bg-white p-4 text-sm text-slate-500">Loading billing orders...</p>
+              ) : billingOrdersError ? (
+                <p role="alert" className="rounded-lg bg-rose-50 p-4 text-sm text-rose-700">{billingOrdersError}</p>
+              ) : billingOrdersForCustomer.length === 0 ? (
+                <p className="rounded-lg bg-white p-4 text-sm text-slate-500">No billing orders found for this customer.</p>
+              ) : (
+                <div className="overflow-x-auto rounded-lg bg-white">
+                  <table className="w-full min-w-[650px] border-separate border-spacing-0 text-left">
+                    <thead><tr className="bg-[#003B3B] text-xs font-bold uppercase text-white">
+                      {["Order ID", "Date", "Amount", "Payment", "Action"].map((heading) => <th key={heading} className="px-4 py-3">{heading}</th>)}
+                    </tr></thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {billingOrdersForCustomer.map((order) => (
+                        <tr key={order.id} className="text-sm">
+                          <td className="px-4 py-3 font-semibold text-[#008577]">{order.order_id || `ORD-${order.id}`}</td>
+                          <td className="px-4 py-3">{formatDate(order.created_at, true)}</td>
+                          <td className="px-4 py-3 font-semibold">{formatCurrency(order.total_amount || 0)}</td>
+                          <td className="px-4 py-3">{order.payment_status || "Pending"}</td>
+                          <td className="px-4 py-3">
+                            <button type="button" onClick={() => navigate(`/admin/orders/${order.id}`)} className="font-semibold text-[#008577] hover:underline">
+                              View
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
+          {activeTab === "take-orders" && (
+            <section className="rounded-xl border border-slate-100 bg-slate-50/70 p-4 sm:p-5">
+              <h2 className="mb-3 text-base font-bold text-[#003B3B]">Take Orders ({takeOrdersForCustomer.length})</h2>
+              {takeOrdersLoading ? (
+                <p className="rounded-lg bg-white p-4 text-sm text-slate-500">Loading take orders...</p>
+              ) : takeOrdersError ? (
+                <p role="alert" className="rounded-lg bg-rose-50 p-4 text-sm text-rose-700">{takeOrdersError}</p>
+              ) : takeOrdersForCustomer.length === 0 ? (
+                <p className="rounded-lg bg-white p-4 text-sm text-slate-500">No take orders found for this customer.</p>
+              ) : (
+                <div className="overflow-x-auto rounded-lg bg-white">
+                  <table className="w-full min-w-[750px] border-separate border-spacing-0 text-left">
+                    <thead><tr className="bg-[#003B3B] text-xs font-bold uppercase text-white">
+                      {["Order ID", "Date", "Total", "Paid", "Due", "Status", "Action"].map((heading) => <th key={heading} className="px-4 py-3">{heading}</th>)}
+                    </tr></thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {takeOrdersForCustomer.map((order) => (
+                        <tr key={order.id} className="text-sm">
+                          <td className="px-4 py-3 font-semibold text-[#008577]">{order.order_no}</td>
+                          <td className="px-4 py-3">{formatDate(order.created_at, true)}</td>
+                          <td className="px-4 py-3 font-semibold">{formatCurrency(order.total_amount || 0)}</td>
+                          <td className="px-4 py-3">{formatCurrency(order.paid_amount ?? order.advance_amount ?? 0)}</td>
+                          <td className="px-4 py-3">{formatCurrency(order.balance_due ?? 0)}</td>
+                          <td className="px-4 py-3">{order.order_status || "Order Placed"}</td>
+                          <td className="px-4 py-3">
+                            <button type="button" onClick={() => navigate(`/admin/tackAllOrders/${order.id}`)} className="font-semibold text-[#008577] hover:underline">
+                              View
+                            </button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
