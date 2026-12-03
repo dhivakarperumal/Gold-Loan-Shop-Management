@@ -9,6 +9,7 @@ import StatCardGrid from "../Components/StatCardGrid";
 import { isLoanReviewDue } from "./loanPolicy";
 import { formatCurrency } from "../../utils/currency";
 import useAdminCachedList, { invalidateAdminListCache } from "../useAdminCachedList";
+import LoanStickerPrintModal from "./LoanStickerPrintModal";
 
 const rateText = (value) => {
   if (value == null || value === "") return "—";
@@ -52,6 +53,7 @@ export default function AllLoans() {
   const [statusFilter, setStatusFilter] = useState("All");
   const [viewMode, setViewMode] = useState("table");
   const [currentPage, setCurrentPage] = useState(1);
+  const [stickerPrintOpen, setStickerPrintOpen] = useState(false);
   const pageSize = 10;
   const now = new Date();
   const todayUtc = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
@@ -274,6 +276,7 @@ export default function AllLoans() {
             <button type="button" onClick={() => setViewMode("table")} aria-label="List view" aria-pressed={viewMode === "table"} className={`rounded-lg p-2.5 transition-all ${viewMode === "table" ? "bg-[#064A41] text-white shadow-sm" : "text-slate-400 hover:text-slate-700"}`}><FiList size={17} /></button>
             <button type="button" onClick={() => setViewMode("grid")} aria-label="Card view" aria-pressed={viewMode === "grid"} className={`rounded-lg p-2.5 transition-all ${viewMode === "grid" ? "bg-[#064A41] text-white shadow-sm" : "text-slate-400 hover:text-slate-700"}`}><FiGrid size={17} /></button>
           </div>
+          <button type="button" onClick={() => setStickerPrintOpen(true)} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-emerald-800/20 bg-white px-4 py-3 text-sm font-bold text-[#064A41] shadow-sm transition hover:bg-emerald-50 focus:outline-none focus:ring-4 focus:ring-emerald-700/15"><FiPrinter size={16} /> Loan Sticker Print</button>
           <Link to="/admin/loans/createloan" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#064A41] px-4 py-3 text-sm font-bold text-white shadow-md shadow-emerald-950/15 transition hover:-translate-y-0.5 hover:bg-[#087263] focus:outline-none focus:ring-4 focus:ring-emerald-700/20"><FiPlus size={16} /> Create Loan</Link>
         </div>
          
@@ -380,6 +383,7 @@ export default function AllLoans() {
           </div>
         </nav>
       )}
+      {stickerPrintOpen && <LoanStickerPrintModal onClose={() => setStickerPrintOpen(false)} />}
     </main>
   );
 }

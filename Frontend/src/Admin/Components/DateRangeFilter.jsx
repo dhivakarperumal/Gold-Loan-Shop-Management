@@ -53,18 +53,18 @@ export default function DateRangeFilter({ onApply, className = "" }) {
         )}
       </div>
       {preset === "custom" && (
-        <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end">
-          <label className="text-xs font-semibold text-slate-600">
+        <div className="mt-3 grid w-full grid-cols-2 gap-2 sm:items-end lg:grid-cols-[minmax(130px,1fr)_minmax(130px,1fr)_auto_auto]">
+          <label className="min-w-0 text-xs font-semibold text-slate-600">
             Start Date
-            <input type="date" value={customRange.startDate} onChange={(event) => setCustomRange((range) => ({ ...range, startDate: event.target.value }))} className="mt-1 min-h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm font-normal text-slate-700 focus:border-[#008577] focus:outline-none" />
+            <input type="date" value={customRange.startDate} onChange={(event) => setCustomRange((range) => ({ ...range, startDate: event.target.value }))} className="mt-1 min-h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm font-normal text-slate-700 focus:border-[#008577] focus:outline-none" />
           </label>
-          <label className="text-xs font-semibold text-slate-600">
+          <label className="min-w-0 text-xs font-semibold text-slate-600">
             End Date
-            <input type="date" value={customRange.endDate} min={customRange.startDate || undefined} onChange={(event) => setCustomRange((range) => ({ ...range, endDate: event.target.value }))} className="mt-1 min-h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm font-normal text-slate-700 focus:border-[#008577] focus:outline-none" />
+            <input type="date" value={customRange.endDate} min={customRange.startDate || undefined} onChange={(event) => setCustomRange((range) => ({ ...range, endDate: event.target.value }))} className="mt-1 min-h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm font-normal text-slate-700 focus:border-[#008577] focus:outline-none" />
           </label>
           <button type="button" onClick={applyCustomRange} className="min-h-10 rounded-lg bg-[#003B3B] px-4 text-sm font-bold text-white transition hover:bg-[#008577]">Apply Filter</button>
           <button type="button" onClick={clearFilter} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-gray-200 px-3 text-sm font-bold text-slate-600 transition hover:bg-slate-50"><RotateCcw size={14} /> Clear Filter</button>
-          {error && <p role="alert" className="text-xs font-semibold text-rose-600 sm:col-span-4">{error}</p>}
+          {error && <p role="alert" className="col-span-2 text-xs font-semibold text-rose-600 lg:col-span-4">{error}</p>}
         </div>
       )}
     </div>
