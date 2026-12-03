@@ -68,7 +68,6 @@ const AllProducts = () => {
     const [stats, setStats] = useState(pageData?.stats || { total: 0, active: 0, lowStock: 0, outOfStock: 0 });
     const [filterOptions, setFilterOptions] = useState(pageData?.filters || { categories: [], purities: [] });
     const [refreshingPrices, setRefreshingPrices] = useState(false);
-    const [lastPriceRefresh, setLastPriceRefresh] = useState(null);
     const previousRateSignature = useRef("");
     const activeRateSignature = activeRateSet
         ? `${activeRateSet.batch_id || activeRateSet.id}:${activeRateSet.rates
@@ -252,7 +251,6 @@ const AllProducts = () => {
         try {
             const { data } = await api.post("/products/recalculate-prices", { reason: "Manual product price refresh" });
             toast.success(`Price refresh complete: ${data.updated} product${data.updated === 1 ? "" : "s"} updated.`);
-            setLastPriceRefresh(new Date());
             setProductsCached({});
             await fetchProducts();
         } catch (error) {
@@ -427,10 +425,6 @@ const AllProducts = () => {
                             per page
                         </label>
                     )}
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                        <p>Prices are stored from the active daily metal rates; MRP remains manually configured.</p>
-                        <p>{lastPriceRefresh ? `Last manual refresh: ${formatDate(lastPriceRefresh)}` : "Product rows show each price's last update."}</p>
-                    </div>
                     <button
                         onClick={() => navigate("/admin/products/add")}
                         className="flex items-center gap-2 bg-[#003B3B] hover:bg-[#008577] text-white px-5 py-3 rounded-xl font-bold text-sm transition-all shadow-lg shadow-[#003B3B]/20 active:scale-95"
