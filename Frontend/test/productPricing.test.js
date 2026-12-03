@@ -22,7 +22,7 @@ test("recalculates the final selling price using the product pricing rules", () 
 });
 
 test("applies percentage offers to the recalculated price", () => {
-  assert.equal(calculatePriceForNetWeight({ ...product, offer_type: "Percentage", offer: 20 }, 10).price, 68556.8);
+  assert.equal(calculatePriceForNetWeight({ ...product, offer_type: "Percentage", offer: 20 }, 10).price, 68557);
 });
 
 test("rejects invalid weights and missing rate snapshots", () => {

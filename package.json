@@ -13,6 +13,7 @@
     "build": "npm run build --workspace=Frontend && npm run build --workspace=Backend",
     "build:frontend": "npm run build --workspace=Frontend",
     "build:backend": "npm run build --workspace=Backend",
+    "start": "npm run start --workspace=Backend",
     "install:all": "npm install"
   },
   "devDependencies": {

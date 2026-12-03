@@ -6,7 +6,7 @@ import api from "../../api";
 import DateRangeFilter from "../Components/DateRangeFilter";
 import useGoldRates from "../../PrivateRouter/useGoldRates";
 import { getReceiptSettings } from "./receiptSettings";
-import { formatCompactCurrency, formatCurrency as currency } from "../../utils/currency";
+import { formatCompactCurrency, formatCurrency as currency, roundCurrency } from "../../utils/currency";
 import { getProductImageUrl } from "../../Components/Home/productDisplay";
 import { downloadXlsx, readXlsxRows } from "../../utils/xlsxWorkbook";
 
@@ -85,9 +85,9 @@ function formatWeight(value, unit = "") {
 }
 
 function normalizeBillPayment(bill) {
-  const totalAmount = Math.max(0, Number(bill?.total_amount) || 0);
-  const paidAmount = Math.max(0, Math.min(Number(bill?.paid_amount) || 0, totalAmount));
-  const balanceDue = Math.round((totalAmount - paidAmount + Number.EPSILON) * 100) / 100;
+  const totalAmount = roundCurrency(Math.max(0, Number(bill?.total_amount) || 0));
+  const paidAmount = roundCurrency(Math.max(0, Math.min(Number(bill?.paid_amount) || 0, totalAmount)));
+  const balanceDue = roundCurrency(totalAmount - paidAmount);
   return { ...bill, total_amount: totalAmount, paid_amount: paidAmount, balance_due: balanceDue };
 }
 
@@ -287,7 +287,7 @@ function ItemFields({ item, onChange, onCategorySelect, onMetalSelect, categorie
   const weight = Math.round((Number(item.weight) || 0) * 1000) / 1000;
   const wastageWeight = Math.round((Number(item.wastage_weight) || 0) * 1000) / 1000;
   const netWeight = Math.round(Math.max(0, weight - wastageWeight) * 1000) / 1000;
-  const exchangeAmount = Math.round(netWeight * enteredRate * 100) / 100;
+  const exchangeAmount = roundCurrency(netWeight * enteredRate);
 
   return (
     <div className={`grid gap-3 md:grid-cols-2 ${exchange ? "xl:grid-cols-4" : "xl:grid-cols-4"}`}>
@@ -362,11 +362,11 @@ function ItemFields({ item, onChange, onCategorySelect, onMetalSelect, categorie
           <TextField label={`${item.metal_type || "Gold"} Weight (${weightUnit})`} type="number" value={item.weight} onChange={(value) => onChange("weight", value)} required min="0" step="0.001" placeholder="Enter weight" />
           <TextField label={`${item.metal_type || "Gold"} Wastage Weight (${weightUnit})`} type="number" value={item.wastage_weight} onChange={(value) => onChange("wastage_weight", value)} min="0" step="0.001" placeholder="0.000" />
           <TextField label={`Net Weight (${weightUnit})`} type="number" value={weight > 0 ? netWeight.toFixed(3) : ""} onChange={() => {}} readOnly placeholder="Calculated weight" />
-          <TextField label={`Rate (₹ / ${rateUnit})`} type="number" value={item.rate_per_unit === "" || item.rate_per_unit == null ? dailyRate || "" : item.rate_per_unit} onChange={(value) => onChange("rate_per_unit", value)} required min="0.01" step="0.01" placeholder="Enter rate" />
-          <TextField label="Exchange Amount (₹)" type="number" value={weight > 0 && enteredRate > 0 ? exchangeAmount.toFixed(2) : ""} onChange={() => {}} readOnly placeholder="Calculated from rate" />
+          <TextField label={`Rate (₹ / ${rateUnit})`} type="number" value={item.rate_per_unit === "" || item.rate_per_unit == null ? dailyRate || "" : item.rate_per_unit} onChange={(value) => onChange("rate_per_unit", value)} required min="1" step="1" placeholder="Enter rate" />
+          <TextField label="Exchange Amount (₹)" type="number" value={weight > 0 && enteredRate > 0 ? String(exchangeAmount) : ""} onChange={() => {}} readOnly placeholder="Calculated from rate" />
         </>
       ) : (
-        <TextField label="Unit Price (₹)" type="number" value={item.price} onChange={(value) => onChange("price", value)} required min="0" step="0.01" placeholder="0.00" />
+        <TextField label="Unit Price (₹)" type="number" value={item.price} onChange={(value) => onChange("price", value)} required min="0" step="1" placeholder="0" />
       )}
     </div>
   );
@@ -893,12 +893,12 @@ export default function BillingManagement() {
   };
 
   const subtotal = useMemo(
-    () => products.reduce((sum, product) => sum + (Number(product.price) || 0), 0),
+    () => roundCurrency(products.reduce((sum, product) => sum + (Number(product.price) || 0), 0)),
     [products]
   );
   const exchangeCredit = useMemo(
     () => paymentType === "EXCHANGE_GOLD"
-      ? exchanges.reduce((sum, exchange) => {
+      ? roundCurrency(exchanges.reduce((sum, exchange) => {
         const rate = findItemRate(metalRates, exchange.metal_type, exchange.purity);
         const weight = Math.round((Number(exchange.weight) || 0) * 1000) / 1000;
         const wastageWeight = Math.round((Number(exchange.wastage_weight) || 0) * 1000) / 1000;
@@ -907,28 +907,28 @@ export default function BillingManagement() {
           ? Number(rate?.rate_per_unit ?? rate?.rate_per_gram) || 0
           : Number(exchange.rate_per_unit) || 0;
         const credit = netWeight * ratePerUnit;
-        return sum + (Number.isFinite(credit) ? Math.round(credit * 100) / 100 : 0);
-      }, 0)
+        return sum + (Number.isFinite(credit) ? roundCurrency(credit) : 0);
+      }, 0))
       : 0,
     [exchanges, metalRates, paymentType]
   );
-  const discountAmount = discountInput.trim() === "" ? 0 : Number(discountInput);
+  const discountAmount = discountInput.trim() === "" ? 0 : roundCurrency(Number(discountInput));
   const validDiscount = Number.isFinite(discountAmount)
     && discountAmount >= 0
     && discountAmount <= subtotal
     && discountAmount + exchangeCredit <= subtotal;
   const gstRate = gstRateInput.trim() === "" ? 0 : Number(gstRateInput);
   const validGst = Number.isFinite(gstRate) && gstRate >= 0 && gstRate <= 100;
-  const taxableAmount = Math.max(0, subtotal - discountAmount - exchangeCredit);
+  const taxableAmount = Math.max(0, roundCurrency(subtotal - discountAmount - exchangeCredit));
   const gst = validGst && validDiscount
-    ? Math.round(taxableAmount * (taxMode === "inclusive" ? gstRate / (100 + gstRate) : gstRate / 100) * 100) / 100
+    ? roundCurrency(taxableAmount * (taxMode === "inclusive" ? gstRate / (100 + gstRate) : gstRate / 100))
     : 0;
-  const total = Math.round((taxableAmount + (taxMode === "inclusive" ? 0 : gst)) * 100) / 100;
-  const cashCollected = cashCollectedInput.trim() === "" ? 0 : Number(cashCollectedInput);
+  const total = roundCurrency(taxableAmount + (taxMode === "inclusive" ? 0 : gst));
+  const cashCollected = cashCollectedInput.trim() === "" ? 0 : roundCurrency(Number(cashCollectedInput));
   const validCashCollected = Number.isFinite(cashCollected)
     && cashCollected >= 0
     && cashCollected <= total;
-  const balanceDue = Math.round(Math.max(0, total - cashCollected) * 100) / 100;
+  const balanceDue = roundCurrency(Math.max(0, total - cashCollected));
   useEffect(() => {
     if (!editingBillId && !takeOrderBilling) setCashCollectedInput(String(total));
   }, [editingBillId, takeOrderBilling, total]);
@@ -937,30 +937,30 @@ export default function BillingManagement() {
   const takeOrderGstRate = Number(gstRate) || 0;
   const billSummaryGst = takeOrderBilling
     ? paymentType === "EXCHANGE_GOLD"
-      ? Math.round(takeOrderExchangeSubtotal * takeOrderGstRate) / 100
-      : Number(takeOrderBilling.gst_amount) || 0
+      ? roundCurrency(takeOrderExchangeSubtotal * takeOrderGstRate / 100)
+      : roundCurrency(Number(takeOrderBilling.gst_amount) || 0)
     : gst;
   const billSummaryTotal = takeOrderBilling
     ? paymentType === "EXCHANGE_GOLD"
-      ? Math.round((takeOrderExchangeSubtotal + billSummaryGst) * 100) / 100
-      : Number(takeOrderBilling.total_amount) || 0
+      ? roundCurrency(takeOrderExchangeSubtotal + billSummaryGst)
+      : roundCurrency(Number(takeOrderBilling.total_amount) || 0)
     : total;
   const billSummaryPaid = takeOrderBilling
-    ? Number(takeOrderBilling.advance_amount) || 0
+    ? roundCurrency(Number(takeOrderBilling.advance_amount) || 0)
     : 0;
   const billSummaryBalance = takeOrderBilling
-    ? Math.max(0, Number((billSummaryTotal - billSummaryPaid).toFixed(2)))
+    ? roundCurrency(Math.max(0, billSummaryTotal - billSummaryPaid))
     : 0;
   const exchangeExceedsTakeOrderBalance = Boolean(
     takeOrderBilling
     && paymentType === "EXCHANGE_GOLD"
     && billSummaryTotal < billSummaryPaid
   );
-  const totalBilled = bills.reduce((sum, bill) => sum + (Number(bill.total_amount) || 0), 0);
-  const todayBilled = bills.reduce((sum, bill) => {
+  const totalBilled = roundCurrency(bills.reduce((sum, bill) => sum + (Number(bill.total_amount) || 0), 0));
+  const todayBilled = roundCurrency(bills.reduce((sum, bill) => {
     if (!bill.created_at || new Date(bill.created_at).toLocaleDateString("en-CA") !== todayKey) return sum;
     return sum + (Number(bill.total_amount) || 0);
-  }, 0);
+  }, 0));
   const totalExchangeAmount = bills.reduce((sum, bill) => {
     if (bill.payment_type !== "EXCHANGE_GOLD") return sum;
     return sum + decodeArray(bill.exchanges).reduce((exchangeSum, exchange) => (
@@ -2009,10 +2009,10 @@ export default function BillingManagement() {
                   type="number"
                   min="0"
                   max={subtotal}
-                  step="0.01"
+                  step="1"
                   value={discountInput}
                   onChange={(event) => setDiscountInput(event.target.value)}
-                  placeholder="0.00"
+                  placeholder="0"
                   aria-invalid={!validDiscount}
                 />
               </label>
@@ -2094,10 +2094,10 @@ export default function BillingManagement() {
                       type="number"
                       min="0"
                       max={total}
-                      step="0.01"
+                      step="1"
                       value={cashCollectedInput}
                       onChange={(event) => setCashCollectedInput(event.target.value)}
-                      placeholder="0.00"
+                      placeholder="0"
                       aria-invalid={!validCashCollected}
                     />
                   </label>

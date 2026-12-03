@@ -19,6 +19,7 @@ const {
   updateLoan
 } = require('../modules/loanModule');
 const { parseDateRange } = require('../utils/dateRange');
+const { roundMoney } = require('../utils/money');
 
 const { findGoldRateForPurity, getCurrentGoldRates } = require('../modules/goldRateModule');
 const fs = require('node:fs');
@@ -72,6 +73,14 @@ function parseAmount(value, label, { min = 0, max = MAXIMUM } = {}) {
   return { value: amount.toFixed(4) };
 }
 
+function parseOptionalText(value, label, maxLength) {
+  if (value == null || value === '') return { value: null };
+  if (typeof value !== 'string') return { error: `${label} must be text` };
+  const text = value.trim();
+  if (text.length > maxLength) return { error: `${label} must be ${maxLength} characters or fewer` };
+  return { value: text || null };
+}
+
 function calculateLoanAmount(goldValuation) {
   return (Math.round(Number(goldValuation) * 50) / 100).toFixed(2);
 }
@@ -84,6 +93,10 @@ function normalizeLoan(body) {
   const loanAmountMode = body.loan_amount_mode == null ? 'manual' : body.loan_amount_mode;
   if (!['auto', 'manual'].includes(loanAmountMode)) return { error: 'Select a valid loan amount mode' };
   if (!validId(body.customer_id)) return { error: 'Select a valid customer' };
+  const manualBillNo = parseOptionalText(body.manual_bill_no, 'Manual Bill No', 100);
+  if (manualBillNo.error) return manualBillNo;
+  const investShop = parseOptionalText(body.invest_shop, 'Invest Shop', 150);
+  if (investShop.error) return investShop;
   const metalType = body.metal_type == null || body.metal_type === '' ? 'Gold' : body.metal_type;
   if (!METAL_TYPES.has(metalType)) return { error: 'Select a valid metal type' };
   for (const field of REQUIRED_TEXT) {
@@ -168,6 +181,8 @@ function normalizeLoan(body) {
       jewellery_type: body.jewellery_type.trim(),
       metal_type: metalType,
       gold_purity: body.gold_purity.trim(),
+      manual_bill_no: manualBillNo.value,
+      invest_shop: investShop.value,
       gross_weight: gross.value,
       stone_weight: stone.value,
       net_gold_weight: netWeight.toFixed(3),
@@ -292,8 +307,10 @@ async function getLoanRenewalDetails(req, res, next) {
 
 async function postLoanRenewal(req, res, next) {
   if (!validId(req.params.id)) return res.status(400).json({ message: 'Loan ID is invalid' });
-  const amount = parseAmount(req.body?.payment_amount, 'Payment amount', { min: 0.01 });
-  if (amount.error) return res.status(400).json({ message: amount.error });
+  const parsedAmount = parseAmount(req.body?.payment_amount, 'Payment amount', { min: 0.01 });
+  if (parsedAmount.error) return res.status(400).json({ message: parsedAmount.error });
+  const paymentAmount = roundMoney(Number(parsedAmount.value));
+  if (paymentAmount < 1) return res.status(400).json({ message: 'Payment amount must be at least ₹1' });
   if (!validId(req.body?.account_id) || !PAYMENT_METHODS.has(req.body?.payment_method)) {
     return res.status(400).json({ message: 'Select a valid fund account and payment method' });
   }
@@ -308,7 +325,7 @@ async function postLoanRenewal(req, res, next) {
     : String(req.body.idempotency_key).trim();
   if (idempotencyKey.length > 150) return res.status(400).json({ message: 'Payment retry key is invalid' });
   try {
-    return res.json(await renewLoan(req.params.id, amount.value, req.adminUser.user_id, {
+    return res.json(await renewLoan(req.params.id, paymentAmount, req.adminUser.user_id, {
       account_id: req.body.account_id,
       payment_method: req.body.payment_method,
       reference_number: referenceNumber,

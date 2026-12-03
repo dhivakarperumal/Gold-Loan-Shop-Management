@@ -33,7 +33,7 @@ import {
 } from "chart.js";
 import api from "../../api";
 import StatCardGrid from "../Components/StatCardGrid";
-import { formatCurrency } from "../../utils/currency";
+import { formatCurrency, roundCurrency } from "../../utils/currency";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
 
@@ -521,7 +521,7 @@ function downloadExcel(config, rows, summary, companyName, dateRange) {
 
 function pdfCurrency(value) {
   const amount = Number(value);
-  return Number.isFinite(amount) ? `INR ${amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "—";
+  return Number.isFinite(amount) ? `INR ${roundCurrency(amount).toLocaleString("en-IN")}` : "—";
 }
 
 function buildPdf(config, rows, summary, companyName, dateRange) {

@@ -4,7 +4,7 @@ import { toast } from "react-hot-toast";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../../api";
 import useGoldRates from "../../PrivateRouter/useGoldRates";
-import { formatCurrency as currency } from "../../utils/currency";
+import { formatCurrency as currency, roundCurrency } from "../../utils/currency";
 import { getProductImageUrl } from "../../Components/Home/productDisplay";
 
 const EMPTY_EXCHANGE = {
@@ -53,12 +53,12 @@ function findRate(rates, metalType, purity) {
 }
 
 function roundMoney(value) {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+  return roundCurrency(value);
 }
 
 function moneyValue(value) {
   const number = Number(value);
-  return Number.isFinite(number) ? number : 0;
+  return Number.isFinite(number) ? roundCurrency(number) : 0;
 }
 
 function ExchangeFields({ item, index, categories, rates, onChange, onCategoryChange, onMetalChange }) {
@@ -174,8 +174,8 @@ function ExchangeFields({ item, index, categories, rates, onChange, onCategoryCh
           <input
             className={inputClass}
             type="number"
-            min="0.01"
-            step="0.01"
+            min="1"
+            step="1"
             value={item.rate_per_unit === "" ? dailyRate || "" : item.rate_per_unit}
             onChange={(event) => onChange(index, "rate_per_unit", event.target.value)}
             required
@@ -183,7 +183,7 @@ function ExchangeFields({ item, index, categories, rates, onChange, onCategoryCh
         </label>
         <label className={labelClass}>
           Exchange amount (₹)
-          <input className={inputClass} value={weight > 0 && enteredRate > 0 ? amount.toFixed(2) : ""} readOnly />
+          <input className={inputClass} value={weight > 0 && enteredRate > 0 ? String(amount) : ""} readOnly />
         </label>
       </div>
     </div>
@@ -277,7 +277,7 @@ export default function CreateTakeOrderBill() {
   }, 0), [exchanges, rates]);
   const exchangeSubtotal = Math.max(0, taxableSubtotal - exchangeCredit);
   const exchangeGst = gstIncluded
-    ? Math.round((exchangeSubtotal * gstRate / 100 + Number.EPSILON) * 100) / 100
+    ? roundCurrency(exchangeSubtotal * gstRate / 100)
     : 0;
   const billGst = paymentType === "EXCHANGE_GOLD" ? exchangeGst : originalGst;
   const billTotal = paymentType === "EXCHANGE_GOLD"
