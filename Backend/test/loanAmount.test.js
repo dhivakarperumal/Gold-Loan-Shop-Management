@@ -25,7 +25,7 @@ test('requires a pledged gold image when creating a loan', async () => {
 });
 
 test('accepts a manually entered loan amount without tying it to the gold valuation', () => {
-  const { loan, error } = normalizeLoan({
+  const input = {
     customer_id: '1',
     jewellery_type: 'Bangle',
     gold_purity: '22K',
@@ -42,11 +42,26 @@ test('accepts a manually entered loan amount without tying it to the gold valuat
     loan_date: '2026-10-17',
     maturity_date: '2027-10-17',
     payment_frequency: 'monthly',
-    loan_status: 'Active'
-  });
+    loan_status: 'Active',
+    manual_bill_no: '  MANUAL-42  ',
+    invest_shop: '  Main Branch  '
+  };
+  const { loan, error } = normalizeLoan(input);
 
   assert.equal(error, undefined);
   assert.equal(loan.principal_amount, '4200.0000');
+  assert.equal(loan.manual_bill_no, 'MANUAL-42');
+  assert.equal(loan.invest_shop, 'Main Branch');
+
+  const tooLongManualBill = normalizeLoan({ ...input, manual_bill_no: 'x'.repeat(101) });
+  assert.equal(tooLongManualBill.error, 'Manual Bill No must be 100 characters or fewer');
+  const tooLongInvestShop = normalizeLoan({ ...input, invest_shop: 'x'.repeat(151) });
+  assert.equal(tooLongInvestShop.error, 'Invest Shop must be 150 characters or fewer');
+
+  const blankOptionalFields = normalizeLoan({ ...input, manual_bill_no: '   ', invest_shop: '' });
+  assert.equal(blankOptionalFields.error, undefined);
+  assert.equal(blankOptionalFields.loan.manual_bill_no, null);
+  assert.equal(blankOptionalFields.loan.invest_shop, null);
 });
 
 test('calculates half the gold valuation in automatic mode', () => {

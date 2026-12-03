@@ -22,6 +22,8 @@ async function initializeLoanModule() {
     CREATE TABLE IF NOT EXISTS loans (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       loan_number VARCHAR(40) NOT NULL UNIQUE,
+      manual_bill_no VARCHAR(100) NULL,
+      invest_shop VARCHAR(150) NULL,
       customer_id BIGINT UNSIGNED NOT NULL,
       gold_pledge_number VARCHAR(60) NOT NULL,
       jewellery_type VARCHAR(100) NOT NULL,
@@ -83,7 +85,9 @@ async function initializeLoanModule() {
     metal_type: "ENUM('Gold', 'Silver', 'Platinum', 'Diamond') NOT NULL DEFAULT 'Gold' AFTER jewellery_type",
     rate_unit: "ENUM('gram', 'carat') NOT NULL DEFAULT 'gram' AFTER gold_rate_per_gram",
     gold_rate_date: 'DATE NULL AFTER gold_rate_per_gram',
-    gold_image_url: 'VARCHAR(255) NULL AFTER notes'
+    gold_image_url: 'VARCHAR(255) NULL AFTER notes',
+    manual_bill_no: 'VARCHAR(100) NULL AFTER loan_number',
+    invest_shop: 'VARCHAR(150) NULL AFTER manual_bill_no'
   };
   for (const [column, definition] of Object.entries(loanColumnMigrations)) {
     if (!existingColumns.has(column)) {
@@ -854,7 +858,7 @@ async function getLoanByIdFrom(connection, id) {
 
 async function listLoansForCustomer(customerId) {
   const [rows] = await pool.execute(
-    `SELECT id, loan_number, customer_id, gold_pledge_number, jewellery_type, metal_type,
+    `SELECT id, loan_number, manual_bill_no, invest_shop, customer_id, gold_pledge_number, jewellery_type, metal_type,
       gold_purity, net_gold_weight, principal_amount, outstanding_principal,
       interest_type, interest_rate, loan_date, maturity_date, loan_status,
       release_status, processing_fee, other_charges, created_at,
@@ -871,7 +875,7 @@ async function listLoansForCustomer(customerId) {
 
 async function listLoansForUser(userId) {
   const [rows] = await pool.execute(
-    `SELECT l.id, l.loan_number, l.customer_id, l.gold_pledge_number, l.jewellery_type,
+    `SELECT l.id, l.loan_number, l.manual_bill_no, l.invest_shop, l.customer_id, l.gold_pledge_number, l.jewellery_type,
       l.metal_type, l.gold_purity, l.net_gold_weight, l.principal_amount,
       l.outstanding_principal, l.interest_type, l.interest_rate, l.loan_date,
       l.maturity_date, l.loan_status, l.release_status, l.processing_fee,

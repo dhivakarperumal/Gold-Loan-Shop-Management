@@ -117,6 +117,8 @@ export default function LoanDetails() {
           <Detail label={`${loan.metal_type || "Gold"} Valuation`} value={money(loan.gold_valuation)} />
           {loan.gold_rate_per_gram != null && <Detail label="Applied Rate Snapshot" value={`${money(loan.gold_rate_per_gram)} / ${loan.rate_unit === "carat" ? "carat" : "g"}`} />}
           {loan.gold_rate_date && <Detail label="Rate Date" value={dateText(loan.gold_rate_date)} />}
+          <Detail label="Manual Bill No" value={loan.manual_bill_no} />
+          <Detail label="Invest Shop" value={loan.invest_shop} />
           <Detail label="Loan Amount" value={money(loan.principal_amount)} />
           <Detail label="Current Principal Balance" value={money(loan.outstanding_principal ?? loan.principal_amount)} />
         </div>

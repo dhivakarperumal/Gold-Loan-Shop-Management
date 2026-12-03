@@ -73,6 +73,14 @@ function parseAmount(value, label, { min = 0, max = MAXIMUM } = {}) {
   return { value: amount.toFixed(4) };
 }
 
+function parseOptionalText(value, label, maxLength) {
+  if (value == null || value === '') return { value: null };
+  if (typeof value !== 'string') return { error: `${label} must be text` };
+  const text = value.trim();
+  if (text.length > maxLength) return { error: `${label} must be ${maxLength} characters or fewer` };
+  return { value: text || null };
+}
+
 function calculateLoanAmount(goldValuation) {
   return (Math.round(Number(goldValuation) * 50) / 100).toFixed(2);
 }
@@ -85,6 +93,10 @@ function normalizeLoan(body) {
   const loanAmountMode = body.loan_amount_mode == null ? 'manual' : body.loan_amount_mode;
   if (!['auto', 'manual'].includes(loanAmountMode)) return { error: 'Select a valid loan amount mode' };
   if (!validId(body.customer_id)) return { error: 'Select a valid customer' };
+  const manualBillNo = parseOptionalText(body.manual_bill_no, 'Manual Bill No', 100);
+  if (manualBillNo.error) return manualBillNo;
+  const investShop = parseOptionalText(body.invest_shop, 'Invest Shop', 150);
+  if (investShop.error) return investShop;
   const metalType = body.metal_type == null || body.metal_type === '' ? 'Gold' : body.metal_type;
   if (!METAL_TYPES.has(metalType)) return { error: 'Select a valid metal type' };
   for (const field of REQUIRED_TEXT) {
@@ -169,6 +181,8 @@ function normalizeLoan(body) {
       jewellery_type: body.jewellery_type.trim(),
       metal_type: metalType,
       gold_purity: body.gold_purity.trim(),
+      manual_bill_no: manualBillNo.value,
+      invest_shop: investShop.value,
       gross_weight: gross.value,
       stone_weight: stone.value,
       net_gold_weight: netWeight.toFixed(3),

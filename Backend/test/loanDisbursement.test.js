@@ -7,7 +7,7 @@ const {
 } = require('../src/modules/loanModule');
 
 function fakeConnection({ balances = ['40.00', '30.00'], failOnFundInsert = 0, replayLoanId = null, activeLoan = false } = {}) {
-  const state = { committed: false, rolledBack: false, released: false, fundInserts: 0, statements: [] };
+  const state = { committed: false, rolledBack: false, released: false, fundInserts: 0, statements: [], loanInsert: null };
   const loan = { id: replayLoanId || 25, loan_number: 'GL-20261020-000025', principal_amount: '50.00' };
   const connection = {
     async beginTransaction() {},
@@ -36,7 +36,10 @@ function fakeConnection({ balances = ['40.00', '30.00'], failOnFundInsert = 0, r
         const accountId = Number(params[0]);
         return [[{ balance: balances[accountId - 1] }]];
       }
-      if (sql.startsWith('INSERT INTO loans')) return [{ insertId: loan.id }];
+      if (sql.startsWith('INSERT INTO loans')) {
+        state.loanInsert = { sql, params };
+        return [{ insertId: loan.id }];
+      }
       if (sql.startsWith('UPDATE loans SET loan_number')) return [{ affectedRows: 1 }];
       if (sql.startsWith('INSERT INTO fund_transactions')) {
         state.fundInserts += 1;
@@ -145,6 +148,28 @@ test('rejects zero, negative, empty, and invalid loan amounts', () => {
       code: 'INVALID_LOAN_AMOUNT'
     });
   }
+});
+
+test('persists manual bill and invest shop values when creating a loan', async (context) => {
+  const originalGetConnection = pool.getConnection;
+  const { connection, state } = fakeConnection();
+  pool.getConnection = async () => connection;
+  context.after(() => { pool.getConnection = originalGetConnection; });
+
+  await createLoan({
+    customer_id: '1',
+    interest_type: 'simple',
+    loan_date: '2026-10-20',
+    principal_amount: '50.0000',
+    manual_bill_no: 'MANUAL-42',
+    invest_shop: 'Main Branch',
+    created_by: 7
+  }, { idempotencyKey: 'metadata-test-key' });
+
+  const columnList = state.loanInsert.sql.match(/INSERT INTO loans \(([^)]+)\)/)[1];
+  const columns = [...columnList.matchAll(/`([^`]+)`/g)].map(([, column]) => column);
+  assert.equal(state.loanInsert.params[columns.indexOf('manual_bill_no')], 'MANUAL-42');
+  assert.equal(state.loanInsert.params[columns.indexOf('invest_shop')], 'Main Branch');
 });
 
 test('rolls back loan creation when recording a split fund debit fails', async (context) => {

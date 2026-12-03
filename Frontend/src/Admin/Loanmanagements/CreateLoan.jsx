@@ -86,6 +86,8 @@ function initialLoan() {
     jewellery_type: "",
     metal_type: "Gold",
     gold_purity: "",
+    manual_bill_no: "",
+    invest_shop: "",
     gross_weight: "",
     stone_weight: "0",
     gold_valuation: "",
@@ -176,7 +178,7 @@ function calculateEstimate(form, interestType) {
   };
 }
 
-function FormField({ label, name, form, onChange, type = "text", required = false, min, step, help, readOnly = false, placeholder }) {
+function FormField({ label, name, form, onChange, type = "text", required = false, min, step, help, readOnly = false, placeholder, maxLength }) {
   const fieldPlaceholder = placeholder || (type === "date"
     ? `Select ${label.toLowerCase()}`
     : type === "number"
@@ -194,6 +196,7 @@ function FormField({ label, name, form, onChange, type = "text", required = fals
         required={required}
         min={min}
         step={step}
+        maxLength={maxLength}
         readOnly={readOnly}
         placeholder={fieldPlaceholder}
         title={type === "date" ? fieldPlaceholder : undefined}
@@ -1241,6 +1244,8 @@ export default function CreateLoan() {
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2">
             <label className={labelClass}>Loan Number<input className={`${fieldClass} bg-slate-50`} value={loanRecord?.loan_number || "Auto-generated on save"} readOnly placeholder="Auto-generated on save" /></label>
+            <FormField label="Manual Bill No" name="manual_bill_no" form={form} onChange={handleChange} maxLength={100} />
+            <FormField label="Invest Shop" name="invest_shop" form={form} onChange={handleChange} maxLength={150} />
             <FormField label="Loan Date" name="loan_date" form={form} onChange={handleChange} type="date" required />
             <FormField label="Maturity Date" name="maturity_date" form={form} onChange={handleChange} type="date" required readOnly help="Automatically set to 11 months after the loan date." />
             <FormSelect label="Payment Frequency" name="payment_frequency" form={form} onChange={handleChange} options={PAYMENT_FREQUENCIES} required />
