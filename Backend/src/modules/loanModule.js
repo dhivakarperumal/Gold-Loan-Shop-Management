@@ -215,6 +215,11 @@ async function initializeLoanModule() {
 async function listGoldReleaseEligible() {
   const [rows] = await pool.query(`
     SELECT l.*, c.customer_code, c.full_name AS customer_name, c.mobile AS customer_mobile,
+      COALESCE((
+        SELECT SUM(renewal.payment_amount)
+        FROM loan_renewals renewal
+        WHERE renewal.loan_id = l.id
+      ), 0) AS amount_paid,
       c.address AS customer_address, c.city AS customer_city, c.district AS customer_district,
       c.state AS customer_state, c.pincode AS customer_pincode
     FROM loans l JOIN loan_customers c ON c.id = l.customer_id

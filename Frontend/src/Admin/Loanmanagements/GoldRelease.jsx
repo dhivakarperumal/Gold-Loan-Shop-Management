@@ -16,6 +16,18 @@ function dateText(value) {
   return Number.isNaN(date.valueOf()) ? "—" : date.toLocaleDateString("en-IN");
 }
 
+function collectedAmount(loan) {
+  const recordedPayments = Number(loan.amount_paid);
+  const principalAmount = Number(loan.principal_amount);
+  const remainingPrincipal = Number(loan.outstanding_principal ?? loan.principal_amount);
+  const principalPaid = principalAmount - remainingPrincipal;
+  return Math.max(
+    0,
+    Number.isFinite(recordedPayments) ? recordedPayments : 0,
+    Number.isFinite(principalPaid) ? principalPaid : 0
+  );
+}
+
 const escapeHtml = (value) => String(value ?? "—")
   .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
   .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
@@ -457,11 +469,11 @@ export default function GoldRelease() {
         </section>
         {viewMode === "table" ? <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
           <div className="overflow-x-auto"><table className="w-full min-w-[760px] border-separate border-spacing-0 text-left">
-            <thead><tr className="bg-[#064A41] text-[11px] font-bold uppercase tracking-wide text-emerald-50/90">{["S No", "Loan Number", "Customer", "Mobile", "Pledge Number", "Outstanding", "Maturity", ...(completionPage ? ["Status"] : []), ""].map((label, index) => <th key={`${label}-${index}`} className="whitespace-nowrap first:rounded-tl-xl last:rounded-tr-xl px-4 py-4">{label}</th>)}</tr></thead>
+            <thead><tr className="bg-[#064A41] text-[11px] font-bold uppercase tracking-wide text-emerald-50/90">{["S No", "Loan Number", "Customer", "Mobile", ...(!completionPage ? ["Loan Amount", "Collected Amount"] : ["Outstanding"]), "Maturity", ...(completionPage ? ["Status"] : []), ""].map((label, index) => <th key={`${label}-${index}`} className="whitespace-nowrap first:rounded-tl-xl last:rounded-tr-xl px-4 py-4">{label}</th>)}</tr></thead>
             <tbody className="divide-y divide-slate-100">{loading
-              ? <tr><td colSpan={completionPage ? "9" : "8"} className="text-center text-sm text-slate-400 px-4 py-4">Loading loans...</td></tr>
+              ? <tr><td colSpan="8" className="text-center text-sm text-slate-400 px-4 py-4">Loading loans...</td></tr>
               : !filteredLoans.length
-                ? <tr><td colSpan={completionPage ? "9" : "8"} className="text-center text-sm text-slate-400 px-4 py-4">{loans.length ? "No loans match your filters." : completionPage ? "No fully paid or completed loans are available." : "No fully paid loans are awaiting gold release."}</td></tr>
+                ? <tr><td colSpan="8" className="text-center text-sm text-slate-400 px-4 py-4">{loans.length ? "No loans match your filters." : completionPage ? "No fully paid or completed loans are available." : "No fully paid loans are awaiting gold release."}</td></tr>
                 : filteredLoans.map((loan, index) => {
                   const completed = loan.release_status === "Released" || loan.loan_status === "Completed";
                   return (
@@ -470,14 +482,17 @@ export default function GoldRelease() {
                       <td className="whitespace-nowrap font-bold text-[#064A41] px-4 py-4">{loan.loan_number}</td>
                       <td className="px-4 py-4"><span className="block font-semibold text-slate-800">{loan.customer_name || "—"}</span><span className="text-xs text-slate-400">{loan.customer_code || "—"}</span></td>
                       <td className="whitespace-nowrap text-slate-600 px-4 py-4">{loan.customer_mobile || "—"}</td>
-                      <td className="whitespace-nowrap text-slate-600 px-4 py-4">{loan.gold_pledge_number || "—"}</td>
-                      <td className="whitespace-nowrap font-bold text-emerald-700 px-4 py-4">{money(loan.outstanding_principal ?? loan.principal_amount)}</td>
+                      {!completionPage && <>
+                        <td className="whitespace-nowrap font-bold text-slate-800 px-4 py-4">{money(loan.principal_amount)}</td>
+                        <td className="whitespace-nowrap font-bold text-emerald-700 px-4 py-4">{money(collectedAmount(loan))}</td>
+                      </>}
+                      {completionPage && <td className="whitespace-nowrap font-bold text-emerald-700 px-4 py-4">{money(loan.outstanding_principal ?? loan.principal_amount)}</td>}
                       <td className="whitespace-nowrap text-slate-600 px-4 py-4">{dateText(loan.maturity_date)}</td>
                       {completionPage && <td className="whitespace-nowrap px-4 py-4"><span className={`rounded-full px-2.5 py-1.5 text-xs font-bold ${completed ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>{completed ? "Completed" : "Awaiting Gold Release"}</span></td>}
                       <td className="whitespace-nowrap px-4 py-4">
                         <div className="flex items-center gap-2">
                           <Link to={`${pagePath}/${loan.id}`} onClick={(event) => event.stopPropagation()} aria-label={`View gold release record for ${loan.loan_number}`} title="View record" className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200"><FiEye size={14} /> View</Link>
-                          {!completed && <button type="button" onClick={(event) => { event.stopPropagation(); setReleaseModalLoan(loan); }} className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">{completionPage ? "Complete loan" : "Prepare release form"}</button>}
+                          {!completionPage && !completed && <button type="button" onClick={(event) => { event.stopPropagation(); setReleaseModalLoan(loan); }} className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">Prepare release form</button>}
                         </div>
                       </td>
                     </tr>

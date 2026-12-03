@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { pool } = require('../src/config/db');
-const { listLoansForCustomer, listLoansForUser, updateLoan } = require('../src/modules/loanModule');
+const { listGoldReleaseEligible, listLoansForCustomer, listLoansForUser, updateLoan } = require('../src/modules/loanModule');
 
 test('updates manual bill and invest shop values on an existing loan', async (context) => {
   const originalExecute = pool.execute;
@@ -49,4 +49,20 @@ test('returns manual bill and invest shop values in customer and user loan lists
   assert.equal(userLoans.invest_shop, 'Main Branch');
   assert.match(queries[0], /SELECT id, loan_number, manual_bill_no, invest_shop/);
   assert.match(queries[1], /SELECT l\.id, l\.loan_number, l\.manual_bill_no, l\.invest_shop/);
+});
+
+test('includes collected payment totals in the gold release loan list', async (context) => {
+  const originalQuery = pool.query;
+  let listQuery = '';
+  pool.query = async (query) => {
+    listQuery = query;
+    return [[{ id: 17, principal_amount: '4200.00', amount_paid: '4560.00' }]];
+  };
+  context.after(() => { pool.query = originalQuery; });
+
+  const [loan] = await listGoldReleaseEligible();
+
+  assert.equal(loan.amount_paid, '4560.00');
+  assert.match(listQuery, /SUM\(renewal\.payment_amount\)/);
+  assert.match(listQuery, /AS amount_paid/);
 });
