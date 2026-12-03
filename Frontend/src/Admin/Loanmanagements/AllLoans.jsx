@@ -289,9 +289,9 @@ export default function AllLoans() {
           <div className="flex flex-col gap-1 border-b border-slate-100 px-5 py-0 sm:flex-row sm:items-center sm:justify-between">
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[880px] border-separate border-spacing-0 text-left">
+            <table className="w-full min-w-[980px] border-separate border-spacing-0 text-left">
               <thead><tr className="bg-[#064A41] text-[11px] font-bold uppercase tracking-[0.08em] text-emerald-50/90">
-                {["S No", "Loan Number", "Customer", "Outstanding Balance", "Interest", "Maturity", "Status", "Actions"].map((title) => <th key={title} scope="col" className="whitespace-nowrap first:rounded-tl-xl last:rounded-tr-xl px-4 py-4">{title}</th>)}
+                {["S No", "Loan Number", "Customer", "Invest Shop", "Loan Amount", "Maturity", "Status", "Actions"].map((title) => <th key={title} scope="col" className="whitespace-nowrap first:rounded-tl-xl last:rounded-tr-xl px-4 py-4">{title}</th>)}
               </tr></thead>
               <tbody className="divide-y divide-slate-100/80">
                 {loading ? <tr><td colSpan="8" className="text-center text-sm font-medium text-slate-400 px-4 py-4">Loading loans...</td></tr>
@@ -301,8 +301,8 @@ export default function AllLoans() {
                         <td className="whitespace-nowrap text-xs font-medium tabular-nums text-slate-400 px-4 py-4">{(activePage - 1) * pageSize + index + 1}</td>
                         <td className="whitespace-nowrap font-bold text-[#064A41] px-4 py-4">{loan.loan_number}</td>
                         <td className="px-4 py-4"><div className="flex min-w-[145px] items-center gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-xs font-bold uppercase text-[#087263] ring-1 ring-inset ring-emerald-800/5">{String(loan.customer_name || "?").trim().charAt(0)}</span><span className="min-w-0"><span className="block truncate font-semibold text-slate-800">{loan.customer_name || "—"}</span><span className="mt-0.5 block text-xs text-slate-400">{loan.customer_code || "—"}</span></span></div></td>
-                        <td className="whitespace-nowrap font-bold tabular-nums text-slate-800 px-4 py-4" title={`Original loan amount: ${formatCurrency(loan.principal_amount)}`}>{formatCurrency(loan.outstanding_principal ?? loan.principal_amount)}</td>
-                        <td className="whitespace-nowrap text-slate-600 px-4 py-4"><span className="font-semibold text-slate-800">{rateText(loan.interest_rate)}%</span></td>
+                        <td className="max-w-[180px] truncate px-4 py-4 text-slate-600" title={loan.invest_shop || ""}>{loan.invest_shop || "—"}</td>
+                        <td className="whitespace-nowrap font-bold tabular-nums text-slate-800 px-4 py-4">{formatCurrency(loan.principal_amount)}</td>
                         <td className="whitespace-nowrap px-4 py-4">
                           <span className={isOverdueActiveLoan(loan, todayUtc) ? "font-bold text-rose-700" : "text-slate-600"}>{dateText(loan.maturity_date)}</span>
                           {isOverdueActiveLoan(loan, todayUtc) && <span className="ml-2 inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-700">Overdue</span>}
