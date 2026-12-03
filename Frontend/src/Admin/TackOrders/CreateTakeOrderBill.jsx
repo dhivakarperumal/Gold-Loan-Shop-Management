@@ -536,10 +536,10 @@ export default function CreateTakeOrderBill() {
         <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <div>
             <h2 className="font-bold text-slate-900">Payment type</h2>
-            <p className="text-xs text-slate-500">Choose whether to apply an exchange credit to the remaining balance.</p>
+            <p className="text-xs text-slate-500">Choose whether to apply gold exchange credit. The due amount includes the order advance.</p>
           </div>
           <div className="flex flex-wrap gap-3">
-            {[["FULL_PAYMENT", "Full Payment"], ["EXCHANGE_GOLD", "Exchange Gold"]].map(([value, label]) => (
+            {[["FULL_PAYMENT", "No Exchange"], ["EXCHANGE_GOLD", "Exchange Gold"]].map(([value, label]) => (
               <label key={value} className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-3 text-sm font-semibold ${paymentType === value ? "border-[#008577] bg-emerald-50 text-[#00695C]" : "border-slate-200 bg-white text-slate-600"}`}>
                 <input type="radio" name="take_order_payment_type" value={value} checked={paymentType === value} onChange={() => setPaymentType(value)} className="accent-[#008577]" />
                 {label}

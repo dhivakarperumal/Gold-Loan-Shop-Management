@@ -3,7 +3,7 @@ const { pool } = require('../config/db');
 const { insertTransaction } = require('./fundModule');
 const { addDateRangeCondition } = require('../utils/dateRange');
 const AUTO_COLLECT_MIGRATION_KEY = 'mark-existing-bills-collected-v1';
-const TAKE_ORDER_BALANCE_MIGRATION_KEY = 'sync-take-order-balances-from-advance-v2';
+const TAKE_ORDER_ADVANCE_BALANCE_MIGRATION_KEY = 'repair-take-order-advance-balances-v1';
 
 async function initializeBillingModule() {
   await pool.query(`
@@ -88,7 +88,7 @@ async function initializeBillingModule() {
     )
   `);
   await markExistingBillsCollectedOnce();
-  await syncTakeOrderBalancesFromAdvanceOnce();
+  await repairTakeOrderAdvanceBalancesOnce();
 }
 
 async function markExistingBillsCollectedOnce() {
@@ -113,21 +113,24 @@ async function markExistingBillsCollectedOnce() {
   }
 }
 
-async function syncTakeOrderBalancesFromAdvanceOnce() {
+async function repairTakeOrderAdvanceBalancesOnce() {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
     const [migration] = await connection.execute(
       'INSERT IGNORE INTO billing_migrations (migration_key) VALUES (?)',
-      [TAKE_ORDER_BALANCE_MIGRATION_KEY]
+      [TAKE_ORDER_ADVANCE_BALANCE_MIGRATION_KEY]
     );
     if (migration.affectedRows === 1) {
       await connection.execute(`
         UPDATE billings b
         JOIN tack_orders t ON t.id = b.tack_order_id
         SET b.paid_amount = LEAST(GREATEST(t.advance_amount, 0), b.total_amount),
-            b.balance_due = GREATEST(b.total_amount - LEAST(GREATEST(t.advance_amount, 0), b.total_amount), 0)
-        WHERE b.tack_order_id IS NOT NULL
+            b.balance_due = GREATEST(
+              b.total_amount - LEAST(GREATEST(t.advance_amount, 0), b.total_amount),
+              0
+            )
+        WHERE b.payment_type = 'FULL_PAYMENT'
           AND NOT EXISTS (
             SELECT 1 FROM billing_payments bp WHERE bp.billing_id = b.id
           )
@@ -142,9 +145,10 @@ async function syncTakeOrderBalancesFromAdvanceOnce() {
               WHEN b.paid_amount > 0 THEN 'Partial'
               ELSE 'Pending'
             END
-        WHERE NOT EXISTS (
-          SELECT 1 FROM billing_payments bp WHERE bp.billing_id = b.id
-        )
+        WHERE b.payment_type = 'FULL_PAYMENT'
+          AND NOT EXISTS (
+            SELECT 1 FROM billing_payments bp WHERE bp.billing_id = b.id
+          )
       `);
     }
     await connection.commit();
@@ -586,7 +590,7 @@ module.exports = {
   initializeBillingModule,
   listBillings,
   markExistingBillsCollectedOnce,
+  repairTakeOrderAdvanceBalancesOnce,
   recordBillingPayment,
-  syncTakeOrderBalancesFromAdvanceOnce,
   updateBilling
 };

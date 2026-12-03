@@ -5,7 +5,7 @@ const {
   createBilling,
   createBillingFromTackOrder,
   markExistingBillsCollectedOnce,
-  syncTakeOrderBalancesFromAdvanceOnce,
+  repairTakeOrderAdvanceBalancesOnce,
   updateBilling
 } = require('../src/modules/billingModule');
 
@@ -122,7 +122,7 @@ test('existing unpaid bills are marked collected only once', async () => {
   }
 });
 
-test('legacy Take Order bills are synced to advance balances only once', async () => {
+test('legacy Take Order bills are restored to their advance balances only once', async () => {
   const originalGetConnection = pool.getConnection;
   let migrationInsertCount = 0;
   let updateCount = 0;
@@ -131,11 +131,12 @@ test('legacy Take Order bills are synced to advance balances only once', async (
     beginTransaction: async () => {},
     execute: async (query, values) => {
       if (query.includes('INSERT IGNORE INTO billing_migrations')) {
-        assert.deepEqual(values, ['sync-take-order-balances-from-advance-v2']);
+        assert.deepEqual(values, ['repair-take-order-advance-balances-v1']);
         migrationInsertCount += 1;
         return [{ affectedRows: migrationInsertCount === 1 ? 1 : 0 }];
       }
       if (query.includes('UPDATE billings b')) {
+        assert.match(query, /payment_type = 'FULL_PAYMENT'/);
         assert.match(query, /JOIN tack_orders t ON t\.id = b\.tack_order_id/);
         assert.match(query, /t\.advance_amount/);
         assert.match(query, /NOT EXISTS/);
@@ -155,8 +156,8 @@ test('legacy Take Order bills are synced to advance balances only once', async (
   });
 
   try {
-    await syncTakeOrderBalancesFromAdvanceOnce();
-    await syncTakeOrderBalancesFromAdvanceOnce();
+    await repairTakeOrderAdvanceBalancesOnce();
+    await repairTakeOrderAdvanceBalancesOnce();
     assert.equal(updateCount, 1);
     assert.equal(orderUpdateCount, 1);
   } finally {
@@ -164,7 +165,7 @@ test('legacy Take Order bills are synced to advance balances only once', async (
   }
 });
 
-test('take-order bills retain the advance balance and complete atomically', async () => {
+test('take-order bills retain their advance balance and complete atomically', async () => {
   const originalGetConnection = pool.getConnection;
   const originalExecute = pool.execute;
   const insertValues = [];
@@ -276,7 +277,7 @@ test('take-order Exchange Gold credit reduces the total and remaining balance', 
         return [{ insertId: 43 }];
       }
       if (query.startsWith('UPDATE tack_orders')) {
-        assert.deepEqual(values, [false, false, false, 7]);
+        assert.deepEqual(values, [500, 1920, 'Partial', 7]);
         return [{ affectedRows: 1 }];
       }
       throw new Error(`Unexpected take-order billing query: ${query}`);
