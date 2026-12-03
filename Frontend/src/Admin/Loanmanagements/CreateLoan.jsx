@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { FiArrowLeft, FiCalendar, FiCamera, FiCheck, FiChevronDown, FiPrinter, FiSearch, FiUploadCloud, FiUserPlus } from "react-icons/fi";
 import { toast } from "react-hot-toast";
 import imageCompression from "browser-image-compression";
@@ -223,6 +223,7 @@ function FormSelect({ label, name, form, onChange, options, required = false, di
 
 export default function CreateLoan() {
   const { id } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const [customers, setCustomers] = useState([]);
   const [interestTypes, setInterestTypes] = useState([]);
@@ -252,6 +253,7 @@ export default function CreateLoan() {
   const goldImageInput = useRef(null);
   const goldImageCameraInput = useRef(null);
   const customerPickerRef = useRef(null);
+  const handledInitialCustomerId = useRef(null);
   const selectedGoldImagePreview = useRef("");
   const loanRequestKey = useRef(null);
   const { current: activeRateSet, loading: ratesLoading, error: ratesError } = useGoldRates();
@@ -517,6 +519,19 @@ export default function CreateLoan() {
       setLoadingCustomer(false);
     }
   };
+
+  useEffect(() => {
+    const requestedCustomerId = location.state?.customerId;
+    if (id || loadingCustomers || !requestedCustomerId || handledInitialCustomerId.current === String(requestedCustomerId)) return;
+    handledInitialCustomerId.current = String(requestedCustomerId);
+    navigate(location.pathname, { replace: true, state: null });
+    const selected = customers.find((item) => String(item.id) === String(requestedCustomerId));
+    if (!selected) {
+      toast.error("The selected customer is not available for loan creation.");
+      return;
+    }
+    void selectCustomer(selected);
+  }, [customers, id, loadingCustomers, location.pathname, location.state, navigate]);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
