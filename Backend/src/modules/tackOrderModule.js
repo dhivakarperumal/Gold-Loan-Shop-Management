@@ -222,7 +222,7 @@ async function createTackOrder(order) {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Order Placed')`,
       [temporaryOrderNo, ...toOrderRecord(preparedOrder)]
     );
-    const orderNo = `TO-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${String(result.insertId).padStart(6, "0")}`;
+    const orderNo = `TAKE-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${String(result.insertId).padStart(6, "0")}`;
     await connection.execute("UPDATE tack_orders SET order_no = ? WHERE id = ?", [orderNo, result.insertId]);
     await connection.commit();
     return getTackOrderById(result.insertId);

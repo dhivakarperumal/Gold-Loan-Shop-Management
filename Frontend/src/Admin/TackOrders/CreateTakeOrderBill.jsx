@@ -279,7 +279,8 @@ export default function CreateTakeOrderBill() {
   const billTotal = paymentType === "EXCHANGE_GOLD"
     ? roundMoney(exchangeSubtotal + billGst)
     : originalTotal;
-  const balanceDue = roundMoney(Math.max(0, billTotal - advance));
+  const paidAmount = advance;
+  const balanceDue = roundMoney(Math.max(0, billTotal - paidAmount));
   const exchangeCreditExceedsBalance = paymentType === "EXCHANGE_GOLD"
     && (exchangeCredit <= 0 || exchangeCredit > taxableSubtotal || billTotal < advance);
   const invalidExchange = paymentType === "EXCHANGE_GOLD" && (
@@ -590,7 +591,7 @@ export default function CreateTakeOrderBill() {
           <div className="flex justify-between border-t border-slate-100 pt-3 text-base font-extrabold text-slate-900"><span>Total bill</span><span>{currency(billTotal)}</span></div>
           <div className="flex justify-between text-sm font-semibold text-emerald-700">
             <span>Paid (advance)</span>
-            <span>{currency(advance)}</span>
+            <span>{currency(paidAmount)}</span>
           </div>
           <div className="flex justify-between text-base font-extrabold text-slate-900">
             <span>Payment Status</span>
@@ -637,7 +638,7 @@ export default function CreateTakeOrderBill() {
           </div>
           <dl className="grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-4">
             <div><dt className="text-slate-500">Total</dt><dd className="mt-1 font-bold">{currency(savedBill.total_amount)}</dd></div>
-            <div><dt className="text-slate-500">Advance paid</dt><dd className="mt-1 font-bold">{currency(savedBill.paid_amount)}</dd></div>
+            <div><dt className="text-slate-500">Amount paid</dt><dd className="mt-1 font-bold">{currency(savedBill.paid_amount)}</dd></div>
             <div><dt className="text-slate-500">Payment Status</dt><dd className={`mt-1 font-bold ${Number(savedBill.balance_due) > 0 ? "text-amber-700" : "text-emerald-700"}`}>{Number(savedBill.balance_due) > 0 ? "Partially Paid" : "Full Paid"}</dd></div>
             <div><dt className="text-slate-500">Due Amount</dt><dd className={`mt-1 font-bold ${Number(savedBill.balance_due) > 0 ? "text-rose-700" : "text-emerald-700"}`}>{currency(savedBill.balance_due)}</dd></div>
           </dl>

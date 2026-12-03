@@ -3,6 +3,7 @@ const { pool } = require('../config/db');
 const { insertTransaction } = require('./fundModule');
 const { addDateRangeCondition } = require('../utils/dateRange');
 const AUTO_COLLECT_MIGRATION_KEY = 'mark-existing-bills-collected-v1';
+const TAKE_ORDER_BALANCE_MIGRATION_KEY = 'sync-take-order-balances-from-advance-v2';
 
 async function initializeBillingModule() {
   await pool.query(`
@@ -87,13 +88,7 @@ async function initializeBillingModule() {
     )
   `);
   await markExistingBillsCollectedOnce();
-  await pool.query(`
-    UPDATE billings b
-    JOIN tack_orders t ON t.id = b.tack_order_id
-    SET b.paid_amount = GREATEST(0, LEAST(t.advance_amount, b.total_amount)),
-        b.balance_due = GREATEST(b.total_amount - GREATEST(0, LEAST(t.advance_amount, b.total_amount)), 0)
-    WHERE b.tack_order_id IS NOT NULL
-  `);
+  await syncTakeOrderBalancesFromAdvanceOnce();
 }
 
 async function markExistingBillsCollectedOnce() {
@@ -108,6 +103,49 @@ async function markExistingBillsCollectedOnce() {
       await connection.execute(
         'UPDATE billings SET paid_amount = total_amount, balance_due = 0 WHERE balance_due > 0 OR paid_amount < total_amount'
       );
+    }
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+async function syncTakeOrderBalancesFromAdvanceOnce() {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [migration] = await connection.execute(
+      'INSERT IGNORE INTO billing_migrations (migration_key) VALUES (?)',
+      [TAKE_ORDER_BALANCE_MIGRATION_KEY]
+    );
+    if (migration.affectedRows === 1) {
+      await connection.execute(`
+        UPDATE billings b
+        JOIN tack_orders t ON t.id = b.tack_order_id
+        SET b.paid_amount = LEAST(GREATEST(t.advance_amount, 0), b.total_amount),
+            b.balance_due = GREATEST(b.total_amount - LEAST(GREATEST(t.advance_amount, 0), b.total_amount), 0)
+        WHERE b.tack_order_id IS NOT NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM billing_payments bp WHERE bp.billing_id = b.id
+          )
+      `);
+      await connection.execute(`
+        UPDATE tack_orders t
+        JOIN billings b ON b.tack_order_id = t.id
+        SET t.paid_amount = b.paid_amount,
+            t.balance_due = b.balance_due,
+            t.payment_status = CASE
+              WHEN b.balance_due <= 0 THEN 'Paid'
+              WHEN b.paid_amount > 0 THEN 'Partial'
+              ELSE 'Pending'
+            END
+        WHERE NOT EXISTS (
+          SELECT 1 FROM billing_payments bp WHERE bp.billing_id = b.id
+        )
+      `);
     }
     await connection.commit();
   } catch (error) {
@@ -388,9 +426,17 @@ async function createBillingFromTackOrder(orderId, billingOptions) {
         userId
       ]
     );
+    const paymentStatus = billing.balance_due <= 0
+      ? 'Paid'
+      : billing.paid_amount > 0 ? 'Partial' : 'Pending';
     const [updateResult] = await connection.execute(
-      "UPDATE tack_orders SET order_status = 'Bill Completed' WHERE id = ? AND order_status = 'Ready'",
-      [orderId]
+      `UPDATE tack_orders
+       SET order_status = 'Bill Completed',
+          paid_amount = ?,
+          balance_due = ?,
+          payment_status = ?
+       WHERE id = ? AND order_status = 'Ready'`,
+      [billing.paid_amount, billing.balance_due, paymentStatus, orderId]
     );
     if (updateResult.affectedRows !== 1) {
       throw orderBillingError('TACK_ORDER_NOT_READY', 'The take order status changed before its bill was created.');
@@ -541,5 +587,6 @@ module.exports = {
   listBillings,
   markExistingBillsCollectedOnce,
   recordBillingPayment,
+  syncTakeOrderBalancesFromAdvanceOnce,
   updateBilling
 };

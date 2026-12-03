@@ -5,6 +5,7 @@ const {
   createBilling,
   createBillingFromTackOrder,
   markExistingBillsCollectedOnce,
+  syncTakeOrderBalancesFromAdvanceOnce,
   updateBilling
 } = require('../src/modules/billingModule');
 
@@ -17,8 +18,8 @@ test('new bills are saved as fully collected without creating payment entries', 
       insertedValues = values;
       return [{ insertId: 42 }];
     }
-    if (query.includes('FROM billings WHERE id = ?')) {
-      return [[{ id: 42, user_id: insertedValues[13], payment_method: 'UPI', paid_amount: 250, balance_due: 0 }]];
+    if (query.includes('FROM billings b') && query.includes('WHERE b.id = ?')) {
+      return [[{ id: 42, user_id: insertedValues[13], payment_method: 'UPI', total_amount: 250, paid_amount: 250, balance_due: 0 }]];
     }
     throw new Error(`Unexpected billing query: ${query}`);
   };
@@ -61,7 +62,7 @@ test('bill edits persist the selected payment method', async () => {
       updateValues = values;
       return [{ affectedRows: 1 }];
     }
-    if (query.includes('FROM billings WHERE id = ?')) {
+    if (query.includes('FROM billings b') && query.includes('WHERE b.id = ?')) {
       return [[{ id: 42, payment_method: 'Card' }]];
     }
     throw new Error(`Unexpected billing query: ${query}`);
@@ -121,11 +122,54 @@ test('existing unpaid bills are marked collected only once', async () => {
   }
 });
 
-test('take-order bills use saved prices, apply the advance, and complete the order atomically', async () => {
+test('legacy Take Order bills are synced to advance balances only once', async () => {
+  const originalGetConnection = pool.getConnection;
+  let migrationInsertCount = 0;
+  let updateCount = 0;
+  let orderUpdateCount = 0;
+  pool.getConnection = async () => ({
+    beginTransaction: async () => {},
+    execute: async (query, values) => {
+      if (query.includes('INSERT IGNORE INTO billing_migrations')) {
+        assert.deepEqual(values, ['sync-take-order-balances-from-advance-v2']);
+        migrationInsertCount += 1;
+        return [{ affectedRows: migrationInsertCount === 1 ? 1 : 0 }];
+      }
+      if (query.includes('UPDATE billings b')) {
+        assert.match(query, /JOIN tack_orders t ON t\.id = b\.tack_order_id/);
+        assert.match(query, /t\.advance_amount/);
+        assert.match(query, /NOT EXISTS/);
+        updateCount += 1;
+        return [{ affectedRows: 2 }];
+      }
+      if (query.includes('UPDATE tack_orders t')) {
+        assert.match(query, /JOIN billings b ON b\.tack_order_id = t\.id/);
+        orderUpdateCount += 1;
+        return [{ affectedRows: 2 }];
+      }
+      throw new Error(`Unexpected migration query: ${query}`);
+    },
+    commit: async () => {},
+    rollback: async () => {},
+    release: () => {}
+  });
+
+  try {
+    await syncTakeOrderBalancesFromAdvanceOnce();
+    await syncTakeOrderBalancesFromAdvanceOnce();
+    assert.equal(updateCount, 1);
+    assert.equal(orderUpdateCount, 1);
+  } finally {
+    pool.getConnection = originalGetConnection;
+  }
+});
+
+test('take-order bills retain the advance balance and complete atomically', async () => {
   const originalGetConnection = pool.getConnection;
   const originalExecute = pool.execute;
   const insertValues = [];
   const events = [];
+  let orderUpdateValues;
   const order = {
     id: 7,
     order_status: 'Ready',
@@ -156,6 +200,7 @@ test('take-order bills use saved prices, apply the advance, and complete the ord
         return [{ insertId: 42 }];
       }
       if (query.startsWith('UPDATE tack_orders')) {
+        orderUpdateValues = values;
         events.push('update-order');
         return [{ affectedRows: 1 }];
       }
@@ -166,9 +211,16 @@ test('take-order bills use saved prices, apply the advance, and complete the ord
     release: () => events.push('release')
   });
   pool.execute = async (query, values) => {
-    if (query.includes('FROM billings WHERE id = ?')) {
+    if (query.includes('FROM billings b') && query.includes('WHERE b.id = ?')) {
       assert.deepEqual(values, [42]);
-      return [[{ id: 42, invoice_no: insertValues[0], tack_order_id: 7 }]];
+      return [[{
+        id: 42,
+        invoice_no: insertValues[0],
+        tack_order_id: 7,
+        total_amount: insertValues[9],
+        paid_amount: insertValues[10],
+        balance_due: insertValues[11]
+      }]];
     }
     throw new Error(`Unexpected pool billing query: ${query}`);
   };
@@ -180,6 +232,9 @@ test('take-order bills use saved prices, apply the advance, and complete the ord
     assert.equal(result.bill.tack_order_id, 7);
     assert.equal(insertValues[10], 500);
     assert.equal(insertValues[11], 1800);
+    assert.equal(result.bill.paid_amount, 500);
+    assert.equal(result.bill.balance_due, 1800);
+    assert.deepEqual(orderUpdateValues, [500, 1800, 'Partial', 7]);
     assert.equal(insertValues[13], 17);
     assert.equal(savedProducts[0].price, 2400);
     assert.equal(savedProducts[0].quantity, 2);
@@ -220,7 +275,10 @@ test('take-order Exchange Gold credit reduces the total and remaining balance', 
         insertValues.push(...values);
         return [{ insertId: 43 }];
       }
-      if (query.startsWith('UPDATE tack_orders')) return [{ affectedRows: 1 }];
+      if (query.startsWith('UPDATE tack_orders')) {
+        assert.deepEqual(values, [false, false, false, 7]);
+        return [{ affectedRows: 1 }];
+      }
       throw new Error(`Unexpected take-order billing query: ${query}`);
     },
     commit: async () => {},
@@ -228,9 +286,15 @@ test('take-order Exchange Gold credit reduces the total and remaining balance', 
     release: () => {}
   });
   pool.execute = async (query, values) => {
-    if (query.includes('FROM billings WHERE id = ?')) {
+    if (query.includes('FROM billings b') && query.includes('WHERE b.id = ?')) {
       assert.deepEqual(values, [43]);
-      return [[{ id: 43, payment_type: insertValues[4], total_amount: insertValues[9], balance_due: insertValues[11] }]];
+      return [[{
+        id: 43,
+        payment_type: insertValues[4],
+        total_amount: insertValues[9],
+        paid_amount: insertValues[10],
+        balance_due: insertValues[11]
+      }]];
     }
     throw new Error(`Unexpected pool billing query: ${query}`);
   };
@@ -271,7 +335,7 @@ test('take-order bill retries return the existing bill without creating a duplic
     release: () => events.push('release')
   });
   pool.execute = async (query, values) => {
-    if (query.includes('FROM billings WHERE id = ?')) {
+    if (query.includes('FROM billings b') && query.includes('WHERE b.id = ?')) {
       assert.deepEqual(values, [42]);
       return [[{ id: 42, tack_order_id: 7 }]];
     }
