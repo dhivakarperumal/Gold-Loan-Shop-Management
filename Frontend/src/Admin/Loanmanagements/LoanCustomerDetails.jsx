@@ -35,6 +35,17 @@ function phoneDigits(value) {
   return String(value || "").replace(/\D/g, "");
 }
 
+function getBillingCustomers(value) {
+  if (Array.isArray(value)) return value;
+  if (typeof value !== "string" || !value.trim()) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 function Detail({ label, value }) {
   return (
     <div className="rounded-lg border border-slate-100 bg-white p-3">
@@ -87,7 +98,7 @@ export default function LoanCustomerDetails() {
 
   useEffect(() => {
     let active = true;
-    api.get("/orders")
+    api.get("/billings")
       .then((response) => {
         const records = getResponseRecords(response, "billing orders");
         if (active) setBillingOrders(records);
@@ -174,12 +185,16 @@ export default function LoanCustomerDetails() {
   const address = [customer.address, customer.city, customer.district, customer.state, customer.pincode].filter(Boolean).join(", ");
   const activeLoans = loans.filter((loan) => loan.loan_status === "Active");
   const loanSummary = getLoanCustomerSummary(loans);
-  const billingOrdersForCustomer = billingOrders.filter((order) => {
-    if (String(order.order_type || "").toLowerCase() !== "shop") return false;
-    return (customer.user_id != null && String(order.user_id) === String(customer.user_id))
-      || (order.loan_customer_id != null && String(order.loan_customer_id) === String(customer.id));
-  });
   const customerPhone = phoneDigits(customer.mobile);
+  const billingOrdersForCustomer = billingOrders.filter((bill) => {
+    if (bill.tack_order_id != null) return false;
+    if (customer.user_id != null && String(bill.user_id) === String(customer.user_id)) return true;
+    return bill.user_id == null
+      && Boolean(customerPhone)
+      && getBillingCustomers(bill.customers).some((billingCustomer) => (
+        phoneDigits(billingCustomer?.phone) === customerPhone
+      ));
+  });
   const takeOrdersForCustomer = takeOrders.filter((order) => (
     String(order.customer_id) === String(customer.id)
     || (order.customer_id == null && customerPhone && phoneDigits(order.customer?.phone) === customerPhone)
@@ -397,16 +412,16 @@ export default function LoanCustomerDetails() {
                 <div className="overflow-x-auto rounded-lg bg-white">
                   <table className="w-full min-w-[650px] border-separate border-spacing-0 text-left">
                     <thead><tr className="bg-[#003B3B] text-xs font-bold uppercase text-white">
-                      {["Loan Number", "Pledge Number", "Principal", "Maturity", "Status"].map((heading) => <th key={heading} className="px-4 py-3">{heading}</th>)}
+                      {["Loan Number", "Pledge Number", "Principal", "Maturity", "Status"].map((heading) => <th key={heading} className="px-4 py-4">{heading}</th>)}
                     </tr></thead>
                     <tbody className="divide-y divide-slate-100">
                       {loans.map((loan) => (
                         <tr key={loan.id} className="text-sm">
-                          <td className="px-4 py-3 font-semibold text-[#008577]">{loan.loan_number}</td>
-                          <td className="px-4 py-3">{loan.gold_pledge_number}</td>
-                          <td className="px-4 py-3">{formatCurrency(loan.principal_amount)}</td>
-                          <td className="px-4 py-3"><span className="inline-flex items-center gap-1"><FiCalendar /> {formatDate(loan.maturity_date)}</span></td>
-                          <td className="px-4 py-3">{loan.loan_status}</td>
+                          <td className="font-semibold text-[#008577] px-4 py-4">{loan.loan_number}</td>
+                          <td className="px-4 py-4">{loan.gold_pledge_number}</td>
+                          <td className="px-4 py-4">{formatCurrency(loan.principal_amount)}</td>
+                          <td className="px-4 py-4"><span className="inline-flex items-center gap-1"><FiCalendar /> {formatDate(loan.maturity_date)}</span></td>
+                          <td className="px-4 py-4">{loan.loan_status}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -429,17 +444,19 @@ export default function LoanCustomerDetails() {
                 <div className="overflow-x-auto rounded-lg bg-white">
                   <table className="w-full min-w-[650px] border-separate border-spacing-0 text-left">
                     <thead><tr className="bg-[#003B3B] text-xs font-bold uppercase text-white">
-                      {["Order ID", "Date", "Amount", "Payment", "Action"].map((heading) => <th key={heading} className="px-4 py-3">{heading}</th>)}
+                      {["Invoice No", "Date", "Total", "Payment Status", "Action"].map((heading) => <th key={heading} className="px-4 py-4">{heading}</th>)}
                     </tr></thead>
                     <tbody className="divide-y divide-slate-100">
-                      {billingOrdersForCustomer.map((order) => (
-                        <tr key={order.id} className="text-sm">
-                          <td className="px-4 py-3 font-semibold text-[#008577]">{order.order_id || `ORD-${order.id}`}</td>
-                          <td className="px-4 py-3">{formatDate(order.created_at, true)}</td>
-                          <td className="px-4 py-3 font-semibold">{formatCurrency(order.total_amount || 0)}</td>
-                          <td className="px-4 py-3">{order.payment_status || "Pending"}</td>
-                          <td className="px-4 py-3">
-                            <button type="button" onClick={() => navigate(`/admin/orders/${order.id}`)} className="font-semibold text-[#008577] hover:underline">
+                      {billingOrdersForCustomer.map((bill) => (
+                        <tr key={bill.id} className="text-sm">
+                          <td className="font-semibold text-[#008577] px-4 py-4">{bill.invoice_no || `BILL-${bill.id}`}</td>
+                          <td className="px-4 py-4">{formatDate(bill.created_at, true)}</td>
+                          <td className="font-semibold px-4 py-4">{formatCurrency(bill.total_amount || 0)}</td>
+                          <td className="px-4 py-4">
+                            {Number(bill.balance_due) <= 0 ? "Paid" : Number(bill.paid_amount) > 0 ? "Partially Paid" : "Unpaid"}
+                          </td>
+                          <td className="px-4 py-4">
+                            <button type="button" onClick={() => navigate(`/admin/billings?billId=${encodeURIComponent(bill.id)}`)} className="font-semibold text-[#008577] hover:underline">
                               View
                             </button>
                           </td>
@@ -465,18 +482,18 @@ export default function LoanCustomerDetails() {
                 <div className="overflow-x-auto rounded-lg bg-white">
                   <table className="w-full min-w-[750px] border-separate border-spacing-0 text-left">
                     <thead><tr className="bg-[#003B3B] text-xs font-bold uppercase text-white">
-                      {["Order ID", "Date", "Total", "Paid", "Due", "Status", "Action"].map((heading) => <th key={heading} className="px-4 py-3">{heading}</th>)}
+                      {["Order ID", "Date", "Total", "Paid", "Due", "Status", "Action"].map((heading) => <th key={heading} className="px-4 py-4">{heading}</th>)}
                     </tr></thead>
                     <tbody className="divide-y divide-slate-100">
                       {takeOrdersForCustomer.map((order) => (
                         <tr key={order.id} className="text-sm">
-                          <td className="px-4 py-3 font-semibold text-[#008577]">{order.order_no}</td>
-                          <td className="px-4 py-3">{formatDate(order.created_at, true)}</td>
-                          <td className="px-4 py-3 font-semibold">{formatCurrency(order.total_amount || 0)}</td>
-                          <td className="px-4 py-3">{formatCurrency(order.paid_amount ?? order.advance_amount ?? 0)}</td>
-                          <td className="px-4 py-3">{formatCurrency(order.balance_due ?? 0)}</td>
-                          <td className="px-4 py-3">{order.order_status || "Order Placed"}</td>
-                          <td className="px-4 py-3">
+                          <td className="font-semibold text-[#008577] px-4 py-4">{order.order_no}</td>
+                          <td className="px-4 py-4">{formatDate(order.created_at, true)}</td>
+                          <td className="font-semibold px-4 py-4">{formatCurrency(order.total_amount || 0)}</td>
+                          <td className="px-4 py-4">{formatCurrency(order.paid_amount ?? order.advance_amount ?? 0)}</td>
+                          <td className="px-4 py-4">{formatCurrency(order.balance_due ?? 0)}</td>
+                          <td className="px-4 py-4">{order.order_status || "Order Placed"}</td>
+                          <td className="px-4 py-4">
                             <button type="button" onClick={() => navigate(`/admin/tackAllOrders/${order.id}`)} className="font-semibold text-[#008577] hover:underline">
                               View
                             </button>

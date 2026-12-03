@@ -432,37 +432,37 @@ const Users = () => {
                                         <th className="px-4 py-4">Role</th>
                                         <th className="w-[110px] px-4 py-4">Status</th>
                                         <th className="px-4 py-4">Join Date</th>
-                                        <th className="rounded-tr-xl px-4 py-4 text-right">Actions</th>
+                                        <th className="rounded-tr-xl text-right px-4 py-4">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
                                     {loading ? (
-                                        <tr><td colSpan="7" className="px-4 py-12 text-center text-sm text-slate-400">Loading customers...</td></tr>
+                                        <tr><td colSpan="7" className="text-center text-sm text-slate-400 px-4 py-4">Loading customers...</td></tr>
                                     ) : currentItems.length === 0 ? (
-                                        <tr><td colSpan="7" className="px-4 py-12 text-center text-sm text-slate-400">No customers match your search.</td></tr>
+                                        <tr><td colSpan="7" className="text-center text-sm text-slate-400 px-4 py-4">No customers match your search.</td></tr>
                                     ) : currentItems.map((user, index) => (
                                         <tr
                                             key={user.id ?? `${user.email}-${index}`}
                                             onClick={() => setSelectedUserId(user.id)}
                                             className={`cursor-pointer transition hover:bg-emerald-50/40 ${String(selectedUserId) === String(user.id) ? "bg-emerald-50/50" : ""}`}
                                         >
-                                            <td className="px-3 py-3 text-xs font-medium text-slate-400">{(safePage - 1) * PAGE_SIZE + index + 1}</td>
-                                            <td className="px-3 py-3">
+                                            <td className="text-xs font-medium text-slate-400 px-4 py-4">{(safePage - 1) * PAGE_SIZE + index + 1}</td>
+                                            <td className="px-4 py-4">
                                                 <div className="flex items-center gap-2.5">
                                                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F7EBCB] text-xs font-bold text-[#795713]">{getInitials(user.name)}</div>
                                                     <span className="max-w-[150px] truncate text-xs font-bold text-slate-800">{user.name}</span>
                                                 </div>
                                             </td>
-                                            <td className="px-3 py-3">
+                                            <td className="px-4 py-4">
                                                 <p className="max-w-[190px] truncate text-xs font-medium text-slate-700">{user.email || "Email not provided"}</p>
                                                 <p className="mt-0.5 text-[10px] text-slate-400">{user.phone || "Phone not provided"}</p>
                                             </td>
-                                            <td className="px-3 py-3 text-xs capitalize text-slate-600">{user.role}</td>
-                                            <td className="px-3 py-3">
+                                            <td className="text-xs capitalize text-slate-600 px-4 py-4">{user.role}</td>
+                                            <td className="px-4 py-4">
                                                 {renderStatusToggle(user)}
                                             </td>
-                                            <td className="px-3 py-3 text-xs text-slate-500">{formatJoinDate(user.created_at, { day: "2-digit", month: "short", year: "numeric" })}</td>
-                                            <td className="px-3 py-3">
+                                            <td className="text-xs text-slate-500 px-4 py-4">{formatJoinDate(user.created_at, { day: "2-digit", month: "short", year: "numeric" })}</td>
+                                            <td className="px-4 py-4">
                                                 <div className="flex justify-end gap-1.5">
                                                     <button type="button" title="View customer" aria-label={`View ${user.name}`} onClick={(event) => { event.stopPropagation(); setSelectedUserId(user.id); }} className="rounded-md border border-slate-200 p-2 text-slate-600 hover:border-emerald-300 hover:text-[#008577]"><FiEye size={14} /></button>
                                                     <button type="button" disabled={refreshing} title="Edit customer" aria-label={`Edit ${user.name}`} onClick={(event) => { event.stopPropagation(); openEditModal(user); }} className="rounded-md border border-slate-200 p-2 text-slate-600 hover:border-amber-300 hover:text-amber-700 disabled:cursor-not-allowed disabled:opacity-50"><FiEdit2 size={14} /></button>

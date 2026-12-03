@@ -235,33 +235,33 @@ const ReceiptSettings = () => {
               <table className="w-full min-w-[740px] text-left text-xs">
                 <thead className="bg-slate-50 uppercase text-slate-500">
                   <tr>
-                    <th className="px-2 py-2">S.No.</th>
-                    <th className="px-2 py-2">Item</th>
-                    <th className="px-2 py-2">Category / Purity</th>
-                    <th className="px-2 py-2 text-right">Making Charge</th>
-                    <th className="px-2 py-2 text-right">Weight in gross</th>
-                    <th className="px-2 py-2 text-right">Rate</th>
-                    <th className="px-2 py-2 text-right">Amount</th>
+                    <th className="px-4 py-4">S.No.</th>
+                    <th className="px-4 py-4">Item</th>
+                    <th className="px-4 py-4">Category / Purity</th>
+                    <th className="text-right px-4 py-4">Making Charge</th>
+                    <th className="text-right px-4 py-4">Weight in gross</th>
+                    <th className="text-right px-4 py-4">Rate</th>
+                    <th className="text-right px-4 py-4">Amount</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr className="border-t border-slate-100">
-                    <td className="px-2 py-2">1</td>
-                    <td className="px-2 py-2">Gold Necklace</td>
-                    <td className="px-2 py-2">Necklace · 22K</td>
-                    <td className="px-2 py-2 text-right">₹2,500.00</td>
-                    <td className="px-2 py-2 text-right">10 g</td>
-                    <td className="px-2 py-2 text-right">₹8,250.00 / g</td>
-                    <td className="px-2 py-2 text-right">₹85,000.00</td>
+                    <td className="px-4 py-4">1</td>
+                    <td className="px-4 py-4">Gold Necklace</td>
+                    <td className="px-4 py-4">Necklace · 22K</td>
+                    <td className="text-right px-4 py-4">₹2,500.00</td>
+                    <td className="text-right px-4 py-4">10 g</td>
+                    <td className="text-right px-4 py-4">₹8,250.00 / g</td>
+                    <td className="text-right px-4 py-4">₹85,000.00</td>
                   </tr>
                   <tr className="border-t border-slate-100 text-rose-700">
-                    <td className="px-2 py-2">2</td>
-                    <td className="px-2 py-2">Exchange Gold</td>
-                    <td className="px-2 py-2">Gold · 22K · 10 g</td>
-                    <td className="px-2 py-2 text-right">—</td>
-                    <td className="px-2 py-2 text-right">—</td>
-                    <td className="px-2 py-2 text-right">₹2,000.00 / g</td>
-                    <td className="px-2 py-2 text-right">−₹20,000.00</td>
+                    <td className="px-4 py-4">2</td>
+                    <td className="px-4 py-4">Exchange Gold</td>
+                    <td className="px-4 py-4">Gold · 22K · 10 g</td>
+                    <td className="text-right px-4 py-4">—</td>
+                    <td className="text-right px-4 py-4">—</td>
+                    <td className="text-right px-4 py-4">₹2,000.00 / g</td>
+                    <td className="text-right px-4 py-4">−₹20,000.00</td>
                   </tr>
                 </tbody>
               </table>

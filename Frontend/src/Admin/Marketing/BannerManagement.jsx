@@ -293,18 +293,18 @@ const BannerManagement = () => {
                         <table className="w-full text-left border-collapse block md:table">
                             <thead className="hidden md:table-header-group">
                                 <tr className="bg-gradient-to-r from-[#003B3B] to-[#008577]">
-                                    <th className="px-4 py-4 text-xs font-black text-white uppercase tracking-wider text-center">S No</th>
-                                    <th className="px-6 py-4 text-xs font-black text-white uppercase tracking-wider">Visual Assets</th>
-                                    <th className="px-6 py-4 text-xs font-black text-white uppercase tracking-wider">Promotion Details</th>
-                                    <th className="px-6 py-4 text-xs font-black text-white uppercase tracking-wider">Configuration</th>
-                                    <th className="px-6 py-4 text-xs font-black text-white uppercase tracking-wider text-right">Actions</th>
+                                    <th className="text-xs font-black text-white uppercase tracking-wider text-center px-4 py-4">S No</th>
+                                    <th className="text-xs font-black text-white uppercase tracking-wider px-4 py-4">Visual Assets</th>
+                                    <th className="text-xs font-black text-white uppercase tracking-wider px-4 py-4">Promotion Details</th>
+                                    <th className="text-xs font-black text-white uppercase tracking-wider px-4 py-4">Configuration</th>
+                                    <th className="text-xs font-black text-white uppercase tracking-wider text-right px-4 py-4">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="block md:table-row-group divide-y divide-gray-50 text-slate-800 px-3 py-4 md:p-0">
                                 {filteredBanners.map((banner, index) => (
                                         <tr key={banner.id} className="hover:bg-emerald-50/30 transition-colors group block md:table-row bg-white md:bg-transparent border border-gray-100 md:border-0 rounded-2xl md:rounded-none mb-4 md:mb-0 shadow-sm md:shadow-none">
-                                            <td className="px-3 py-4 md:px-4 md:py-4 block md:table-cell border-b border-gray-50 md:border-b-0 text-center"><span className="md:hidden text-[10px] font-black text-gray-400 uppercase tracking-widest mr-3">S No</span><span className="text-sm font-bold text-gray-400">{index + 1}</span></td>
-                                            <td className="px-3 py-4 md:px-6 md:py-4 block md:table-cell border-b border-gray-50 md:border-b-0">
+                                            <td className="block md:table-cell border-b border-gray-50 md:border-b-0 text-center px-4 py-4"><span className="md:hidden text-[10px] font-black text-gray-400 uppercase tracking-widest mr-3">S No</span><span className="text-sm font-bold text-gray-400">{index + 1}</span></td>
+                                            <td className="block md:table-cell border-b border-gray-50 md:border-b-0 px-4 py-4">
                                                 <div className="flex md:block items-center justify-between w-full">
                                                     <span className="md:hidden text-[10px] font-black text-gray-400 uppercase tracking-widest">Visual Assets</span>
                                                     <div className="flex items-center gap-3 justify-end md:justify-start">
@@ -321,7 +321,7 @@ const BannerManagement = () => {
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-3 py-4 md:px-6 md:py-4 block md:table-cell border-b border-gray-50 md:border-b-0">
+                                            <td className="block md:table-cell border-b border-gray-50 md:border-b-0 px-4 py-4">
                                                 <div className="flex md:block items-center justify-between w-full">
                                                     <span className="md:hidden text-[10px] font-black text-gray-400 uppercase tracking-widest">Promotion Details</span>
                                                     <div className="flex flex-col gap-0.5 text-right md:text-left">
@@ -330,7 +330,7 @@ const BannerManagement = () => {
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-3 py-4 md:px-6 md:py-4 block md:table-cell border-b border-gray-50 md:border-b-0">
+                                            <td className="block md:table-cell border-b border-gray-50 md:border-b-0 px-4 py-4">
                                                 <div className="flex md:block items-center justify-between w-full">
                                                     <span className="md:hidden text-[10px] font-black text-gray-400 uppercase tracking-widest">Configuration</span>
                                                     <div className="flex flex-col gap-1 items-end md:items-start">
@@ -344,7 +344,7 @@ const BannerManagement = () => {
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-3 py-4 md:px-6 md:py-4 block md:table-cell text-right md:text-right">
+                                            <td className="block md:table-cell text-right md:text-right px-4 py-4">
                                                 <div className="flex md:block items-center justify-between w-full">
                                                     <span className="md:hidden text-[10px] font-black text-gray-400 uppercase tracking-widest">Actions</span>
                                                     <div className="flex items-center justify-end gap-2">

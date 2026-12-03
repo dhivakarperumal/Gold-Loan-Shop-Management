@@ -275,23 +275,23 @@ const AddInvoice = () => {
                                         <table className="w-full text-left">
                                             <thead className="bg-gray-50">
                                                 <tr>
-                                                    <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-400 tracking-widest">Product</th>
-                                                    <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-400 tracking-widest">Price</th>
-                                                    <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-400 tracking-widest w-24">Qty</th>
-                                                    <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-400 tracking-widest text-right">Total</th>
-                                                    <th className="px-6 py-4 text-[10px] font-black uppercase text-gray-400 tracking-widest text-center"></th>
+                                                    <th className="text-[10px] font-black uppercase text-gray-400 tracking-widest px-4 py-4">Product</th>
+                                                    <th className="text-[10px] font-black uppercase text-gray-400 tracking-widest px-4 py-4">Price</th>
+                                                    <th className="text-[10px] font-black uppercase text-gray-400 tracking-widest w-24 px-4 py-4">Qty</th>
+                                                    <th className="text-[10px] font-black uppercase text-gray-400 tracking-widest text-right px-4 py-4">Total</th>
+                                                    <th className="text-[10px] font-black uppercase text-gray-400 tracking-widest text-center px-4 py-4"></th>
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-gray-50">
                                                 {formData.items.map((item, index) => (
                                                     <tr key={index} className="hover:bg-gray-50/50 transition-colors group">
-                                                        <td className="px-6 py-4">
+                                                        <td className="px-4 py-4">
                                                             <p className="text-sm font-bold text-slate-800">{item.name}</p>
                                                         </td>
-                                                        <td className="px-6 py-4">
+                                                        <td className="px-4 py-4">
                                                             <p className="text-xs font-bold text-gray-400">{formatCurrency(item.price)}</p>
                                                         </td>
-                                                        <td className="px-6 py-4">
+                                                        <td className="px-4 py-4">
                                                             <input
                                                                 type="number"
                                                                 min="1"
@@ -300,10 +300,10 @@ const AddInvoice = () => {
                                                                 className="w-16 px-3 py-1 bg-gray-100 rounded-lg outline-none focus:bg-white focus:ring-2 focus:ring-primary/10 font-bold text-sm"
                                                             />
                                                         </td>
-                                                        <td className="px-6 py-4 text-right">
+                                                        <td className="text-right px-4 py-4">
                                                             <p className="text-sm font-black text-slate-800">{formatCurrency(item.total)}</p>
                                                         </td>
-                                                        <td className="px-6 py-4 text-center text-red-300 hover:text-red-500 transition-colors cursor-pointer" onClick={() => handleRemoveItem(index)}>
+                                                        <td className="text-center text-red-300 hover:text-red-500 transition-colors cursor-pointer px-4 py-4" onClick={() => handleRemoveItem(index)}>
                                                             <FiTrash2 size={16} />
                                                         </td>
                                                     </tr>

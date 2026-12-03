@@ -167,7 +167,7 @@ function FundManagement() {
       ["CREDIT", "FUND_ADDED", "TRANSFER_IN"].includes(row.transaction_type) ? money(row.amount) : "",
       money(row.running_balance), row.status
     ]);
-    const html = `<table><thead><tr>${headings.map((heading) => `<th>${escapeHtml(heading)}</th>`).join("")}</tr></thead><tbody>${bodyRows.map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+    const html = `<table><thead><tr>${headings.map((heading) => `<th className="px-4 py-4">${escapeHtml(heading)}</th>`).join("")}</tr></thead><tbody>${bodyRows.map((row) => `<tr>${row.map((cell) => `<td className="px-4 py-4">${escapeHtml(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
     const blob = new Blob([`<html><meta charset="utf-8">${html}</html>`], { type: "application/vnd.ms-excel" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -287,7 +287,7 @@ function FundManagement() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1100px] text-left text-xs">
               <thead className="bg-gradient-to-r from-[#07564B] via-[#064A41] to-[#043D37] text-[10px] uppercase tracking-wide text-white">
-                <tr><th className="rounded-tl-xl px-4 py-3">ID / Date</th><th className="px-4 py-3">Type / Category</th><th className="px-4 py-3">Account</th><th className="px-4 py-3">Customer / Supplier</th><th className="px-4 py-3">Reference / Method</th><th className="px-4 py-3 text-right">Debit</th><th className="px-4 py-3 text-right">Credit</th><th className="px-4 py-3 text-right">Running Balance</th><th className="rounded-tr-xl px-4 py-3">Status / Details</th></tr>
+                <tr><th className="rounded-tl-xl px-4 py-4">ID / Date</th><th className="px-4 py-4">Type / Category</th><th className="px-4 py-4">Account</th><th className="px-4 py-4">Customer / Supplier</th><th className="px-4 py-4">Reference / Method</th><th className="text-right px-4 py-4">Debit</th><th className="text-right px-4 py-4">Credit</th><th className="text-right px-4 py-4">Running Balance</th><th className="rounded-tr-xl px-4 py-4">Status / Details</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {transactions.map((transaction) => {
@@ -295,20 +295,20 @@ function FundManagement() {
                   const isCredit = ["CREDIT", "FUND_ADDED", "TRANSFER_IN"].includes(transaction.transaction_type);
                   return (
                     <tr key={transaction.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3"><span className="font-extrabold text-slate-800">#{transaction.id}</span><span className="mt-1 block whitespace-nowrap text-slate-500">{displayDate(transaction.transaction_date)}</span></td>
-                      <td className="px-4 py-3"><span className="font-bold text-slate-800">{TYPE_LABELS[transaction.transaction_type]}</span><span className="mt-1 block max-w-44 text-slate-500">{transaction.category}</span></td>
-                      <td className="px-4 py-3 text-slate-600">{transaction.account_name}</td>
-                      <td className="px-4 py-3 text-slate-600">{transaction.party_name || "—"}</td>
-                      <td className="px-4 py-3 text-slate-600"><span>{transaction.reference_number || transaction.related_reference || "—"}</span><span className="mt-1 block">{transaction.payment_method}</span></td>
-                      <td className="px-4 py-3 text-right font-bold text-rose-700">{isDebit ? money(transaction.amount) : "—"}</td>
-                      <td className="px-4 py-3 text-right font-bold text-emerald-700">{isCredit ? money(transaction.amount) : "—"}</td>
-                      <td className="px-4 py-3 text-right font-extrabold text-slate-800">{money(transaction.running_balance)}</td>
-                      <td className="px-4 py-3"><span className="rounded-full bg-emerald-50 px-2 py-1 font-bold text-emerald-700">{transaction.status}</span><div className="mt-2 flex gap-2"><button onClick={() => setSelectedTransaction(transaction)} className="font-bold text-[#00695C] hover:underline">Details</button>{transaction.receipt_url && <button onClick={() => openReceipt(transaction.receipt_url)} className="font-bold text-sky-700 hover:underline">Receipt</button>}</div></td>
+                      <td className="px-4 py-4"><span className="font-extrabold text-slate-800">#{transaction.id}</span><span className="mt-1 block whitespace-nowrap text-slate-500">{displayDate(transaction.transaction_date)}</span></td>
+                      <td className="px-4 py-4"><span className="font-bold text-slate-800">{TYPE_LABELS[transaction.transaction_type]}</span><span className="mt-1 block max-w-44 text-slate-500">{transaction.category}</span></td>
+                      <td className="text-slate-600 px-4 py-4">{transaction.account_name}</td>
+                      <td className="text-slate-600 px-4 py-4">{transaction.party_name || "—"}</td>
+                      <td className="text-slate-600 px-4 py-4"><span>{transaction.reference_number || transaction.related_reference || "—"}</span><span className="mt-1 block">{transaction.payment_method}</span></td>
+                      <td className="text-right font-bold text-rose-700 px-4 py-4">{isDebit ? money(transaction.amount) : "—"}</td>
+                      <td className="text-right font-bold text-emerald-700 px-4 py-4">{isCredit ? money(transaction.amount) : "—"}</td>
+                      <td className="text-right font-extrabold text-slate-800 px-4 py-4">{money(transaction.running_balance)}</td>
+                      <td className="px-4 py-4"><span className="rounded-full bg-emerald-50 px-2 py-1 font-bold text-emerald-700">{transaction.status}</span><div className="mt-2 flex gap-2"><button onClick={() => setSelectedTransaction(transaction)} className="font-bold text-[#00695C] hover:underline">Details</button>{transaction.receipt_url && <button onClick={() => openReceipt(transaction.receipt_url)} className="font-bold text-sky-700 hover:underline">Receipt</button>}</div></td>
                     </tr>
                   );
                 })}
-                {!loading && transactions.length === 0 && <tr><td colSpan="9" className="px-4 py-12 text-center text-sm text-slate-500">No transactions match these filters.</td></tr>}
-                {loading && <tr><td colSpan="9" className="px-4 py-12 text-center text-sm text-slate-500">Loading transactions…</td></tr>}
+                {!loading && transactions.length === 0 && <tr><td colSpan="9" className="text-center text-sm text-slate-500 px-4 py-4">No transactions match these filters.</td></tr>}
+                {loading && <tr><td colSpan="9" className="text-center text-sm text-slate-500 px-4 py-4">Loading transactions…</td></tr>}
               </tbody>
             </table>
           </div>

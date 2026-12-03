@@ -483,24 +483,24 @@ export default function LoanRenewal() {
             <table className="w-full min-w-[780px] border-separate border-spacing-0 text-left">
               <thead><tr className="bg-[#064A41] text-[11px] font-bold uppercase tracking-wide text-emerald-50/90">
                 {["Loan Number", "Customer", "Mobile", "Principal", "Balance", "Interest", "Maturity", "Actions"].map((label) =>
-                  <th key={label} className="whitespace-nowrap px-4 py-3 first:pl-5">{label}</th>)}
+                  <th key={label} className="whitespace-nowrap px-4 py-4">{label}</th>)}
               </tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {loading
-                  ? <tr><td colSpan="8" className="px-4 py-14 text-center text-sm text-slate-400">Loading loans...</td></tr>
+                  ? <tr><td colSpan="8" className="text-center text-sm text-slate-400 px-4 py-4">Loading loans...</td></tr>
                   : filteredLoans.length === 0
-                    ? <tr><td colSpan="8" className="px-4 py-14 text-center text-sm text-slate-400">{loans.length ? "No loans match your search." : "No active loans are available for renewal."}</td></tr>
+                    ? <tr><td colSpan="8" className="text-center text-sm text-slate-400 px-4 py-4">{loans.length ? "No loans match your search." : "No active loans are available for renewal."}</td></tr>
                     : filteredLoans.map((item) => (
                       <tr key={item.id} className={`text-sm transition-colors ${["Active", "Suspended"].includes(item.loan_status) ? "cursor-pointer hover:bg-emerald-50/60" : "opacity-60"}`}
                         onClick={() => ["Active", "Suspended"].includes(item.loan_status) && navigate(Number(item.outstanding_principal ?? item.principal_amount) === 0 ? `/admin/loans/completeloan/${item.id}` : `/admin/loans/loanreniwel/${item.id}`)}>
-                        <td className="whitespace-nowrap px-4 py-4 pl-5 font-bold text-[#064A41]">{item.loan_number}</td>
+                        <td className="whitespace-nowrap font-bold text-[#064A41] px-4 py-4">{item.loan_number}</td>
                         <td className="px-4 py-4"><span className="block font-semibold text-slate-800">{item.customer_name || "—"}</span><span className="text-xs text-slate-400">{item.customer_code || "—"}</span></td>
-                        <td className="whitespace-nowrap px-4 py-4 text-slate-600">{item.customer_mobile || "—"}</td>
-                        <td className="whitespace-nowrap px-4 py-4 tabular-nums text-slate-600">{money(item.principal_amount)}</td>
-                        <td className="whitespace-nowrap px-4 py-4 font-bold tabular-nums text-slate-800">{money(item.outstanding_principal ?? item.principal_amount)}</td>
-                        <td className="whitespace-nowrap px-4 py-4 text-slate-600">{rateText(item.interest_rate)} / {String(item.interest_frequency || "").replaceAll("_", " ")}</td>
-                        <td className="whitespace-nowrap px-4 py-4 text-slate-600">{dateText(item.maturity_date)}</td>
-                        <td className="whitespace-nowrap px-4 py-4 pr-5">
+                        <td className="whitespace-nowrap text-slate-600 px-4 py-4">{item.customer_mobile || "—"}</td>
+                        <td className="whitespace-nowrap tabular-nums text-slate-600 px-4 py-4">{money(item.principal_amount)}</td>
+                        <td className="whitespace-nowrap font-bold tabular-nums text-slate-800 px-4 py-4">{money(item.outstanding_principal ?? item.principal_amount)}</td>
+                        <td className="whitespace-nowrap text-slate-600 px-4 py-4">{rateText(item.interest_rate)} / {String(item.interest_frequency || "").replaceAll("_", " ")}</td>
+                        <td className="whitespace-nowrap text-slate-600 px-4 py-4">{dateText(item.maturity_date)}</td>
+                        <td className="whitespace-nowrap px-4 py-4">
                           {item.loan_status === "Active" && Number(item.outstanding_principal ?? item.principal_amount) === 0
                             ? <Link to={`/admin/loans/completeloan/${item.id}`} onClick={(event) => event.stopPropagation()} className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">Complete loan <FiChevronRight /></Link>
                             : item.loan_status === "Active"

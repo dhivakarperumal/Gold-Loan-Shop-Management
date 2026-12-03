@@ -456,24 +456,24 @@ export default function GoldRelease() {
         </section>
         {viewMode === "table" ? <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
           <div className="overflow-x-auto"><table className="w-full min-w-[760px] border-separate border-spacing-0 text-left">
-            <thead><tr className="bg-[#064A41] text-[11px] font-bold uppercase tracking-wide text-emerald-50/90">{["S No", "Loan Number", "Customer", "Mobile", "Pledge Number", "Outstanding", "Maturity", ...(completionPage ? ["Status"] : []), ""].map((label, index) => <th key={`${label}-${index}`} className="whitespace-nowrap px-3 py-3 first:rounded-tl-xl first:pl-4 last:rounded-tr-xl last:pr-4">{label}</th>)}</tr></thead>
+            <thead><tr className="bg-[#064A41] text-[11px] font-bold uppercase tracking-wide text-emerald-50/90">{["S No", "Loan Number", "Customer", "Mobile", "Pledge Number", "Outstanding", "Maturity", ...(completionPage ? ["Status"] : []), ""].map((label, index) => <th key={`${label}-${index}`} className="whitespace-nowrap first:rounded-tl-xl last:rounded-tr-xl px-4 py-4">{label}</th>)}</tr></thead>
             <tbody className="divide-y divide-slate-100">{loading
-              ? <tr><td colSpan={completionPage ? "9" : "8"} className="px-4 py-14 text-center text-sm text-slate-400">Loading loans...</td></tr>
+              ? <tr><td colSpan={completionPage ? "9" : "8"} className="text-center text-sm text-slate-400 px-4 py-4">Loading loans...</td></tr>
               : !filteredLoans.length
-                ? <tr><td colSpan={completionPage ? "9" : "8"} className="px-4 py-14 text-center text-sm text-slate-400">{loans.length ? "No loans match your filters." : completionPage ? "No fully paid or completed loans are available." : "No fully paid loans are awaiting gold release."}</td></tr>
+                ? <tr><td colSpan={completionPage ? "9" : "8"} className="text-center text-sm text-slate-400 px-4 py-4">{loans.length ? "No loans match your filters." : completionPage ? "No fully paid or completed loans are available." : "No fully paid loans are awaiting gold release."}</td></tr>
                 : filteredLoans.map((loan, index) => {
                   const completed = loan.release_status === "Released" || loan.loan_status === "Completed";
                   return (
                     <tr key={loan.id} className="cursor-pointer text-sm transition-colors hover:bg-emerald-50/60" onClick={() => navigate(`${pagePath}/${loan.id}`)}>
-                      <td className="whitespace-nowrap px-3 py-4 pl-4 text-slate-500">{index + 1}</td>
-                      <td className="whitespace-nowrap px-3 py-4 font-bold text-[#064A41]">{loan.loan_number}</td>
-                      <td className="px-3 py-4"><span className="block font-semibold text-slate-800">{loan.customer_name || "—"}</span><span className="text-xs text-slate-400">{loan.customer_code || "—"}</span></td>
-                      <td className="whitespace-nowrap px-3 py-4 text-slate-600">{loan.customer_mobile || "—"}</td>
-                      <td className="whitespace-nowrap px-3 py-4 text-slate-600">{loan.gold_pledge_number || "—"}</td>
-                      <td className="whitespace-nowrap px-3 py-4 font-bold text-emerald-700">{money(loan.outstanding_principal ?? loan.principal_amount)}</td>
-                      <td className="whitespace-nowrap px-3 py-4 text-slate-600">{dateText(loan.maturity_date)}</td>
-                      {completionPage && <td className="whitespace-nowrap px-3 py-4"><span className={`rounded-full px-2.5 py-1.5 text-xs font-bold ${completed ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>{completed ? "Completed" : "Awaiting Gold Release"}</span></td>}
-                      <td className="whitespace-nowrap px-3 py-4 pr-4">
+                      <td className="whitespace-nowrap text-slate-500 px-4 py-4">{index + 1}</td>
+                      <td className="whitespace-nowrap font-bold text-[#064A41] px-4 py-4">{loan.loan_number}</td>
+                      <td className="px-4 py-4"><span className="block font-semibold text-slate-800">{loan.customer_name || "—"}</span><span className="text-xs text-slate-400">{loan.customer_code || "—"}</span></td>
+                      <td className="whitespace-nowrap text-slate-600 px-4 py-4">{loan.customer_mobile || "—"}</td>
+                      <td className="whitespace-nowrap text-slate-600 px-4 py-4">{loan.gold_pledge_number || "—"}</td>
+                      <td className="whitespace-nowrap font-bold text-emerald-700 px-4 py-4">{money(loan.outstanding_principal ?? loan.principal_amount)}</td>
+                      <td className="whitespace-nowrap text-slate-600 px-4 py-4">{dateText(loan.maturity_date)}</td>
+                      {completionPage && <td className="whitespace-nowrap px-4 py-4"><span className={`rounded-full px-2.5 py-1.5 text-xs font-bold ${completed ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>{completed ? "Completed" : "Awaiting Gold Release"}</span></td>}
+                      <td className="whitespace-nowrap px-4 py-4">
                         <div className="flex items-center gap-2">
                           <Link to={`${pagePath}/${loan.id}`} onClick={(event) => event.stopPropagation()} aria-label={`View gold release record for ${loan.loan_number}`} title="View record" className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-200"><FiEye size={14} /> View</Link>
                           {!completed && <button type="button" onClick={(event) => { event.stopPropagation(); setReleaseModalLoan(loan); }} className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">{completionPage ? "Complete loan" : "Prepare release form"}</button>}
@@ -616,21 +616,21 @@ export default function GoldRelease() {
             <div className="border-b border-slate-100 px-5 py-4"><h2 className="flex items-center gap-2 font-bold text-slate-800"><FiCalendar /> Payment and renewal history</h2><p className="mt-1 text-xs text-slate-500">Every recorded renewal payment and principal allocation for this loan.</p></div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[850px] text-left text-sm">
-                <thead><tr className="bg-[#064A41] text-[11px] font-bold uppercase tracking-wide text-emerald-50/90">{["Date", "Period start", "Payment", "Interest accrued", "Interest paid", "Principal paid", "Balance before", "Balance after", "Previous maturity", "New maturity"].map((label) => <th key={label} className="whitespace-nowrap px-4 py-3 first:pl-5">{label}</th>)}</tr></thead>
+                <thead><tr className="bg-[#064A41] text-[11px] font-bold uppercase tracking-wide text-emerald-50/90">{["Date", "Period start", "Payment", "Interest accrued", "Interest paid", "Principal paid", "Balance before", "Balance after", "Previous maturity", "New maturity"].map((label) => <th key={label} className="whitespace-nowrap px-4 py-4">{label}</th>)}</tr></thead>
                 <tbody className="divide-y divide-slate-100">
-                  {historyLoading ? <tr><td colSpan="10" className="px-4 py-10 text-center text-slate-400">Loading payment history...</td></tr>
-                    : !paymentHistory.length ? <tr><td colSpan="10" className="px-4 py-10 text-center text-slate-400">No renewal payments are recorded for this loan.</td></tr>
+                  {historyLoading ? <tr><td colSpan="10" className="text-center text-slate-400 px-4 py-4">Loading payment history...</td></tr>
+                    : !paymentHistory.length ? <tr><td colSpan="10" className="text-center text-slate-400 px-4 py-4">No renewal payments are recorded for this loan.</td></tr>
                       : paymentHistory.map((payment) => <tr key={payment.id}>
-                        <td className="whitespace-nowrap px-4 py-3 pl-5">{dateText(payment.renewal_date)}</td>
-                        <td className="whitespace-nowrap px-4 py-3">{dateText(payment.period_start_date)}</td>
-                        <td className="whitespace-nowrap px-4 py-3 font-bold">{money(payment.payment_amount)}</td>
-                        <td className="whitespace-nowrap px-4 py-3">{money(payment.accrued_interest)}</td>
-                        <td className="whitespace-nowrap px-4 py-3">{money(payment.interest_paid)}</td>
-                        <td className="whitespace-nowrap px-4 py-3">{money(payment.principal_paid)}</td>
-                        <td className="whitespace-nowrap px-4 py-3">{money(payment.principal_before)}</td>
-                        <td className="whitespace-nowrap px-4 py-3 font-semibold text-emerald-800">{money(payment.principal_after)}</td>
-                        <td className="whitespace-nowrap px-4 py-3">{dateText(payment.previous_maturity_date)}</td>
-                        <td className="whitespace-nowrap px-4 py-3">{dateText(payment.new_maturity_date)}</td>
+                        <td className="whitespace-nowrap px-4 py-4">{dateText(payment.renewal_date)}</td>
+                        <td className="whitespace-nowrap px-4 py-4">{dateText(payment.period_start_date)}</td>
+                        <td className="whitespace-nowrap font-bold px-4 py-4">{money(payment.payment_amount)}</td>
+                        <td className="whitespace-nowrap px-4 py-4">{money(payment.accrued_interest)}</td>
+                        <td className="whitespace-nowrap px-4 py-4">{money(payment.interest_paid)}</td>
+                        <td className="whitespace-nowrap px-4 py-4">{money(payment.principal_paid)}</td>
+                        <td className="whitespace-nowrap px-4 py-4">{money(payment.principal_before)}</td>
+                        <td className="whitespace-nowrap font-semibold text-emerald-800 px-4 py-4">{money(payment.principal_after)}</td>
+                        <td className="whitespace-nowrap px-4 py-4">{dateText(payment.previous_maturity_date)}</td>
+                        <td className="whitespace-nowrap px-4 py-4">{dateText(payment.new_maturity_date)}</td>
                       </tr>)}
                 </tbody>
               </table>
@@ -745,21 +745,21 @@ export default function GoldRelease() {
         <div className="border-b border-slate-100 px-5 py-4"><h2 className="flex items-center gap-2 font-bold text-slate-800"><FiCalendar /> Payment and renewal history</h2><p className="mt-1 text-xs text-slate-500">Payment allocation and balance changes for this loan.</p></div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[850px] text-left text-sm">
-            <thead><tr className="bg-[#064A41] text-[11px] font-bold uppercase tracking-wide text-emerald-50/90">{["Date", "Period start", "Payment", "Interest accrued", "Interest paid", "Principal paid", "Balance before", "Balance after", "Previous maturity", "New maturity"].map((label) => <th key={label} className="whitespace-nowrap px-4 py-3 first:pl-5">{label}</th>)}</tr></thead>
+            <thead><tr className="bg-[#064A41] text-[11px] font-bold uppercase tracking-wide text-emerald-50/90">{["Date", "Period start", "Payment", "Interest accrued", "Interest paid", "Principal paid", "Balance before", "Balance after", "Previous maturity", "New maturity"].map((label) => <th key={label} className="whitespace-nowrap px-4 py-4">{label}</th>)}</tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {historyLoading ? <tr><td colSpan="10" className="px-4 py-10 text-center text-slate-400">Loading payment history...</td></tr>
-                : !paymentHistory.length ? <tr><td colSpan="10" className="px-4 py-10 text-center text-slate-400">No renewal payments are recorded for this loan.</td></tr>
+              {historyLoading ? <tr><td colSpan="10" className="text-center text-slate-400 px-4 py-4">Loading payment history...</td></tr>
+                : !paymentHistory.length ? <tr><td colSpan="10" className="text-center text-slate-400 px-4 py-4">No renewal payments are recorded for this loan.</td></tr>
                   : paymentHistory.map((payment) => <tr key={payment.id}>
-                    <td className="whitespace-nowrap px-4 py-3 pl-5">{dateText(payment.renewal_date)}</td>
-                    <td className="whitespace-nowrap px-4 py-3">{dateText(payment.period_start_date)}</td>
-                    <td className="whitespace-nowrap px-4 py-3 font-bold">{money(payment.payment_amount)}</td>
-                    <td className="whitespace-nowrap px-4 py-3">{money(payment.accrued_interest)}</td>
-                    <td className="whitespace-nowrap px-4 py-3">{money(payment.interest_paid)}</td>
-                    <td className="whitespace-nowrap px-4 py-3">{money(payment.principal_paid)}</td>
-                    <td className="whitespace-nowrap px-4 py-3">{money(payment.principal_before)}</td>
-                    <td className="whitespace-nowrap px-4 py-3 font-semibold text-emerald-800">{money(payment.principal_after)}</td>
-                    <td className="whitespace-nowrap px-4 py-3">{dateText(payment.previous_maturity_date)}</td>
-                    <td className="whitespace-nowrap px-4 py-3">{dateText(payment.new_maturity_date)}</td>
+                    <td className="whitespace-nowrap px-4 py-4">{dateText(payment.renewal_date)}</td>
+                    <td className="whitespace-nowrap px-4 py-4">{dateText(payment.period_start_date)}</td>
+                    <td className="whitespace-nowrap font-bold px-4 py-4">{money(payment.payment_amount)}</td>
+                    <td className="whitespace-nowrap px-4 py-4">{money(payment.accrued_interest)}</td>
+                    <td className="whitespace-nowrap px-4 py-4">{money(payment.interest_paid)}</td>
+                    <td className="whitespace-nowrap px-4 py-4">{money(payment.principal_paid)}</td>
+                    <td className="whitespace-nowrap px-4 py-4">{money(payment.principal_before)}</td>
+                    <td className="whitespace-nowrap font-semibold text-emerald-800 px-4 py-4">{money(payment.principal_after)}</td>
+                    <td className="whitespace-nowrap px-4 py-4">{dateText(payment.previous_maturity_date)}</td>
+                    <td className="whitespace-nowrap px-4 py-4">{dateText(payment.new_maturity_date)}</td>
                   </tr>)}
             </tbody>
           </table>

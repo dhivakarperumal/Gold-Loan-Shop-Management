@@ -448,15 +448,15 @@ const AllProducts = () => {
                                     <thead>
                                         <tr className="border-b border-white/10 bg-gradient-to-r from-[#07564B] via-[#064A41] to-[#043D37]">
                                             {["S No", "Product & Pricing", "SKU / Product Code", "Category", "Metal Type", "Purity", "Gross Weight (g)", "Net Gold Weight (g)", "Making Charge", "Daily Gold Rate", "Gold Value", "Stock Status", "Last Price Updated", "Actions"].map((heading, index) => (
-                                                <th key={heading} className={`whitespace-nowrap px-4 py-4 text-[11px] font-bold uppercase tracking-wider text-white ${index === 0 ? "sticky left-0 z-20 w-[60px] min-w-[60px] bg-[#07564B]" : index === 1 ? "sticky left-[60px] z-20 bg-[#064A41]" : ""}`}>{heading}</th>
+                                                <th key={heading} className={`px-4 py-4 ${(`whitespace-nowrap text-[11px] font-bold uppercase tracking-wider text-white ${index === 0 ? "sticky left-0 z-20 w-[60px] min-w-[60px] bg-[#07564B]" : index === 1 ? "sticky left-[60px] z-20 bg-[#064A41]" : ""}`)}`}>{heading}</th>
                                             ))}
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-gray-200">
                                         {currentItems.map((product, index) => (
                                             <tr key={product.id} className="hover:bg-[#240046]/5 transition-colors group">
-                                                <td className="sticky left-0 z-10 w-[60px] min-w-[60px] bg-white px-4 py-3 text-xs font-semibold text-slate-500 group-hover:bg-[#faf8fc]">{(currentPage - 1) * itemsPerPage + index + 1}</td>
-                                                <td className="sticky left-[60px] z-10 min-w-[380px] bg-white px-4 py-3 group-hover:bg-[#faf8fc]">
+                                                <td className="sticky left-0 z-10 w-[60px] min-w-[60px] bg-white text-xs font-semibold text-slate-500 group-hover:bg-[#faf8fc] px-4 py-4">{(currentPage - 1) * itemsPerPage + index + 1}</td>
+                                                <td className="sticky left-[60px] z-10 min-w-[380px] bg-white group-hover:bg-[#faf8fc] px-4 py-4">
                                                     <div className="flex items-center gap-3">
                                                         <img src={getProductImage(product)} alt={product.name} loading="lazy" onError={(event) => { event.currentTarget.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(product.name || "P")}&background=random`; }} className="h-12 w-12 shrink-0 rounded-lg border border-gray-100 object-cover" />
                                                         <div className="min-w-0">
@@ -473,16 +473,16 @@ const AllProducts = () => {
                                                         </div>
                                                     </div>
                                                 </td>
-                                                <td className="px-4 py-3 text-xs font-semibold text-slate-600">{product.product_code || "—"}</td>
-                                                <td className="px-4 py-3 text-xs text-slate-600">{product.category || "—"}</td>
-                                                <td className="px-4 py-3 text-xs text-slate-600">{product.metal_type || "—"}</td>
-                                                <td className="px-4 py-3 text-xs text-slate-600">{product.purity || "—"}</td>
-                                                <td className="px-4 py-3 text-xs text-slate-600">{product.gross_weight ?? "—"}</td>
-                                                <td className="px-4 py-3 text-xs text-slate-600">{product.net_gold_weight ?? "—"}</td>
-                                                <td className="px-4 py-3 text-xs text-slate-600">{product.making_charge == null ? "—" : `${product.making_charge_type === "Percentage" ? `${product.making_charge}%` : formatMoney(product.making_charge)}`}</td>
-                                                <td className="px-4 py-3 text-xs text-slate-600">{product.gold_rate_per_gram == null ? "—" : `${formatMoney(product.gold_rate_per_gram)} / g`}</td>
-                                                <td className="px-4 py-3 text-xs font-semibold text-slate-700">{formatMoney(product.gold_value)}</td>
-                                                <td className="px-4 py-3">
+                                                <td className="text-xs font-semibold text-slate-600 px-4 py-4">{product.product_code || "—"}</td>
+                                                <td className="text-xs text-slate-600 px-4 py-4">{product.category || "—"}</td>
+                                                <td className="text-xs text-slate-600 px-4 py-4">{product.metal_type || "—"}</td>
+                                                <td className="text-xs text-slate-600 px-4 py-4">{product.purity || "—"}</td>
+                                                <td className="text-xs text-slate-600 px-4 py-4">{product.gross_weight ?? "—"}</td>
+                                                <td className="text-xs text-slate-600 px-4 py-4">{product.net_gold_weight ?? "—"}</td>
+                                                <td className="text-xs text-slate-600 px-4 py-4">{product.making_charge == null ? "—" : `${product.making_charge_type === "Percentage" ? `${product.making_charge}%` : formatMoney(product.making_charge)}`}</td>
+                                                <td className="text-xs text-slate-600 px-4 py-4">{product.gold_rate_per_gram == null ? "—" : `${formatMoney(product.gold_rate_per_gram)} / g`}</td>
+                                                <td className="text-xs font-semibold text-slate-700 px-4 py-4">{formatMoney(product.gold_value)}</td>
+                                                <td className="px-4 py-4">
                                                     <span className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold ${getStatusStyle(product.total_stock <= 0 ? "Out of Stock" : product.total_stock < 10 ? "Low Stock" : "Active")}`}>
                                                         {product.total_stock <= 0 ? "Out of Stock" : product.total_stock < 10 ? "Low Stock" : "In Stock"}
                                                     </span>
@@ -494,11 +494,11 @@ const AllProducts = () => {
                                                         ({product.total_stock ?? 0})
                                                     </button>
                                                 </td>
-                                                <td className="px-4 py-3 text-xs text-slate-500">
+                                                <td className="text-xs text-slate-500 px-4 py-4">
                                                     <span>{formatDate(product.price_updated_at)}</span>
                                                     {product.price_updated_at && <span className="mt-1 block text-[10px] font-semibold text-emerald-700">Recalculated</span>}
                                                 </td>
-                                                <td className="px-4 py-3">
+                                                <td className="px-4 py-4">
                                                     <div className="flex items-center gap-2">
                                                         <Link
                                                             to={`/admin/products/${product.id}`}

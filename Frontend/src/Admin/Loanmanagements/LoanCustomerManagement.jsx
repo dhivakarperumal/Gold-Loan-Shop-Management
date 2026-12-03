@@ -672,18 +672,18 @@ export default function LoanCustomerManagement() {
                 <th className="px-4 py-4">Location</th>
                 <th className="px-4 py-4">KYC Status</th>
                 <th className="px-4 py-4">Added</th>
-                <th className="px-4 py-4 text-right">Actions</th>
+                <th className="text-right px-4 py-4">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan="8" className="px-4 py-12 text-center text-sm text-slate-400">Loading customers...</td></tr>
+                <tr><td colSpan="8" className="text-center text-sm text-slate-400 px-4 py-4">Loading customers...</td></tr>
               ) : filteredCustomers.length === 0 ? (
-                <tr><td colSpan="8" className="px-4 py-12 text-center text-sm text-slate-400">No customers found.</td></tr>
+                <tr><td colSpan="8" className="text-center text-sm text-slate-400 px-4 py-4">No customers found.</td></tr>
               ) : filteredCustomers.map((customer, index) => (
                 <tr key={customer.id} className="transition hover:bg-emerald-50/40">
-                  <td className="px-4 py-3 text-sm font-semibold text-slate-500">{index + 1}</td>
-                  <td className="px-4 py-3">
+                  <td className="text-sm font-semibold text-slate-500 px-4 py-4">{index + 1}</td>
+                  <td className="px-4 py-4">
                     <div className="flex items-center gap-3">
                       {customerPhotoPreviews[String(customer.id)] ? (
                         <img src={customerPhotoPreviews[String(customer.id)]} alt={`${customer.full_name} profile`} className="h-10 w-10 shrink-0 rounded-full border border-slate-200 object-cover" />
@@ -698,18 +698,18 @@ export default function LoanCustomerManagement() {
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-sm">
+                  <td className="text-sm px-4 py-4">
                     <p>{customer.mobile}</p>
                     {customer.alternate_mobile && <p className="text-xs text-slate-400">{customer.alternate_mobile}</p>}
                     {customer.email && <p className="text-xs text-slate-500">{customer.email}</p>}
                   </td>
-                  <td className="px-4 py-3 text-sm">{customer.customer_type}</td>
-                  <td className="px-4 py-3 text-sm text-slate-600">
+                  <td className="text-sm px-4 py-4">{customer.customer_type}</td>
+                  <td className="text-sm text-slate-600 px-4 py-4">
                     <span className="inline-flex items-center gap-1"><FiMapPin className="shrink-0" />{[customer.city, customer.district].filter(Boolean).join(", ") || "—"}</span>
                   </td>
-                  <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${getKycStyle(customer.kyc_status)}`}>{customer.kyc_status}</span></td>
-                  <td className="px-4 py-3 text-sm text-slate-500">{customer.created_at ? new Date(customer.created_at).toLocaleDateString("en-IN") : "—"}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${getKycStyle(customer.kyc_status)}`}>{customer.kyc_status}</span></td>
+                  <td className="text-sm text-slate-500 px-4 py-4">{customer.created_at ? new Date(customer.created_at).toLocaleDateString("en-IN") : "—"}</td>
+                  <td className="px-4 py-4">
                     <div className="flex justify-end gap-2">
                       {customer.kyc_status !== "Verified" && (
                         <button

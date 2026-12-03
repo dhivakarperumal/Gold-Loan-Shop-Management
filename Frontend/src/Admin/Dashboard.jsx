@@ -679,22 +679,22 @@ const Dashboard = () => {
                   <th className="bg-[#064A41] px-4 py-4">Amount</th>
                   <th className="bg-[#064A41] px-4 py-4">Status</th>
                   <th className="bg-[#064A41] px-4 py-4">Date</th>
-                  <th className="rounded-tr-xl bg-[#064A41] px-4 py-4 text-center">Action</th>
+                  <th className="rounded-tr-xl bg-[#064A41] text-center px-4 py-4">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
                 {recentLoans.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-8 text-center text-sm font-medium text-slate-400">
+                    <td colSpan={8} className="text-center text-sm font-medium text-slate-400 px-4 py-4">
                       No recent loans found.
                     </td>
                   </tr>
                 ) : recentLoans.map((loan, idx) => (
                   <tr key={idx} className="hover:bg-slate-50/70 transition-colors group">
-                    <td className="py-3.5 font-bold text-slate-700">{idx + 1}</td>
-                    <td className="py-3.5 font-bold text-slate-700">{loan.id}</td>
-                    <td className="py-3.5 font-semibold text-slate-800">{loan.customer}</td>
-                    <td className="py-3.5">
+                    <td className="font-bold text-slate-700 px-4 py-4">{idx + 1}</td>
+                    <td className="font-bold text-slate-700 px-4 py-4">{loan.id}</td>
+                    <td className="font-semibold text-slate-800 px-4 py-4">{loan.customer}</td>
+                    <td className="px-4 py-4">
                       <div className="flex items-center gap-2">
                         <img
                           src={getDashboardImageUrl(loan.img)}
@@ -710,14 +710,14 @@ const Dashboard = () => {
                         </span>
                       </div>
                     </td>
-                    <td className="py-3.5 font-extrabold text-slate-800">{formatCurrency(loan.amount)}</td>
-                    <td className="py-3.5">
+                    <td className="font-extrabold text-slate-800 px-4 py-4">{formatCurrency(loan.amount)}</td>
+                    <td className="px-4 py-4">
                       <span className={`px-2.5 py-1 rounded-md text-[10px] ${getStatusBadge(loan.status)}`}>
                         {loan.status}
                       </span>
                     </td>
-                    <td className="py-3.5 text-slate-400 font-medium whitespace-nowrap">{loan.date}</td>
-                    <td className="py-3.5 text-center">
+                    <td className="text-slate-400 font-medium whitespace-nowrap px-4 py-4">{loan.date}</td>
+                    <td className="text-center px-4 py-4">
                       <button
                         onClick={() => navigate(loan.rawId ? `/admin/loans/details/${loan.rawId}` : '/admin/loans/allloans')}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-all mx-auto"

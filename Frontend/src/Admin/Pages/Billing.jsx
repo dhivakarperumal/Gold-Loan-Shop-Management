@@ -208,39 +208,39 @@ const Billing = () => {
                         <table className="w-full text-left text-sm">
                         <thead>
                             <tr className="bg-[#350866] text-[#FCD34D]">
-                                <th className="px-6 py-5 w-12 rounded-tl-[2rem]">
+                                <th className="w-12 rounded-tl-[2rem] px-4 py-4">
                                     <input type="checkbox" aria-label="Select all orders" className="h-4 w-4 accent-[#FCD34D]" />
                                 </th>
-                                <th className="px-6 py-5 text-[10px] font-black uppercase tracking-wider">Order ID</th>
-                                <th className="px-6 py-5 text-[10px] font-black uppercase tracking-wider">Customer</th>
-                                <th className="px-6 py-5 text-[10px] font-black uppercase tracking-wider">Amount</th>
-                                <th className="px-6 py-5 text-[10px] font-black uppercase tracking-wider">Payment</th>
-                                <th className="px-6 py-5 text-[10px] font-black uppercase tracking-wider">Status</th>
-                                <th className="px-6 py-5 text-[10px] font-black uppercase tracking-wider">Order Date</th>
-                                <th className="px-6 py-5 text-[10px] font-black uppercase tracking-wider text-right rounded-tr-[2rem]">Actions</th>
+                                <th className="text-[10px] font-black uppercase tracking-wider px-4 py-4">Order ID</th>
+                                <th className="text-[10px] font-black uppercase tracking-wider px-4 py-4">Customer</th>
+                                <th className="text-[10px] font-black uppercase tracking-wider px-4 py-4">Amount</th>
+                                <th className="text-[10px] font-black uppercase tracking-wider px-4 py-4">Payment</th>
+                                <th className="text-[10px] font-black uppercase tracking-wider px-4 py-4">Status</th>
+                                <th className="text-[10px] font-black uppercase tracking-wider px-4 py-4">Order Date</th>
+                                <th className="text-[10px] font-black uppercase tracking-wider text-right rounded-tr-[2rem] px-4 py-4">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-50">
                             {paginatedInvoices.map((inv) => (
                                 <tr key={inv.id} className="hover:bg-blue-50/20 transition-colors group">
-                                    <td className="px-6 py-6">
+                                    <td className="px-4 py-4">
                                         <input type="checkbox" aria-label={`Select ${inv.id}`} className="h-4 w-4 accent-[#4b0b78]" />
                                     </td>
-                                    <td className="px-6 py-6 text-xs font-bold text-slate-800">{inv.id}</td>
-                                    <td className="px-6 py-6 text-xs font-bold text-slate-700">{inv.customer}</td>
-                                    <td className="px-6 py-6 text-xs font-bold text-slate-800">{formatCurrency(inv.amount)}</td>
-                                    <td className="px-6 py-6">
+                                    <td className="text-xs font-bold text-slate-800 px-4 py-4">{inv.id}</td>
+                                    <td className="text-xs font-bold text-slate-700 px-4 py-4">{inv.customer}</td>
+                                    <td className="text-xs font-bold text-slate-800 px-4 py-4">{formatCurrency(inv.amount)}</td>
+                                    <td className="px-4 py-4">
                                         <div className="flex items-center gap-2 text-[10px] font-bold text-gray-400">
                                             <FiCreditCard /> {inv.method}
                                         </div>
                                     </td>
-                                    <td className="px-6 py-6">
+                                    <td className="px-4 py-4">
                                         <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${getStatusStyle(inv.status)}`}>
                                             {inv.status}
                                         </span>
                                     </td>
-                                    <td className="px-6 py-6 text-[11px] text-gray-500">{inv.date}</td>
-                                    <td className="px-6 py-6">
+                                    <td className="text-[11px] text-gray-500 px-4 py-4">{inv.date}</td>
+                                    <td className="px-4 py-4">
                                         <div className="flex items-center justify-end gap-2">
                                             <button onClick={() => navigate(`/admin/orders/${inv.orderId}`)} className="p-2 text-blue-500 hover:bg-blue-100 rounded-lg transition-all" title="View order" aria-label={`View order ${inv.id}`}>
                                                 <FiEye size={16} />
@@ -252,7 +252,7 @@ const Billing = () => {
                             ))}
                             {filteredInvoices.length === 0 && (
                                 <tr>
-                                    <td colSpan="8" className="px-8 py-12 text-center text-sm text-gray-400">
+                                    <td colSpan="8" className="text-center text-sm text-gray-400 px-4 py-4">
                                         No Shop orders found.
                                     </td>
                                 </tr>

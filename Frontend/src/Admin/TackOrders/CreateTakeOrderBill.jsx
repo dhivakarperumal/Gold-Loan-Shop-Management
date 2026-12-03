@@ -492,12 +492,12 @@ export default function CreateTakeOrderBill() {
             <table className="w-full min-w-[720px] border-collapse text-left text-sm">
               <thead className="bg-[#07564B] text-xs uppercase tracking-wide text-white">
                 <tr>
-                  <th className="w-16 px-4 py-3"><span className="sr-only">Image</span></th>
-                  <th className="px-4 py-3">Product</th>
-                  <th className="px-4 py-3 text-right">Quantity</th>
-                  <th className="px-4 py-3">Category</th>
-                  <th className="px-4 py-3">Purity</th>
-                  <th className="px-4 py-3 text-right">Amount</th>
+                  <th className="w-16 px-4 py-4"><span className="sr-only">Image</span></th>
+                  <th className="px-4 py-4">Product</th>
+                  <th className="text-right px-4 py-4">Quantity</th>
+                  <th className="px-4 py-4">Category</th>
+                  <th className="px-4 py-4">Purity</th>
+                  <th className="text-right px-4 py-4">Amount</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -505,7 +505,7 @@ export default function CreateTakeOrderBill() {
                   const imageUrl = getProductImageUrl({ images: item.image ? [item.image] : [] });
                   return (
                     <tr key={`${item.product_id || item.product_name}-${index}`}>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-4">
                         <div className="relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-lg font-black text-slate-400">
                           {(item.product_name || "P").charAt(0)}
                           {imageUrl && (
@@ -519,11 +519,11 @@ export default function CreateTakeOrderBill() {
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3 font-medium text-slate-800">{item.product_name}</td>
-                      <td className="px-4 py-3 text-right">{Number(item.quantity) || 1}</td>
-                      <td className="px-4 py-3">{item.category || "—"}</td>
-                      <td className="px-4 py-3">{item.purity || "—"}</td>
-                      <td className="px-4 py-3 text-right font-semibold">{currency(item.total_price)}</td>
+                      <td className="font-medium text-slate-800 px-4 py-4">{item.product_name}</td>
+                      <td className="text-right px-4 py-4">{Number(item.quantity) || 1}</td>
+                      <td className="px-4 py-4">{item.category || "—"}</td>
+                      <td className="px-4 py-4">{item.purity || "—"}</td>
+                      <td className="text-right font-semibold px-4 py-4">{currency(item.total_price)}</td>
                     </tr>
                   );
                 })}

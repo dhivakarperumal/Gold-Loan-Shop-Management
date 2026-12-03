@@ -404,16 +404,13 @@ const StockDetails = () => {
                         <table className="w-full text-left">
                             <thead>
                                 <tr className="bg-gradient-to-r from-[#003B3B] to-[#006B62] border-b border-[#006B62]">
-                                    <th className="px-4 py-4 text-[11px] font-bold text-white uppercase tracking-wider w-10">
-                                        <input type="checkbox" className="rounded border-[#F5C45E]/40 accent-[#F5C45E]" />
-                                    </th>
-                                    <th className="px-4 py-4 text-[11px] font-bold text-white uppercase tracking-wider w-12">S.No.</th>
-                                    <th className="px-4 py-4 text-[11px] font-bold text-white uppercase tracking-wider">Product</th>
-                                    <th className="px-4 py-4 text-[11px] font-bold text-white uppercase tracking-wider">Category</th>
-                                    <th className="px-4 py-4 text-[11px] font-bold text-white uppercase tracking-wider">Price</th>
-                                    <th className="px-4 py-4 text-[11px] font-bold text-white uppercase tracking-wider">Stock</th>
-                                    <th className="px-4 py-4 text-[11px] font-bold text-white uppercase tracking-wider">Status</th>
-                                    <th className="px-4 py-4 text-[11px] font-bold text-white uppercase tracking-wider">Actions</th>
+                                    <th className="text-[11px] font-bold text-white uppercase tracking-wider w-12 px-4 py-4">S.No.</th>
+                                    <th className="text-[11px] font-bold text-white uppercase tracking-wider px-4 py-4">Product</th>
+                                    <th className="text-[11px] font-bold text-white uppercase tracking-wider px-4 py-4">Category</th>
+                                    <th className="text-[11px] font-bold text-white uppercase tracking-wider px-4 py-4">Price</th>
+                                    <th className="text-[11px] font-bold text-white uppercase tracking-wider px-4 py-4">Stock</th>
+                                    <th className="text-[11px] font-bold text-white uppercase tracking-wider px-4 py-4">Status</th>
+                                    <th className="text-[11px] font-bold text-white uppercase tracking-wider px-4 py-4">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-50">
@@ -424,10 +421,7 @@ const StockDetails = () => {
 
                                         return (
                                             <tr key={product.id} className="hover:bg-emerald-50/50 transition-colors group">
-                                                <td className="px-5 py-4">
-                                                    <input type="checkbox" className="rounded border-gray-300" />
-                                                </td>
-                                                <td className="px-3 py-4 text-sm text-gray-500 font-medium">
+                                                <td className="text-sm text-gray-500 font-medium px-4 py-4">
                                                     {(currentPage - 1) * itemsPerPage + index + 1}
                                                 </td>
                                                 <td className="px-4 py-4">
@@ -489,7 +483,7 @@ const StockDetails = () => {
                                     })
                                 ) : (
                                     <tr>
-                                        <td colSpan="8" className="px-8 py-10 text-center text-gray-400 font-bold">
+                                        <td colSpan="7" className="text-center text-gray-400 font-bold px-4 py-4">
                                             No stock data found.
                                         </td>
                                     </tr>

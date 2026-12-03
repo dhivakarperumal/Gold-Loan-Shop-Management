@@ -197,12 +197,12 @@ export default function OrdersViewdetails() {
                 <table className="w-full min-w-[800px] border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      <th className="w-16 px-2 py-3"><span className="sr-only">Image</span></th>
-                      <th className="px-2 py-3">Product</th>
-                      <th className="px-2 py-3">Options</th>
-                      <th className="px-2 py-3 text-right">Qty</th>
-                      <th className="px-2 py-3 text-right">Unit price</th>
-                      <th className="px-2 py-3 text-right">Line total</th>
+                      <th className="w-16 px-4 py-4"><span className="sr-only">Image</span></th>
+                      <th className="px-4 py-4">Product</th>
+                      <th className="px-4 py-4">Options</th>
+                      <th className="text-right px-4 py-4">Qty</th>
+                      <th className="text-right px-4 py-4">Unit price</th>
+                      <th className="text-right px-4 py-4">Line total</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -222,7 +222,7 @@ export default function OrdersViewdetails() {
                       const imageUrl = getProductImageUrl({ images: item.image ? [item.image] : [] });
                       return (
                         <tr key={`${item.product_id || "product"}-${index}`} className="align-top">
-                          <td className="px-2 py-3">
+                          <td className="px-4 py-4">
                             <div className="relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-lg font-black text-slate-400">
                               {(item.product_name || "P").charAt(0)}
                               {imageUrl && (
@@ -236,14 +236,14 @@ export default function OrdersViewdetails() {
                               )}
                             </div>
                           </td>
-                          <td className="px-2 py-3">
+                          <td className="px-4 py-4">
                             <p className="font-bold text-slate-800">{item.product_name || "Unnamed product"}</p>
                             <p className="mt-0.5 text-xs text-slate-500">Product ID: {item.product_id || "—"}</p>
                           </td>
-                          <td className="px-2 py-3 text-xs leading-5 text-slate-600">{options || "—"}</td>
-                          <td className="px-2 py-3 text-right font-semibold text-slate-700">{quantity}</td>
-                          <td className="px-2 py-3 text-right text-slate-700">{Number.isFinite(price) ? formatCurrency(price) : "—"}</td>
-                          <td className="px-2 py-3 text-right font-bold text-slate-800">{formatCurrency(item.total_price || 0)}</td>
+                          <td className="text-xs leading-5 text-slate-600 px-4 py-4">{options || "—"}</td>
+                          <td className="text-right font-semibold text-slate-700 px-4 py-4">{quantity}</td>
+                          <td className="text-right text-slate-700 px-4 py-4">{Number.isFinite(price) ? formatCurrency(price) : "—"}</td>
+                          <td className="text-right font-bold text-slate-800 px-4 py-4">{formatCurrency(item.total_price || 0)}</td>
                         </tr>
                       );
                     })}

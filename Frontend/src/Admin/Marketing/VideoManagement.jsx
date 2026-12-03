@@ -266,19 +266,19 @@ const VideoManagement = () => {
                         <table className="w-full text-left border-collapse block md:table">
                             <thead className="hidden md:table-header-group">
                                 <tr className="bg-gradient-to-r from-[#003B3B] to-[#008577]">
-                                    <th className="px-4 py-4 text-xs font-black text-white uppercase tracking-wider text-center">S No</th>
-                                    <th className="px-6 py-4 text-xs font-black text-white uppercase tracking-wider">Preview</th>
-                                    <th className="px-6 py-4 text-xs font-black text-white uppercase tracking-wider">Title</th>
-                                    <th className="px-6 py-4 text-xs font-black text-white uppercase tracking-wider">Source</th>
-                                    <th className="px-6 py-4 text-xs font-black text-white uppercase tracking-wider">Status</th>
-                                    <th className="px-6 py-4 text-xs font-black text-white uppercase tracking-wider text-right">Actions</th>
+                                    <th className="text-xs font-black text-white uppercase tracking-wider text-center px-4 py-4">S No</th>
+                                    <th className="text-xs font-black text-white uppercase tracking-wider px-4 py-4">Preview</th>
+                                    <th className="text-xs font-black text-white uppercase tracking-wider px-4 py-4">Title</th>
+                                    <th className="text-xs font-black text-white uppercase tracking-wider px-4 py-4">Source</th>
+                                    <th className="text-xs font-black text-white uppercase tracking-wider px-4 py-4">Status</th>
+                                    <th className="text-xs font-black text-white uppercase tracking-wider text-right px-4 py-4">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="block md:table-row-group divide-y divide-gray-50 text-slate-800 px-3 py-4 md:p-0">
                                 {filteredVideos.map((video, index) => (
                                         <tr key={video.id} className="hover:bg-emerald-50/40 transition-colors group block md:table-row bg-white md:bg-transparent border border-gray-100 md:border-0 rounded-2xl md:rounded-none mb-4 md:mb-0 shadow-sm md:shadow-none">
-                                            <td className="px-3 py-4 md:px-4 md:py-4 block md:table-cell border-b border-gray-50 md:border-b-0 text-center"><span className="md:hidden text-[10px] font-black text-gray-400 uppercase tracking-widest mr-3">S No</span><span className="text-sm font-bold text-gray-400">{index + 1}</span></td>
-                                            <td className="px-3 py-4 md:px-6 md:py-4 block md:table-cell border-b border-gray-50 md:border-b-0">
+                                            <td className="block md:table-cell border-b border-gray-50 md:border-b-0 text-center px-4 py-4"><span className="md:hidden text-[10px] font-black text-gray-400 uppercase tracking-widest mr-3">S No</span><span className="text-sm font-bold text-gray-400">{index + 1}</span></td>
+                                            <td className="block md:table-cell border-b border-gray-50 md:border-b-0 px-4 py-4">
                                                 <div className="flex md:block items-center justify-between w-full">
                                                     <span className="md:hidden text-[10px] font-black text-gray-400 uppercase tracking-widest">Preview</span>
                                                     <div className="relative w-24 h-16 rounded-lg overflow-hidden border border-gray-100 bg-gray-100 hover:shadow-md transition-shadow">
@@ -301,13 +301,13 @@ const VideoManagement = () => {
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-3 py-4 md:px-6 md:py-4 block md:table-cell border-b border-gray-50 md:border-b-0">
+                                            <td className="block md:table-cell border-b border-gray-50 md:border-b-0 px-4 py-4">
                                                 <div className="flex md:block items-center justify-between w-full">
                                                     <span className="md:hidden text-[10px] font-black text-gray-400 uppercase tracking-widest">Title</span>
                                                     <p className="text-sm font-bold text-slate-800 text-right md:text-left">{video.title}</p>
                                                 </div>
                                             </td>
-                                            <td className="px-3 py-4 md:px-6 md:py-4 block md:table-cell border-b border-gray-50 md:border-b-0">
+                                            <td className="block md:table-cell border-b border-gray-50 md:border-b-0 px-4 py-4">
                                                 <div className="flex md:block items-center justify-between w-full">
                                                     <span className="md:hidden text-[10px] font-black text-gray-400 uppercase tracking-widest">Source</span>
                                                     <div className="flex flex-col gap-1 items-end md:items-start">
@@ -320,7 +320,7 @@ const VideoManagement = () => {
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-3 py-4 md:px-6 md:py-4 block md:table-cell border-b border-gray-50 md:border-b-0">
+                                            <td className="block md:table-cell border-b border-gray-50 md:border-b-0 px-4 py-4">
                                                 <div className="flex md:block items-center justify-between w-full">
                                                     <span className="md:hidden text-[10px] font-black text-gray-400 uppercase tracking-widest">Status</span>
                                                     <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wide ${video.active === false ? "bg-gray-100 text-gray-500" : "bg-emerald-50 text-emerald-700"}`}>
@@ -329,7 +329,7 @@ const VideoManagement = () => {
                                                     </span>
                                                 </div>
                                             </td>
-                                            <td className="px-3 py-4 md:px-6 md:py-4 block md:table-cell text-right md:text-right">
+                                            <td className="block md:table-cell text-right md:text-right px-4 py-4">
                                                 <div className="flex md:block items-center justify-between w-full">
                                                     <span className="md:hidden text-[10px] font-black text-gray-400 uppercase tracking-widest">Actions</span>
                                                     <div className="flex items-center justify-end gap-2">

@@ -7,7 +7,7 @@ import DateRangeFilter from "../Components/DateRangeFilter";
 import useGoldRates from "../../PrivateRouter/useGoldRates";
 import { getReceiptSettings } from "./receiptSettings";
 import { formatCompactCurrency, formatCurrency as currency } from "../../utils/currency";
-import { resolveBackendImageUrl } from "../../Components/Home/productDisplay";
+import { getProductImageUrl } from "../../Components/Home/productDisplay";
 import { downloadXlsx, readXlsxRows } from "../../utils/xlsxWorkbook";
 
 const EMPTY_CUSTOMER = { name: "", phone: "", email: "", address: "" };
@@ -1066,22 +1066,22 @@ export default function BillingManagement() {
     ];
     const rows = lineItems.map((item, index) => `
       <tr>
-        <td>${index + 1}</td>
-        <td class="${item.isExchange ? "exchange" : ""}">
+        <td class="px-4 py-4">${index + 1}</td>
+        <td class="${item.isExchange ? "exchange " : ""}px-4 py-4">
           <div class="item-cell">
             ${item.image ? `<img class="item-thumb" src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name || "Product")}" onerror="this.style.display='none'" />` : ""}
             <span>${escapeHtml(item.name || "—")}</span>
           </div>
         </td>
-        <td>${escapeHtml(item.quantity)}</td>
-        <td>${escapeHtml(item.category || "—")}</td>
-        <td>${escapeHtml(item.purity || "—")}</td>
-        <td>${escapeHtml(item.makingCharge)}</td>
-        <td>${item.isExchange ? formatWeight(item.weight, item.rateUnit === "carat" ? "carat" : "g") : "—"}</td>
-        <td>${item.isExchange ? formatWeight(item.wastageWeight, item.rateUnit === "carat" ? "carat" : "g") : "—"}</td>
-        <td>${item.isExchange ? formatWeight(item.netWeight, item.rateUnit === "carat" ? "carat" : "g") : "—"}</td>
-        <td class="amount">${item.rate == null || item.rate === "" ? "—" : `${currency(item.rate)} / ${escapeHtml(item.rateUnit)}`}</td>
-        <td class="amount ${item.isExchange ? "exchange" : ""}">${item.isExchange ? "−" : ""}${currency(Math.abs(item.amount))}</td>
+        <td class="px-4 py-4">${escapeHtml(item.quantity)}</td>
+        <td class="px-4 py-4">${escapeHtml(item.category || "—")}</td>
+        <td class="px-4 py-4">${escapeHtml(item.purity || "—")}</td>
+        <td class="px-4 py-4">${escapeHtml(item.makingCharge)}</td>
+        <td class="px-4 py-4">${item.isExchange ? formatWeight(item.weight, item.rateUnit === "carat" ? "carat" : "g") : "—"}</td>
+        <td class="px-4 py-4">${item.isExchange ? formatWeight(item.wastageWeight, item.rateUnit === "carat" ? "carat" : "g") : "—"}</td>
+        <td class="px-4 py-4">${item.isExchange ? formatWeight(item.netWeight, item.rateUnit === "carat" ? "carat" : "g") : "—"}</td>
+        <td class="amount px-4 py-4">${item.rate == null || item.rate === "" ? "—" : `${currency(item.rate)} / ${escapeHtml(item.rateUnit)}`}</td>
+        <td class="amount ${item.isExchange ? "exchange " : ""}px-4 py-4">${item.isExchange ? "−" : ""}${currency(Math.abs(item.amount))}</td>
       </tr>
     `).join("");
     const customerDetails = billCustomers.map((customer) => `
@@ -1149,7 +1149,7 @@ export default function BillingManagement() {
             .customers { display: flex; flex-wrap: wrap; gap: 20px; }
             .customer { min-width: 200px; line-height: 1.6; }
             table { width: 100%; margin-top: 12px; border-collapse: collapse; }
-            th, td { padding: 10px 8px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+            th, td { padding: 16px; border-bottom: 1px solid #e2e8f0; text-align: left; }
             th { background: #f1f5f9; font-size: 11px; text-transform: uppercase; }
             .item-cell { display: flex; align-items: center; gap: 8px; }
             .item-thumb { width: 34px; height: 34px; border-radius: 6px; border: 1px solid #e2e8f0; object-fit: cover; flex-shrink: 0; background: #f8fafc; }
@@ -1192,8 +1192,8 @@ export default function BillingManagement() {
           <div class="customers">${customerDetails || "<p>No customer details</p>"}</div>
           <h2>Items</h2>
           <table>
-            <thead><tr><th>S.No.</th><th>Item</th><th>Qty</th><th>Category</th><th>Purity</th><th>Making Charge</th><th>Weight</th><th>Wastage</th><th>Net Weight</th><th class="amount">Rate</th><th class="amount">Amount</th></tr></thead>
-            <tbody>${rows || '<tr><td colspan="11">No items</td></tr>'}</tbody>
+            <thead><tr><th class="px-4 py-4">S.No.</th><th class="px-4 py-4">Item</th><th class="px-4 py-4">Qty</th><th class="px-4 py-4">Category</th><th class="px-4 py-4">Purity</th><th class="px-4 py-4">Making Charge</th><th class="px-4 py-4">Weight</th><th class="px-4 py-4">Wastage</th><th class="px-4 py-4">Net Weight</th><th class="amount px-4 py-4">Rate</th><th class="amount px-4 py-4">Amount</th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="11" class="px-4 py-4">No items</td></tr>'}</tbody>
           </table>
           <div class="totals">
             <div class="total-row"><span>Sub-Total</span><span>${currency(bill.sub_total)}</span></div>
@@ -1624,29 +1624,29 @@ export default function BillingManagement() {
                     <th className="px-4 py-4">Items</th>
                     <th className="px-4 py-4">Payment Type</th>
                     <th className="px-4 py-4">Date</th>
-                    <th className="px-4 py-4 text-right">Total</th>
-                    <th className="px-4 py-4 text-right">Paid / Due</th>
-                    <th className="px-4 py-4 text-right">Actions</th>
+                    <th className="text-right px-4 py-4">Total</th>
+                    <th className="text-right px-4 py-4">Paid / Due</th>
+                    <th className="text-right px-4 py-4">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {loading ? (
-                    <tr><td colSpan="9" className="px-4 py-12 text-center text-sm text-slate-500">Loading bills...</td></tr>
+                    <tr><td colSpan="9" className="text-center text-sm text-slate-500 px-4 py-4">Loading bills...</td></tr>
                   ) : visibleBills.length === 0 ? (
-                    <tr><td colSpan="9" className="px-4 py-12 text-center text-sm text-slate-500">{bills.length === 0 ? "No bills yet. Create your first bill." : "No bills match your search or payment filter."}</td></tr>
+                    <tr><td colSpan="9" className="text-center text-sm text-slate-500 px-4 py-4">{bills.length === 0 ? "No bills yet. Create your first bill." : "No bills match your search or payment filter."}</td></tr>
                   ) : paginatedBills.map((bill, index) => {
                     const billCustomers = decodeArray(bill.customers);
                     const billProducts = decodeArray(bill.products);
                     return (
                       <tr key={bill.id} className="text-sm">
-                        <td className="px-4 py-4 text-slate-500">{(activePage - 1) * billsPerPage + index + 1}</td>
+                        <td className="text-slate-500 px-4 py-4">{(activePage - 1) * billsPerPage + index + 1}</td>
                         <td className="px-4 py-4">
                           <span className="font-bold text-[#00695C]">{bill.invoice_no}</span>
                           {bill.tack_order_no && (
                             <p className="mt-1 text-xs font-semibold text-emerald-700">Take Order: {bill.tack_order_no}</p>
                           )}
                         </td>
-                        <td className="px-4 py-4 text-slate-700">
+                        <td className="text-slate-700 px-4 py-4">
                           {billCustomers.map((customer) => customer.name).filter(Boolean).join(", ") || "Guest Customer"}
                           {billCustomers.some((customer) => customer.phone) && (
                             <p className="mt-1 text-xs text-slate-400">
@@ -1654,11 +1654,11 @@ export default function BillingManagement() {
                             </p>
                           )}
                         </td>
-                        <td className="px-4 py-4 text-slate-600">{billProducts.length} item{billProducts.length === 1 ? "" : "s"}</td>
-                        <td className="px-4 py-4 text-slate-600">{bill.payment_type === "EXCHANGE_GOLD" ? "Exchange Gold" : "Full Payment"}</td>
-                        <td className="px-4 py-4 text-slate-500">{bill.created_at ? new Date(bill.created_at).toLocaleDateString("en-IN") : "—"}</td>
-                        <td className="px-4 py-4 text-right font-bold text-slate-900">{currency(bill.total_amount)}</td>
-                        <td className="px-4 py-4 text-right">
+                        <td className="text-slate-600 px-4 py-4">{billProducts.length} item{billProducts.length === 1 ? "" : "s"}</td>
+                        <td className="text-slate-600 px-4 py-4">{bill.payment_type === "EXCHANGE_GOLD" ? "Exchange Gold" : "Full Payment"}</td>
+                        <td className="text-slate-500 px-4 py-4">{bill.created_at ? new Date(bill.created_at).toLocaleDateString("en-IN") : "—"}</td>
+                        <td className="text-right font-bold text-slate-900 px-4 py-4">{currency(bill.total_amount)}</td>
+                        <td className="text-right px-4 py-4">
                           <p className="font-bold text-emerald-700">{currency(bill.paid_amount)}</p>
                           <p className={`mt-1 text-xs font-semibold ${Number(bill.balance_due) > 0 ? "text-rose-600" : "text-emerald-700"}`}>
                             {Number(bill.balance_due) > 0 ? "Due" : "Fully paid"} {currency(bill.balance_due)}
@@ -1857,15 +1857,15 @@ export default function BillingManagement() {
                 <table className="w-full min-w-[900px] border-collapse text-left">
                   <thead className="bg-gradient-to-r from-[#07564B] via-[#064A41] to-[#043D37] text-xs uppercase tracking-wide text-white">
                     <tr>
-                      <th className="px-4 py-3 font-semibold">Product</th>
-                      <th className="px-4 py-3 text-right font-semibold">Qty</th>
-                      <th className="px-4 py-3 font-semibold">Category</th>
-                      <th className="px-4 py-3 font-semibold">Purity</th>
-                      <th className="px-4 py-3 text-right font-semibold">Making Charge</th>
-                      <th className="px-4 py-3 text-right font-semibold">Net Weight</th>
-                      <th className="px-4 py-3 text-right font-semibold">Gram Rate</th>
-                      <th className="px-4 py-3 font-semibold">Amount</th>
-                      {!takeOrderBilling && <th className="px-4 py-3 text-right font-semibold">Action</th>}
+                      <th className="font-semibold px-4 py-4">Product</th>
+                      <th className="text-right font-semibold px-4 py-4">Qty</th>
+                      <th className="font-semibold px-4 py-4">Category</th>
+                      <th className="font-semibold px-4 py-4">Purity</th>
+                      <th className="text-right font-semibold px-4 py-4">Making Charge</th>
+                      <th className="text-right font-semibold px-4 py-4">Net Weight</th>
+                      <th className="text-right font-semibold px-4 py-4">Gram Rate</th>
+                      <th className="font-semibold px-4 py-4">Amount</th>
+                      {!takeOrderBilling && <th className="text-right font-semibold px-4 py-4">Action</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -1874,7 +1874,7 @@ export default function BillingManagement() {
                       const productImage = getProductImage(product);
                       return (
                       <tr key={`${product.product_id}-${index}`}>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-4">
                           <div className="flex items-center gap-3">
                             <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-slate-300">
                               <FiImage size={18} aria-hidden="true" />
@@ -1890,15 +1890,15 @@ export default function BillingManagement() {
                             <span className="text-sm font-medium text-slate-800">{product.product_name}</span>
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-right text-sm text-slate-700">{Number(product.quantity) || 1}</td>
-                        <td className="px-4 py-3 text-sm text-slate-700">{product.category || "—"}</td>
-                        <td className="px-4 py-3 text-sm text-slate-700">{product.purity || "—"}</td>
-                        <td className="px-4 py-3 text-right text-sm text-slate-700">{formatMakingCharge(product)}</td>
-                        <td className="px-4 py-3 text-right text-sm text-slate-700">{product.net_gold_weight == null ? "—" : formatWeight(product.net_gold_weight, "g")}</td>
-                        <td className="px-4 py-3 text-right text-sm text-slate-700">{product.rate_per_gram == null ? "—" : `${currency(product.rate_per_gram)} / ${product.rate_unit || "gram"}`}</td>
-                        <td className="px-4 py-3 text-sm font-semibold text-slate-800">{currency(product.price)}</td>
+                        <td className="text-right text-sm text-slate-700 px-4 py-4">{Number(product.quantity) || 1}</td>
+                        <td className="text-sm text-slate-700 px-4 py-4">{product.category || "—"}</td>
+                        <td className="text-sm text-slate-700 px-4 py-4">{product.purity || "—"}</td>
+                        <td className="text-right text-sm text-slate-700 px-4 py-4">{formatMakingCharge(product)}</td>
+                        <td className="text-right text-sm text-slate-700 px-4 py-4">{product.net_gold_weight == null ? "—" : formatWeight(product.net_gold_weight, "g")}</td>
+                        <td className="text-right text-sm text-slate-700 px-4 py-4">{product.rate_per_gram == null ? "—" : `${currency(product.rate_per_gram)} / ${product.rate_unit || "gram"}`}</td>
+                        <td className="text-sm font-semibold text-slate-800 px-4 py-4">{currency(product.price)}</td>
                         {!takeOrderBilling && (
-                          <td className="px-4 py-3 text-right">
+                          <td className="text-right px-4 py-4">
                             <button type="button" onClick={() => setProducts((rows) => rows.filter((_, rowIndex) => rowIndex !== index))} className="rounded-md p-2 text-rose-500 hover:bg-rose-50" aria-label={`Remove product ${index + 1}`}><FiTrash2 /></button>
                           </td>
                         )}
@@ -2152,17 +2152,17 @@ export default function BillingManagement() {
               <table className="w-full min-w-[1350px] text-left text-sm">
                 <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                   <tr>
-                    <th className="px-3 py-2">S.No.</th>
-                    <th className="px-3 py-2">Item</th>
-                    <th className="px-3 py-2 text-right">Qty</th>
-                    <th className="px-3 py-2">Category</th>
-                    <th className="px-3 py-2">Purity</th>
-                    <th className="px-3 py-2 text-right">Making Charge</th>
-                    <th className="px-3 py-2 text-right">Weight</th>
-                    <th className="px-3 py-2 text-right">Wastage</th>
-                    <th className="px-3 py-2 text-right">Net Weight</th>
-                    <th className="px-3 py-2 text-right">Rate</th>
-                    <th className="px-3 py-2 text-right">Amount</th>
+                    <th className="px-4 py-4">S.No.</th>
+                    <th className="px-4 py-4">Item</th>
+                    <th className="text-right px-4 py-4">Qty</th>
+                    <th className="px-4 py-4">Category</th>
+                    <th className="px-4 py-4">Purity</th>
+                    <th className="text-right px-4 py-4">Making Charge</th>
+                    <th className="text-right px-4 py-4">Weight</th>
+                    <th className="text-right px-4 py-4">Wastage</th>
+                    <th className="text-right px-4 py-4">Net Weight</th>
+                    <th className="text-right px-4 py-4">Rate</th>
+                    <th className="text-right px-4 py-4">Amount</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -2171,8 +2171,8 @@ export default function BillingManagement() {
                     const productImage = getProductImage(product);
                     return (
                       <tr key={`view-product-${index}`}>
-                        <td className="px-3 py-2 text-slate-500">{index + 1}</td>
-                        <td className="px-3 py-2">
+                        <td className="text-slate-500 px-4 py-4">{index + 1}</td>
+                        <td className="px-4 py-4">
                           <div className="flex items-center gap-2">
                             <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-slate-50 text-slate-300">
                               <FiImage size={16} aria-hidden="true" />
@@ -2188,31 +2188,31 @@ export default function BillingManagement() {
                             <span>{product.product_name}</span>
                           </div>
                         </td>
-                        <td className="px-3 py-2 text-right">{Number(product.quantity) || 1}</td>
-                        <td className="px-3 py-2">{product.category || "—"}</td>
-                        <td className="px-3 py-2">{product.purity || "—"}</td>
-                        <td className="px-3 py-2 text-right">{formatMakingCharge(product)}</td>
-                        <td className="px-3 py-2 text-right">—</td>
-                        <td className="px-3 py-2 text-right">—</td>
-                        <td className="px-3 py-2 text-right">—</td>
-                        <td className="px-3 py-2 text-right">{product.rate_per_gram == null ? "—" : `${currency(product.rate_per_gram)} / ${product.rate_unit || "gram"}`}</td>
-                        <td className="px-3 py-2 text-right">{currency(product.price)}</td>
+                        <td className="text-right px-4 py-4">{Number(product.quantity) || 1}</td>
+                        <td className="px-4 py-4">{product.category || "—"}</td>
+                        <td className="px-4 py-4">{product.purity || "—"}</td>
+                        <td className="text-right px-4 py-4">{formatMakingCharge(product)}</td>
+                        <td className="text-right px-4 py-4">—</td>
+                        <td className="text-right px-4 py-4">—</td>
+                        <td className="text-right px-4 py-4">—</td>
+                        <td className="text-right px-4 py-4">{product.rate_per_gram == null ? "—" : `${currency(product.rate_per_gram)} / ${product.rate_unit || "gram"}`}</td>
+                        <td className="text-right px-4 py-4">{currency(product.price)}</td>
                       </tr>
                     );
                   })}
                   {decodeArray(viewingBill.exchanges).map((exchange, index) => (
                     <tr key={`view-exchange-${index}`} className="text-rose-700">
-                      <td className="px-3 py-2 text-slate-500">{decodeArray(viewingBill.products).length + index + 1}</td>
-                      <td className="px-3 py-2">{exchange.product_name || "Exchange item"}</td>
-                      <td className="px-3 py-2 text-right">1</td>
-                      <td className="px-3 py-2">{exchange.category || "—"}</td>
-                      <td className="px-3 py-2">{exchange.metal_type} {exchange.purity}</td>
-                      <td className="px-3 py-2 text-right">—</td>
-                      <td className="px-3 py-2 text-right">{formatWeight(exchange.weight, exchange.weight_unit === "carat" ? "carat" : "g")}</td>
-                      <td className="px-3 py-2 text-right">{formatWeight(exchange.wastage_weight, exchange.weight_unit === "carat" ? "carat" : "g")}</td>
-                      <td className="px-3 py-2 text-right">{formatWeight(exchange.net_weight, exchange.weight_unit === "carat" ? "carat" : "g")}</td>
-                      <td className="px-3 py-2 text-right">{currency(exchange.rate_per_unit)} / {exchange.rate_unit || "gram"}</td>
-                      <td className="px-3 py-2 text-right font-semibold">−{currency(exchange.credit_amount)}</td>
+                      <td className="text-slate-500 px-4 py-4">{decodeArray(viewingBill.products).length + index + 1}</td>
+                      <td className="px-4 py-4">{exchange.product_name || "Exchange item"}</td>
+                      <td className="text-right px-4 py-4">1</td>
+                      <td className="px-4 py-4">{exchange.category || "—"}</td>
+                      <td className="px-4 py-4">{exchange.metal_type} {exchange.purity}</td>
+                      <td className="text-right px-4 py-4">—</td>
+                      <td className="text-right px-4 py-4">{formatWeight(exchange.weight, exchange.weight_unit === "carat" ? "carat" : "g")}</td>
+                      <td className="text-right px-4 py-4">{formatWeight(exchange.wastage_weight, exchange.weight_unit === "carat" ? "carat" : "g")}</td>
+                      <td className="text-right px-4 py-4">{formatWeight(exchange.net_weight, exchange.weight_unit === "carat" ? "carat" : "g")}</td>
+                      <td className="text-right px-4 py-4">{currency(exchange.rate_per_unit)} / {exchange.rate_unit || "gram"}</td>
+                      <td className="text-right font-semibold px-4 py-4">−{currency(exchange.credit_amount)}</td>
                     </tr>
                   ))}
                 </tbody>

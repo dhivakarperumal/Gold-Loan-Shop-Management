@@ -807,20 +807,28 @@ export default function Reports() {
 
   return (
     <div className="mx-auto w-full max-w-[1600px] space-y-5 pb-8">
-      <header className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-        <div>
-
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => exportReport("xlsx")} disabled={!report || loading || exporting} className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-800 px-3 text-sm font-bold text-white transition hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-50">
-            {exporting ? <LoaderCircle className="animate-spin" size={16} /> : <FileSpreadsheet size={16} />} Excel
-          </button>
-          <button type="button" onClick={() => exportReport("pdf")} disabled={!report || loading || exporting} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#123b32] px-3 text-sm font-bold text-white transition hover:bg-[#0b2f28] disabled:cursor-not-allowed disabled:opacity-50">
-            <FileText size={16} /> PDF
-          </button>
-          <button type="button" onClick={handleShare} disabled={!report || loading || sharing} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
-            {sharing ? <LoaderCircle className="animate-spin" size={16} /> : <Share2 size={16} />} Share
-          </button>
+      <header className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-[#064A41] via-[#056458] to-[#087568] px-5 py-7 text-white shadow-lg shadow-emerald-950/10 sm:px-8 sm:py-8">
+        <div className="pointer-events-none absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[30px] border-white/5" />
+        <div className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-1/2 bg-gradient-to-l from-white/[0.06] to-transparent" />
+        <div className="relative flex flex-col items-start justify-between gap-5 xl:flex-row xl:items-center">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-200">Business Overview</p>
+            <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">Reports</h1>
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/75">
+              Review loan, billing and dealer activity, then export or share your reports.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => exportReport("xlsx")} disabled={!report || loading || exporting} className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 text-sm font-bold text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-50">
+              {exporting ? <LoaderCircle className="animate-spin" size={16} /> : <FileSpreadsheet size={16} />} Excel
+            </button>
+            <button type="button" onClick={() => exportReport("pdf")} disabled={!report || loading || exporting} className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 text-sm font-bold text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-50">
+              <FileText size={16} /> PDF
+            </button>
+            <button type="button" onClick={handleShare} disabled={!report || loading || sharing} className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 text-sm font-bold text-white transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-50">
+              {sharing ? <LoaderCircle className="animate-spin" size={16} /> : <Share2 size={16} />} Share
+            </button>
+          </div>
         </div>
       </header>
 
@@ -988,7 +996,7 @@ export default function Reports() {
                   <div className="overflow-x-auto">
                     <table className="min-w-full whitespace-nowrap text-left text-xs">
                       <thead className="bg-[#f3f8f5] text-[10px] uppercase tracking-wide text-emerald-950 sm:text-[11px]">
-                        <tr>{config.columns.map((column) => <th key={column.key} scope="col" className="px-3 py-3 font-extrabold">{column.label}</th>)}<th scope="col" className="px-3 py-3 font-extrabold">Actions</th></tr>
+                        <tr>{config.columns.map((column) => <th key={column.key} scope="col" className="font-extrabold px-4 py-4">{column.label}</th>)}<th scope="col" className="font-extrabold px-4 py-4">Actions</th></tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {rows.map((row) => (
@@ -1000,11 +1008,11 @@ export default function Reports() {
                               const statusCell = ["loan_status", "payment_status", "release_status", "final_status", "status"].includes(column.key);
                               if (statusCell) {
                                 value = column.key === "final_status" ? row.final_status : value;
-                                return <td key={column.key} className="px-3 py-3"><span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold ${String(value).toLowerCase().includes("overdue") || value === "Refunded" ? "bg-rose-50 text-rose-700" : value === "Active" || value === "Completed" || value === "Released" || value === "Received" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>{value || "—"}</span></td>;
+                                return <td key={column.key} className="px-4 py-4"><span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold ${String(value).toLowerCase().includes("overdue") || value === "Refunded" ? "bg-rose-50 text-rose-700" : value === "Active" || value === "Completed" || value === "Released" || value === "Received" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>{value || "—"}</span></td>;
                               }
-                              return <td key={column.key} className={`px-3 py-3 ${column.type === "currency" ? "font-bold tabular-nums text-slate-900" : ""}`}>{displayValue(value, column.type)}</td>;
+                              return <td key={column.key} className={`px-4 py-4 ${column.type === "currency" ? "font-bold tabular-nums text-slate-900" : ""}`}>{displayValue(value, column.type)}</td>;
                             })}
-                            <td className="px-3 py-3">
+                            <td className="px-4 py-4">
                               <button type="button" onClick={(event) => { event.stopPropagation(); openRow(row); }} className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 font-bold text-emerald-800 hover:bg-emerald-100">
                                 View <ArrowRight size={13} />
                               </button>

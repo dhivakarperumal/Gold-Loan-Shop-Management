@@ -12,12 +12,13 @@ test('new bills are saved as fully collected without creating payment entries', 
   const originalExecute = pool.execute;
   let insertedValues;
   pool.execute = async (query, values) => {
+    if (query.includes('FROM loan_customers')) return [[{ user_id: 17 }]];
     if (query.includes('INSERT INTO billings')) {
       insertedValues = values;
       return [{ insertId: 42 }];
     }
     if (query.includes('FROM billings WHERE id = ?')) {
-      return [[{ id: 42, payment_method: 'UPI', paid_amount: 250, balance_due: 0 }]];
+      return [[{ id: 42, user_id: insertedValues[13], payment_method: 'UPI', paid_amount: 250, balance_due: 0 }]];
     }
     throw new Error(`Unexpected billing query: ${query}`);
   };
@@ -25,7 +26,7 @@ test('new bills are saved as fully collected without creating payment entries', 
   try {
     const bill = await createBilling({
       invoice_no: 'BILL-TEST',
-      customers: [],
+      customers: [{ phone: '123' }],
       products: [],
       exchanges: [],
       payment_type: 'FULL_PAYMENT',
@@ -41,6 +42,8 @@ test('new bills are saved as fully collected without creating payment entries', 
     assert.equal(insertedValues[10], 250);
     assert.equal(insertedValues[11], 250);
     assert.equal(insertedValues[12], 0);
+    assert.equal(insertedValues[13], 17);
+    assert.equal(bill.user_id, 17);
     assert.equal(bill.payment_method, 'UPI');
     assert.equal(bill.paid_amount, 250);
     assert.equal(bill.balance_due, 0);
@@ -53,6 +56,7 @@ test('bill edits persist the selected payment method', async () => {
   const originalExecute = pool.execute;
   let updateValues;
   pool.execute = async (query, values) => {
+    if (query.includes('FROM loan_customers')) return [[{ user_id: 17 }]];
     if (query.startsWith('UPDATE billings')) {
       updateValues = values;
       return [{ affectedRows: 1 }];
@@ -145,6 +149,7 @@ test('take-order bills use saved prices, apply the advance, and complete the ord
     execute: async (query, values) => {
       if (query.includes('FROM tack_orders')) return [[order]];
       if (query.includes('FROM billings WHERE tack_order_id')) return [[]];
+      if (query.includes('FROM loan_customers')) return [[{ user_id: 17 }]];
       if (query.includes('INSERT INTO billings')) {
         insertValues.push(...values);
         events.push('insert');
@@ -175,6 +180,7 @@ test('take-order bills use saved prices, apply the advance, and complete the ord
     assert.equal(result.bill.tack_order_id, 7);
     assert.equal(insertValues[10], 500);
     assert.equal(insertValues[11], 1800);
+    assert.equal(insertValues[13], 17);
     assert.equal(savedProducts[0].price, 2400);
     assert.equal(savedProducts[0].quantity, 2);
     assert.deepEqual(events, ['begin', 'insert', 'update-order', 'commit', 'release']);
@@ -209,6 +215,7 @@ test('take-order Exchange Gold credit reduces the total and remaining balance', 
     execute: async (query, values) => {
       if (query.includes('FROM tack_orders')) return [[order]];
       if (query.includes('FROM billings WHERE tack_order_id')) return [[]];
+      if (query.includes('FROM loan_customers')) return [[{ user_id: 17 }]];
       if (query.includes('INSERT INTO billings')) {
         insertValues.push(...values);
         return [{ insertId: 43 }];
@@ -256,6 +263,7 @@ test('take-order bill retries return the existing bill without creating a duplic
     execute: async (query) => {
       if (query.includes('FROM tack_orders')) return [[{ id: 7, order_status: 'Bill Completed' }]];
       if (query.includes('FROM billings WHERE tack_order_id')) return [[{ id: 42 }]];
+      if (query.includes('FROM loan_customers')) return [[{ user_id: 17 }]];
       throw new Error(`Unexpected take-order billing query: ${query}`);
     },
     commit: async () => events.push('commit'),
@@ -289,6 +297,7 @@ test('take-order bills cannot be created before the order is ready', async () =>
     execute: async (query) => {
       if (query.includes('FROM tack_orders')) return [[{ id: 7, order_status: 'Confirmed' }]];
       if (query.includes('FROM billings WHERE tack_order_id')) return [[]];
+      if (query.includes('FROM loan_customers')) return [[{ user_id: 17 }]];
       throw new Error(`Unexpected take-order billing query: ${query}`);
     },
     commit: async () => events.push('commit'),

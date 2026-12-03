@@ -130,17 +130,17 @@ async function printTackOrder(order) {
       : Number(item.price);
     return `
       <tr>
-        <td>${index + 1}</td>
-        <td>${escapeHtml(item.product_name || "Unnamed product")}</td>
-        <td>${escapeHtml(quantity)}</td>
-        <td>${escapeHtml(item.category || "—")}</td>
-        <td>${escapeHtml(item.purity || "—")}</td>
-        <td>${escapeHtml(item.making_charge ?? "—")}</td>
-        <td>${escapeHtml(item.gross_weight == null ? "—" : formatWeight(item.gross_weight))}</td>
-        <td>${escapeHtml(item.wastage_weight == null ? "—" : formatWeight(item.wastage_weight))}</td>
-        <td>${escapeHtml(item.net_gold_weight == null ? "—" : formatWeight(item.net_gold_weight))}</td>
-        <td class="amount">${Number.isFinite(unitPrice) ? `${escapeHtml(formatCurrency(unitPrice))} / item` : "—"}</td>
-        <td class="amount">${escapeHtml(formatCurrency(item.total_price ?? 0))}</td>
+        <td className="px-4 py-4">${index + 1}</td>
+        <td className="px-4 py-4">${escapeHtml(item.product_name || "Unnamed product")}</td>
+        <td className="px-4 py-4">${escapeHtml(quantity)}</td>
+        <td className="px-4 py-4">${escapeHtml(item.category || "—")}</td>
+        <td className="px-4 py-4">${escapeHtml(item.purity || "—")}</td>
+        <td className="px-4 py-4">${escapeHtml(item.making_charge ?? "—")}</td>
+        <td className="px-4 py-4">${escapeHtml(item.gross_weight == null ? "—" : formatWeight(item.gross_weight))}</td>
+        <td className="px-4 py-4">${escapeHtml(item.wastage_weight == null ? "—" : formatWeight(item.wastage_weight))}</td>
+        <td className="px-4 py-4">${escapeHtml(item.net_gold_weight == null ? "—" : formatWeight(item.net_gold_weight))}</td>
+        <td class="amount" className="px-4 py-4">${Number.isFinite(unitPrice) ? `${escapeHtml(formatCurrency(unitPrice))} / item` : "—"}</td>
+        <td class="amount" className="px-4 py-4">${escapeHtml(formatCurrency(item.total_price ?? 0))}</td>
       </tr>`;
   }).join("");
   const shopName = escapeHtml(receiptSettings.shopName);
@@ -214,8 +214,8 @@ async function printTackOrder(order) {
           </div>
           <h2>Items</h2>
           <table>
-            <thead><tr><th>S.No.</th><th>Item</th><th>Qty</th><th>Category</th><th>Purity</th><th>Making Charge</th><th>Weight</th><th>Wastage</th><th>Net Weight</th><th class="amount">Rate</th><th class="amount">Amount</th></tr></thead>
-            <tbody>${rows || '<tr><td colspan="11">No items</td></tr>'}</tbody>
+            <thead><tr><th className="px-4 py-4">S.No.</th><th className="px-4 py-4">Item</th><th className="px-4 py-4">Qty</th><th className="px-4 py-4">Category</th><th className="px-4 py-4">Purity</th><th className="px-4 py-4">Making Charge</th><th className="px-4 py-4">Weight</th><th className="px-4 py-4">Wastage</th><th className="px-4 py-4">Net Weight</th><th class="amount" className="px-4 py-4">Rate</th><th class="amount" className="px-4 py-4">Amount</th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="11" className="px-4 py-4">No items</td></tr>'}</tbody>
           </table>
           <div class="totals">
             <div class="total-row"><span>Sub-Total</span><span>${formatCurrency(order.sub_total ?? 0)}</span></div>

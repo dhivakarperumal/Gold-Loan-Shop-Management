@@ -8,6 +8,7 @@ async function initializeBillingModule() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS billings (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      user_id INT UNSIGNED NULL,
       invoice_no VARCHAR(50) NOT NULL UNIQUE,
       customers JSON NOT NULL,
       products JSON NOT NULL,
@@ -21,6 +22,21 @@ async function initializeBillingModule() {
       total_amount DECIMAL(12,2) NOT NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
+  `);
+  const [userIdColumns] = await pool.query("SHOW COLUMNS FROM billings LIKE 'user_id'");
+  if (userIdColumns.length === 0) {
+    await pool.query('ALTER TABLE billings ADD COLUMN user_id INT UNSIGNED NULL AFTER id');
+  }
+  const [userIdIndexes] = await pool.query("SHOW INDEX FROM billings WHERE Key_name = 'idx_billings_user_id'");
+  if (userIdIndexes.length === 0) {
+    await pool.query('CREATE INDEX idx_billings_user_id ON billings (user_id)');
+  }
+  await pool.query(`
+    UPDATE billings b
+    JOIN loan_customers lc
+      ON lc.mobile = JSON_UNQUOTE(JSON_EXTRACT(b.customers, '$[0].phone'))
+    SET b.user_id = lc.user_id
+    WHERE b.user_id IS NULL AND lc.user_id IS NOT NULL
   `);
   const [discountColumns] = await pool.query("SHOW COLUMNS FROM billings LIKE 'discount_amount'");
   if (discountColumns.length === 0) {
@@ -120,7 +136,7 @@ async function listBillings(dateRange = {}) {
   addDateRangeCondition(conditions, values, 'b.created_at', dateRange);
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const [rows] = await pool.execute(`
-    SELECT b.id, b.invoice_no, b.customers, b.products, b.exchanges, b.payment_type,
+    SELECT b.id, b.user_id, b.invoice_no, b.customers, b.products, b.exchanges, b.payment_type,
       b.payment_method, b.tax_mode, b.sub_total, b.discount_amount, b.gst_amount,
       b.total_amount, b.paid_amount, b.balance_due, b.created_at, b.tack_order_id,
       t.order_no AS tack_order_no
@@ -134,7 +150,7 @@ async function listBillings(dateRange = {}) {
 
 async function getBillingById(id) {
   const [rows] = await pool.execute(
-    `SELECT b.id, b.invoice_no, b.customers, b.products, b.exchanges, b.payment_type,
+    `SELECT b.id, b.user_id, b.invoice_no, b.customers, b.products, b.exchanges, b.payment_type,
       b.payment_method, b.tax_mode, b.sub_total, b.discount_amount, b.gst_amount,
       b.total_amount, b.paid_amount, b.balance_due, b.created_at, b.tack_order_id,
       t.order_no AS tack_order_no
@@ -144,6 +160,18 @@ async function getBillingById(id) {
     [id]
   );
   return rows[0] ? normalizeBillingAmounts(rows[0]) : null;
+}
+
+async function findBillingUserId(connection, customers) {
+  const phone = Array.isArray(customers)
+    ? customers.map((customer) => String(customer?.phone || '').trim()).find(Boolean)
+    : '';
+  if (!phone) return null;
+  const [rows] = await connection.execute(
+    'SELECT user_id FROM loan_customers WHERE mobile = ? AND user_id IS NOT NULL LIMIT 1',
+    [phone]
+  );
+  return rows[0]?.user_id ?? null;
 }
 
 async function getBillingProductsByIds(productIds) {
@@ -161,10 +189,11 @@ async function getBillingProductsByIds(productIds) {
 }
 
 async function createBilling(billing) {
+  const userId = await findBillingUserId(pool, billing.customers);
   const [result] = await pool.execute(
     `INSERT INTO billings
-      (invoice_no, customers, products, exchanges, payment_type, payment_method, tax_mode, sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (invoice_no, customers, products, exchanges, payment_type, payment_method, tax_mode, sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due, user_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       billing.invoice_no,
       JSON.stringify(billing.customers),
@@ -178,7 +207,8 @@ async function createBilling(billing) {
       billing.gst_amount,
       billing.total_amount,
       billing.paid_amount == null ? billing.total_amount : billing.paid_amount,
-      billing.balance_due == null ? 0 : billing.balance_due
+      billing.balance_due == null ? 0 : billing.balance_due,
+      userId
     ]
   );
   return getBillingById(result.insertId);
@@ -335,11 +365,12 @@ async function createBillingFromTackOrder(orderId, billingOptions) {
       throw orderBillingError('TACK_ORDER_NOT_READY', 'Mark the take order Ready before creating its bill.');
     }
     const billing = billingFromTackOrder(order, billingOptions);
+    const userId = await findBillingUserId(connection, billing.customers);
     const [result] = await connection.execute(
       `INSERT INTO billings
        (invoice_no, customers, products, exchanges, payment_type, payment_method, sub_total,
-        discount_amount, gst_amount, total_amount, paid_amount, balance_due, tack_order_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        discount_amount, gst_amount, total_amount, paid_amount, balance_due, tack_order_id, user_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         billing.invoice_no,
         JSON.stringify(billing.customers),
@@ -353,7 +384,8 @@ async function createBillingFromTackOrder(orderId, billingOptions) {
         billing.total_amount,
         billing.paid_amount,
         billing.balance_due,
-        orderId
+        orderId,
+        userId
       ]
     );
     const [updateResult] = await connection.execute(
@@ -374,11 +406,12 @@ async function createBillingFromTackOrder(orderId, billingOptions) {
 }
 
 async function updateBilling(id, billing) {
+  const userId = await findBillingUserId(pool, billing.customers);
   await pool.execute(
     `UPDATE billings
      SET customers = ?, products = ?, exchanges = ?, payment_type = ?, payment_method = ?,
        tax_mode = ?, sub_total = ?, discount_amount = ?, gst_amount = ?, total_amount = ?,
-         paid_amount = ?, balance_due = ?
+         paid_amount = ?, balance_due = ?, user_id = ?
      WHERE id = ?`,
     [
       JSON.stringify(billing.customers),
@@ -393,6 +426,7 @@ async function updateBilling(id, billing) {
       billing.total_amount,
       billing.paid_amount,
       billing.balance_due,
+      userId,
       id
     ]
   );
