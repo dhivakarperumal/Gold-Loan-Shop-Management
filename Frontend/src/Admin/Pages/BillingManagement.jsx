@@ -6,8 +6,8 @@ import api from "../../api";
 import DateRangeFilter from "../Components/DateRangeFilter";
 import useGoldRates from "../../PrivateRouter/useGoldRates";
 import { getReceiptSettings } from "./receiptSettings";
-import { formatCurrency as currency } from "../../utils/currency";
-import { getProductImageUrl } from "../../Components/Home/productDisplay";
+import { formatCompactCurrency, formatCurrency as currency } from "../../utils/currency";
+import { resolveBackendImageUrl } from "../../Components/Home/productDisplay";
 import { downloadXlsx, readXlsxRows } from "../../utils/xlsxWorkbook";
 
 const EMPTY_CUSTOMER = { name: "", phone: "", email: "", address: "" };
@@ -1498,7 +1498,7 @@ export default function BillingManagement() {
                 </div>
                 <div className="relative z-10 min-w-0 self-center">
                   <h2 className="truncate text-[11px] font-semibold text-slate-200">{card.label}</h2>
-                  <p className="mt-1 truncate text-[19px] font-black leading-tight tracking-tight text-white">{currency(card.value)}</p>
+                  <p className="mt-1 truncate text-[19px] font-black leading-tight tracking-tight text-white">{formatCompactCurrency(card.value)}</p>
                   <div className="mt-2 flex items-center gap-1 text-[11px] font-extrabold text-emerald-300">
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />
                     <span className="truncate">{card.trend}</span>

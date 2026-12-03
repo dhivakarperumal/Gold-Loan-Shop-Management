@@ -16,7 +16,7 @@ const inrCompactCurrencyFormatter = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
   notation: "compact",
-  maximumFractionDigits: 1
+  maximumSignificantDigits: 3
 });
 
 const inrAmountFormatter = new Intl.NumberFormat("en-IN", {
