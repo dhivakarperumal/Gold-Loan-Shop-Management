@@ -152,12 +152,12 @@ function GoldReleaseModal({ loan: loanRow, completionPage, onClose, onReleased }
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-3 sm:p-5" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}>
       <section role="dialog" aria-modal="true" aria-labelledby="gold-release-modal-title" className="my-auto max-h-[95vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white p-4 sm:p-5">
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/10 bg-gradient-to-r from-[#064A41] to-[#087568] p-4 text-white sm:p-5">
           <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">{completionPage ? "Complete loan" : "Gold release"}</p>
-            <h2 id="gold-release-modal-title" className="mt-1 truncate text-lg font-black text-slate-900">{loanRow.loan_number} · {loanRow.customer_name || "Customer"}</h2>
+            <p className="text-xs font-bold uppercase tracking-widest text-emerald-200">{completionPage ? "Complete loan" : "Gold release"}</p>
+            <h2 id="gold-release-modal-title" className="mt-1 truncate text-lg font-black text-white">{loanRow.loan_number} · {loanRow.customer_name || "Customer"}</h2>
           </div>
-          <button type="button" onClick={onClose} disabled={saving} aria-label="Close gold release details" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50"><FiX size={20} /></button>
+          <button type="button" onClick={onClose} disabled={saving} aria-label="Close gold release details" className="rounded-lg p-2 text-white/80 hover:bg-white/10 hover:text-white disabled:opacity-50"><FiX size={20} /></button>
         </div>
         {loading
           ? <p className="p-8 text-center text-sm text-slate-500">Loading gold release details...</p>

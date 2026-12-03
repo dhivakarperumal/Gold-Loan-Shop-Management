@@ -338,7 +338,15 @@ async function listLoans(dateRange = {}) {
     ${where}
     ORDER BY l.created_at DESC, l.id DESC
   `, values);
-  return rows;
+  const [[dateRow]] = await pool.query(
+    "SELECT DATE_FORMAT(CURRENT_DATE(), '%Y-%m-%d') AS today"
+  );
+  return rows.map((loan) => ({
+    ...loan,
+    interest_due: loan.release_status === 'Released' || loan.loan_status === 'Completed'
+      ? 0
+      : makeRenewalPreview(loan, dateRow.today).accrued_interest
+  }));
 }
 
 function asDateString(value) {
