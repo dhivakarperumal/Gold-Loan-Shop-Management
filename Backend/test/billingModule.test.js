@@ -4,10 +4,42 @@ const { pool } = require('../src/config/db');
 const {
   createBilling,
   createBillingFromTackOrder,
+  initializeBillingModule,
   markExistingBillsCollectedOnce,
   repairTakeOrderAdvanceBalancesOnce,
   updateBilling
 } = require('../src/modules/billingModule');
+
+test('billing startup adds the missing take-order link column and index', async () => {
+  const originalQuery = pool.query;
+  const originalGetConnection = pool.getConnection;
+  const queries = [];
+  pool.query = async (query) => {
+    queries.push(query);
+    if (query.startsWith('SHOW COLUMNS FROM billings LIKE')) {
+      const [, column] = query.match(/LIKE '([^']+)'/);
+      return [column === 'tack_order_id' ? [] : [{ Field: column }]];
+    }
+    if (query.startsWith('SHOW INDEX FROM billings')) return [[]];
+    return [[]];
+  };
+  pool.getConnection = async () => ({
+    beginTransaction: async () => {},
+    execute: async () => [{ affectedRows: 0 }],
+    commit: async () => {},
+    rollback: async () => {},
+    release: () => {}
+  });
+
+  try {
+    await initializeBillingModule();
+    assert.ok(queries.some((query) => query.includes('tack_order_id BIGINT UNSIGNED NULL')));
+    assert.ok(queries.some((query) => query.includes('CREATE INDEX idx_billings_tack_order_id')));
+  } finally {
+    pool.query = originalQuery;
+    pool.getConnection = originalGetConnection;
+  }
+});
 
 test('new bills are saved as fully collected without creating payment entries', async () => {
   const originalExecute = pool.execute;

@@ -21,7 +21,9 @@ async function initializeBillingModule() {
       discount_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
       gst_amount DECIMAL(12,2) NOT NULL,
       total_amount DECIMAL(12,2) NOT NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      tack_order_id BIGINT UNSIGNED NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_billings_tack_order_id (tack_order_id)
     )
   `);
   const [userIdColumns] = await pool.query("SHOW COLUMNS FROM billings LIKE 'user_id'");
@@ -51,6 +53,14 @@ async function initializeBillingModule() {
   if (balanceColumns.length === 0) {
     await pool.query('ALTER TABLE billings ADD COLUMN balance_due DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER paid_amount');
     await pool.query('UPDATE billings SET balance_due = total_amount');
+  }
+  const [tackOrderIdColumns] = await pool.query("SHOW COLUMNS FROM billings LIKE 'tack_order_id'");
+  if (tackOrderIdColumns.length === 0) {
+    await pool.query('ALTER TABLE billings ADD COLUMN tack_order_id BIGINT UNSIGNED NULL AFTER balance_due');
+  }
+  const [tackOrderIdIndexes] = await pool.query("SHOW INDEX FROM billings WHERE Key_name = 'idx_billings_tack_order_id'");
+  if (tackOrderIdIndexes.length === 0) {
+    await pool.query('CREATE INDEX idx_billings_tack_order_id ON billings (tack_order_id)');
   }
   const [paymentMethodColumns] = await pool.query("SHOW COLUMNS FROM billings LIKE 'payment_method'");
   if (paymentMethodColumns.length === 0) {
