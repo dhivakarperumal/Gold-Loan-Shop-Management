@@ -51,7 +51,7 @@ const navItems = [
        { path: "/admin/tack-orders", label: "Create Take Order", icon: PlusCircle },
        {
          path: "/admin/tackAllOrders",
-         activePaths: ["/admin/tackAllOrders/:id"],
+         activePaths: ["/admin/tackAllOrders/:id", "/admin/tackAllOrders/:id/bill"],
          label: "All Take Orders",
          icon: Files
        }

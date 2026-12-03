@@ -4,10 +4,10 @@ const {
   getOrder,
   getOrders,
   patchOrderStatus,
-  postOrderBill,
   postOrder,
   putOrder
 } = require("../controllers/tackOrderController");
+const { postOrderBill } = require("../controllers/billingController");
 
 const router = express.Router();
 

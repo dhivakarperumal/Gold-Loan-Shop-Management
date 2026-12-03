@@ -407,6 +407,7 @@ const TackOrders = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [createdOrder, setCreatedOrder] = useState(null);
   const [editingOrderId] = useState(() => editTackOrder?.id || null);
 
   useEffect(() => {
@@ -679,6 +680,7 @@ const TackOrders = () => {
         navigate("/admin/tackAllOrders");
         return;
       }
+      setCreatedOrder(data);
       setCart([]);
       setCustomer({
         name: "",
@@ -1104,6 +1106,47 @@ const TackOrders = () => {
           />
         </div>
       )}
+        {createdOrder && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-md">
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="created-take-order-title"
+              className="w-full max-w-lg space-y-5 rounded-2xl border border-emerald-200 bg-white p-6 shadow-2xl"
+            >
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Take order created</p>
+                <h2 id="created-take-order-title" className="mt-1 break-all text-2xl font-black text-slate-900">
+                  {createdOrder.order_no}
+                </h2>
+                {createdOrder.created_at && (
+                  <p className="mt-2 text-sm text-slate-500">
+                    Created {new Date(createdOrder.created_at).toLocaleString("en-IN")}
+                  </p>
+                )}
+                <p className="mt-2 text-sm text-slate-600">
+                  Use this Take Order number to find and reference the order.
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCreatedOrder(null)}
+                  className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  Create Another
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate("/admin/tackAllOrders")}
+                  className="rounded-lg bg-[#00695C] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#008577]"
+                >
+                  View Take Orders
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
     </section>
   );
 };

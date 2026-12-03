@@ -62,6 +62,7 @@ const CustomerKyc = React.lazy(() => import("./Components/Account/CustomerKyc.js
 const UserProfile  = React.lazy(() => import("./Components/Account/UserProfile.jsx"));
 
 const BillingManagement = React.lazy(() => import("./Admin/Pages/BillingManagement.jsx"));
+const CreateTakeOrderBill = React.lazy(() => import("./Admin/TackOrders/CreateTakeOrderBill.jsx"));
 const Reports = React.lazy(() => import("./Admin/Pages/Reports.jsx"));
 
 const ErrorPage = React.lazy(() => import("./Admin/Pages/ErrorPage.jsx"));
@@ -119,12 +120,15 @@ const router = createHashRouter([
       { index: true, element: <Dashboard /> },
       { path: "users/all", element: <Users /> },
       { path: "billings", element: <BillingManagement /> },
+      { path: "billings/new", element: <BillingManagement /> },
+      { path: "billings/:id/edit", element: <BillingManagement /> },
       {
         path: "tack-orders",
         element: <TakeOrdersRouteLayout />,
         children: [{ index: true, element: <TackOrders /> }]
       },
       { path: "tackAllOrders", element: <AllTackOrders /> },
+      { path: "tackAllOrders/:id/bill", element: <CreateTakeOrderBill /> },
       { path: "tackAllOrders/:id", element: <TackOrderDetails /> },
       { path: "loans/customermanagement", element: <LoanCustomerManagement /> },
       { path: "loans/customers/:id", element: <LoanCustomerDetails /> },

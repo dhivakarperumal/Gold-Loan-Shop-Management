@@ -184,6 +184,69 @@ test('take-order bills use saved prices, apply the advance, and complete the ord
   }
 });
 
+test('take-order Exchange Gold credit reduces the total and remaining balance', async () => {
+  const originalGetConnection = pool.getConnection;
+  const originalExecute = pool.execute;
+  const insertValues = [];
+  const order = {
+    id: 7,
+    order_status: 'Ready',
+    customer: JSON.stringify({ name: 'Customer', phone: '123', email: '', address: 'Shop street' }),
+    items: JSON.stringify([{
+      product_id: 3,
+      product_name: 'Gold chain',
+      quantity: 1,
+      total_price: 2400
+    }]),
+    sub_total: 2400,
+    discount_amount: 100,
+    gst_amount: 230,
+    total_amount: 2530,
+    advance_amount: 500
+  };
+  pool.getConnection = async () => ({
+    beginTransaction: async () => {},
+    execute: async (query, values) => {
+      if (query.includes('FROM tack_orders')) return [[order]];
+      if (query.includes('FROM billings WHERE tack_order_id')) return [[]];
+      if (query.includes('INSERT INTO billings')) {
+        insertValues.push(...values);
+        return [{ insertId: 43 }];
+      }
+      if (query.startsWith('UPDATE tack_orders')) return [{ affectedRows: 1 }];
+      throw new Error(`Unexpected take-order billing query: ${query}`);
+    },
+    commit: async () => {},
+    rollback: async () => {},
+    release: () => {}
+  });
+  pool.execute = async (query, values) => {
+    if (query.includes('FROM billings WHERE id = ?')) {
+      assert.deepEqual(values, [43]);
+      return [[{ id: 43, payment_type: insertValues[4], total_amount: insertValues[9], balance_due: insertValues[11] }]];
+    }
+    throw new Error(`Unexpected pool billing query: ${query}`);
+  };
+
+  try {
+    const result = await createBillingFromTackOrder(7, {
+      payment_type: 'EXCHANGE_GOLD',
+      exchanges: [{ product_name: 'Gold exchange item', credit_amount: 100 }]
+    });
+    const savedExchanges = JSON.parse(insertValues[3]);
+    assert.equal(insertValues[4], 'EXCHANGE_GOLD');
+    assert.equal(insertValues[8], 220);
+    assert.equal(insertValues[9], 2420);
+    assert.equal(insertValues[10], 500);
+    assert.equal(insertValues[11], 1920);
+    assert.equal(savedExchanges[0].credit_amount, 100);
+    assert.equal(result.bill.balance_due, 1920);
+  } finally {
+    pool.getConnection = originalGetConnection;
+    pool.execute = originalExecute;
+  }
+});
+
 test('take-order bill retries return the existing bill without creating a duplicate', async () => {
   const originalGetConnection = pool.getConnection;
   const originalExecute = pool.execute;

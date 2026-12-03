@@ -544,7 +544,10 @@ async function postLoan(req, res, next) {
       gold_rate_date: activeRateSet.rate_date,
       gold_image_url: req.file ? `/api/loans/gold-images/${req.file.filename}` : null,
       created_by: req.adminUser.user_id
-    }, { idempotencyKey });
+    }, {
+      idempotencyKey,
+      allowActiveLoan: req.body?.allow_active_loan === true || req.body?.allow_active_loan === 'true'
+    });
     return res.status(201).json(createdLoan);
   } catch (createError) {
     try {
