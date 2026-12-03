@@ -722,6 +722,15 @@ export default function LoanCustomerManagement() {
                           {verifyingCustomerId === customer.id ? "Verifying..." : "Verify KYC"}
                         </button>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => navigate("/admin/loans/createloan", { state: { customerId: customer.id } })}
+                        aria-label={`Create loan for ${customer.full_name}`}
+                        title="Create loan"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#008577] px-2.5 py-2 text-xs font-semibold text-white transition hover:bg-[#006b62]"
+                      >
+                        <FiPlus /> Create Loan
+                      </button>
                       <button type="button" onClick={() => navigate(`/admin/loans/customers/${customer.id}`)} aria-label={`View ${customer.full_name}`} title="View customer" className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"><FiEye /></button>
                       <button type="button" onClick={() => openEditCustomer(customer)} aria-label={`Edit ${customer.full_name}`} className="rounded-lg p-2 text-[#008577] hover:bg-emerald-50"><FiEdit2 /></button>
                       <button type="button" onClick={() => handleDelete(customer)} aria-label={`Delete ${customer.full_name}`} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50"><FiTrash2 /></button>
@@ -769,6 +778,14 @@ export default function LoanCustomerManagement() {
                       <p className="text-xs text-slate-400">Added {customer.created_at ? new Date(customer.created_at).toLocaleDateString("en-IN") : "—"}</p>
                     </div>
                     <div className="mt-3 flex justify-end gap-2 border-t border-slate-100 pt-3">
+                      <button
+                        type="button"
+                        onClick={() => navigate("/admin/loans/createloan", { state: { customerId: customer.id } })}
+                        aria-label={`Create loan for ${customer.full_name}`}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#008577] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#006b62]"
+                      >
+                        <FiPlus /> Create Loan
+                      </button>
                       <button type="button" onClick={() => navigate(`/admin/loans/customers/${customer.id}`)} aria-label={`View ${customer.full_name}`} title="View customer" className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"><FiEye /></button>
                       <button type="button" onClick={() => openEditCustomer(customer)} aria-label={`Edit ${customer.full_name}`} className="rounded-lg p-2 text-[#008577] hover:bg-emerald-50"><FiEdit2 /></button>
                       <button type="button" onClick={() => handleDelete(customer)} aria-label={`Delete ${customer.full_name}`} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50"><FiTrash2 /></button>

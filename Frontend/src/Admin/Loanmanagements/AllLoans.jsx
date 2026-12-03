@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { FiAlertCircle, FiCheck, FiCheckCircle, FiChevronLeft, FiChevronRight, FiEdit2, FiEye, FiGrid, FiLayers, FiList, FiPauseCircle, FiPlus, FiPrinter, FiSearch, FiTrash2 } from "react-icons/fi";
+import { FiAlertCircle, FiCheck, FiCheckCircle, FiChevronLeft, FiChevronRight, FiCreditCard, FiEdit2, FiEye, FiGrid, FiLayers, FiList, FiPauseCircle, FiPlus, FiPrinter, FiSearch, FiTrash2, FiX } from "react-icons/fi";
 import { toast } from "react-hot-toast";
 import api from "../../api";
 import { printLoanAgreement } from "./loanPrint";
@@ -10,6 +10,7 @@ import { isLoanReviewDue } from "./loanPolicy";
 import { formatCurrency } from "../../utils/currency";
 import useAdminCachedList, { invalidateAdminListCache } from "../useAdminCachedList";
 import LoanStickerPrintModal from "./LoanStickerPrintModal";
+import { LoanPaymentModal } from "./LoanRenewal";
 
 const rateText = (value) => {
   if (value == null || value === "") return "—";
@@ -47,6 +48,10 @@ function displayStatus(loan) {
   return loan.loan_status || "Unknown";
 }
 
+function customerKey(loan) {
+  return String(loan.customer_id ?? loan.id ?? loan.customer_code ?? loan.customer_name ?? loan.full_name ?? "");
+}
+
 export default function AllLoans() {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState("");
@@ -54,6 +59,12 @@ export default function AllLoans() {
   const [viewMode, setViewMode] = useState("table");
   const [currentPage, setCurrentPage] = useState(1);
   const [stickerPrintOpen, setStickerPrintOpen] = useState(false);
+  const [paymentLoan, setPaymentLoan] = useState(null);
+  const [paySelectorOpen, setPaySelectorOpen] = useState(false);
+  const [selectedPayCustomerId, setSelectedPayCustomerId] = useState("");
+  const [loanCustomers, setLoanCustomers] = useState([]);
+  const [loadingPayCustomers, setLoadingPayCustomers] = useState(true);
+  const [payCustomersError, setPayCustomersError] = useState("");
   const pageSize = 10;
   const now = new Date();
   const todayUtc = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
@@ -73,6 +84,26 @@ export default function AllLoans() {
       });
       if (!Array.isArray(data)) throw new Error("The server returned an invalid loan list.");
       return data;
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    api.get("/loan-customers")
+      .then(({ data }) => {
+        if (!Array.isArray(data)) throw new Error("The server returned an invalid customer list.");
+        if (active) {
+          setLoanCustomers(data);
+          setPayCustomersError("");
+        }
+      })
+      .catch((error) => {
+        console.error("Failed to load customers for loan payment:", error);
+        if (active) setPayCustomersError(error.response?.data?.message || error.message || "Could not load customers.");
+      })
+      .finally(() => {
+        if (active) setLoadingPayCustomers(false);
+      });
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
@@ -218,6 +249,9 @@ export default function AllLoans() {
   const totalPages = Math.max(1, Math.ceil(filteredLoans.length / pageSize));
   const activePage = Math.min(currentPage, totalPages);
   const paginatedLoans = filteredLoans.slice((activePage - 1) * pageSize, activePage * pageSize);
+  const payableLoans = loans.filter((loan) => loan.loan_status === "Active"
+    && loan.release_status !== "Released");
+  const selectedCustomerLoans = payableLoans.filter((loan) => customerKey(loan) === selectedPayCustomerId);
   const getStatusStyle = (status) => {
     switch (String(status || "").trim().toLowerCase()) {
       case "active": return "bg-emerald-50 text-emerald-700";
@@ -232,6 +266,32 @@ export default function AllLoans() {
 
   return (
     <main className="space-y-6 p-2 sm:p-2">
+
+      <header className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-[#064A41] via-[#056458] to-[#087568] px-5 py-7 text-white shadow-lg shadow-emerald-950/10 sm:px-8 sm:py-8">
+        <div className="pointer-events-none absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[30px] border-white/5" />
+        <div className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-1/2 bg-gradient-to-l from-white/[0.06] to-transparent" />
+        <div className="relative flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-200">Loan Management</p>
+            <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">All Loans</h1>
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/75">Review and manage your gold loan accounts.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => {
+              setSelectedPayCustomerId("");
+              setPaySelectorOpen(true);
+            }} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/20">
+              <FiCreditCard size={16} /> Pay
+            </button>
+            <button type="button" onClick={() => setStickerPrintOpen(true)} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/20">
+              <FiPrinter size={16} /> Loan Sticker Print
+            </button>
+            <Link to="/admin/loans/createloan" className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/20">
+              <FiPlus size={16} /> Create Loan
+            </Link>
+          </div>
+        </div>
+      </header>
 
       <section aria-label="Loan summary">
         <StatCardGrid
@@ -257,7 +317,7 @@ export default function AllLoans() {
 
       <section aria-label="Loan list controls" className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_2px_10px_rgba(15,23,42,0.04)] sm:flex-row sm:items-center sm:justify-between sm:p-4 xl:flex-nowrap">
        
-        <label className="relative min-w-0 sm:w-1/3 sm:min-w-[280px] sm:flex-none xl:w-auto xl:flex-1">
+        <label className="relative min-w-0 sm:w-1/4 sm:min-w-[200px] sm:flex-none xl:w-[240px] xl:flex-none">
           <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
           <span className="sr-only">Search loans</span>
           <input type="search" placeholder="Search loans by number, customer..." value={searchTerm} onChange={(event) => { setSearchTerm(event.target.value); setCurrentPage(1); }}
@@ -276,8 +336,6 @@ export default function AllLoans() {
             <button type="button" onClick={() => setViewMode("table")} aria-label="List view" aria-pressed={viewMode === "table"} className={`rounded-lg p-2.5 transition-all ${viewMode === "table" ? "bg-[#064A41] text-white shadow-sm" : "text-slate-400 hover:text-slate-700"}`}><FiList size={17} /></button>
             <button type="button" onClick={() => setViewMode("grid")} aria-label="Card view" aria-pressed={viewMode === "grid"} className={`rounded-lg p-2.5 transition-all ${viewMode === "grid" ? "bg-[#064A41] text-white shadow-sm" : "text-slate-400 hover:text-slate-700"}`}><FiGrid size={17} /></button>
           </div>
-          <button type="button" onClick={() => setStickerPrintOpen(true)} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-[#064A41] bg-[#064A41] px-3 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#087263] focus:outline-none focus:ring-4 focus:ring-emerald-700/15"><FiPrinter size={16} /> Loan Sticker Print</button>
-          <Link to="/admin/loans/createloan" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#064A41] px-3 py-3 text-sm font-bold text-white shadow-md shadow-emerald-950/15 transition hover:-translate-y-0.5 hover:bg-[#087263] focus:outline-none focus:ring-4 focus:ring-emerald-700/20"><FiPlus size={16} /> Create Loan</Link>
         </div>
          
 
@@ -311,6 +369,9 @@ export default function AllLoans() {
                         <td className="whitespace-nowrap px-4 py-4"><span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-bold ${getStatusStyle(displayStatus(loan))}`}><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />{displayStatus(loan)}</span></td>
                         <td className="whitespace-nowrap px-4 py-4">
                           <div className="flex items-center gap-1">
+                            {loan.loan_status === "Active" && Number(loan.outstanding_principal ?? loan.principal_amount) > 0 && loan.release_status !== "Released" && (
+                              <button type="button" disabled={refreshing} onClick={() => setPaymentLoan(loan)} aria-label={`Pay loan ${loan.loan_number}`} title="Pay loan" className="rounded-lg bg-[#064A41] px-2.5 py-2 text-xs font-bold text-white transition hover:bg-[#087263] focus:outline-none focus:ring-2 focus:ring-emerald-600/30 disabled:cursor-not-allowed disabled:opacity-50">Pay</button>
+                            )}
                             <Link to={`/admin/loans/details/${loan.id}`} aria-label={`View loan ${loan.loan_number}`} title="View loan" className="rounded-lg p-2 text-slate-400 transition hover:bg-teal-50 hover:text-[#008577] focus:outline-none focus:ring-2 focus:ring-teal-600/30"><FiEye size={16} /></Link>
                             {Number(loan.outstanding_principal ?? loan.principal_amount) > 0 && loan.loan_status !== "Completed" && loan.release_status !== "Released" && <Link to={`/admin/loans/edit/${loan.id}`} aria-label={`Edit loan ${loan.loan_number}`} title="Edit loan" className="rounded-lg p-2 text-slate-400 transition hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-600/30"><FiEdit2 size={16} /></Link>}
                             {loan.release_status === "Pending Release" && Number(loan.outstanding_principal ?? loan.principal_amount) === 0 && <Link to={`/admin/loans/completeloan/${loan.id}`} aria-label={`Complete loan ${loan.loan_number}`} title="Complete Loan" className="rounded-lg p-2 text-amber-600 transition hover:bg-amber-50 hover:text-amber-800"><FiCheckCircle size={16} /></Link>}
@@ -345,6 +406,9 @@ export default function AllLoans() {
                     <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
                       <Link to={`/admin/loans/details/${loan.id}`} className="inline-flex items-center gap-1.5 text-sm font-bold text-[#008577] hover:underline"><FiEye /> View details</Link>
                       <div className="flex items-center gap-1">
+                        {loan.loan_status === "Active" && Number(loan.outstanding_principal ?? loan.principal_amount) > 0 && loan.release_status !== "Released" && (
+                          <button type="button" disabled={refreshing} onClick={() => setPaymentLoan(loan)} aria-label={`Pay loan ${loan.loan_number}`} title="Pay loan" className="rounded-lg bg-[#064A41] px-2.5 py-2 text-xs font-bold text-white transition hover:bg-[#087263] disabled:cursor-not-allowed disabled:opacity-50">Pay</button>
+                        )}
                         <button type="button" disabled={refreshing} onClick={() => printLoanAgreement(loan.id)} aria-label={`Print or download loan ${loan.loan_number}`} title="Print / Download PDF" className="rounded-lg p-2 text-slate-400 transition hover:bg-emerald-50 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"><FiPrinter size={16} /></button>
                         {loan.release_status === "Pending Release" && Number(loan.outstanding_principal ?? loan.principal_amount) === 0 && <Link to={`/admin/loans/completeloan/${loan.id}`} aria-label={`Complete loan ${loan.loan_number}`} title="Complete Loan" className="rounded-lg p-2 text-amber-600 transition hover:bg-amber-50 hover:text-amber-800"><FiCheckCircle size={16} /></Link>}
                         {Number(loan.outstanding_principal ?? loan.principal_amount) > 0 && loan.loan_status !== "Completed" && loan.release_status !== "Released" && <Link to={`/admin/loans/edit/${loan.id}`} aria-label={`Edit loan ${loan.loan_number}`} title="Edit loan" className="rounded-lg p-2 text-slate-400 transition hover:bg-blue-50 hover:text-blue-700"><FiEdit2 size={16} /></Link>}
@@ -383,6 +447,68 @@ export default function AllLoans() {
           </div>
         </nav>
       )}
+      {paymentLoan && <LoanPaymentModal
+        loan={paymentLoan}
+        onClose={() => setPaymentLoan(null)}
+        onLoanUpdated={(updatedLoan) => {
+          invalidateAdminListCache("admin:loans");
+          setLoans((current) => current.map((item) => item.id === updatedLoan.id ? { ...item, ...updatedLoan } : item));
+        }}
+      />}
+      {paySelectorOpen && <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm sm:p-5" onMouseDown={(event) => {
+        if (event.target === event.currentTarget) setPaySelectorOpen(false);
+      }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="select-loan-payment-title" className="my-auto w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div className="flex items-center justify-between bg-gradient-to-r from-[#064A41] to-[#087568] px-5 py-4 text-white">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-emerald-200">All Loans</p>
+              <h2 id="select-loan-payment-title" className="mt-1 text-lg font-black">Select a customer to pay</h2>
+            </div>
+            <button type="button" onClick={() => setPaySelectorOpen(false)} aria-label="Close loan selection" className="rounded-lg p-2 text-white/80 transition hover:bg-white/10 hover:text-white"><FiX size={20} /></button>
+          </div>
+          <div className="space-y-4 p-5">
+            {payCustomersError ? (
+              <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{payCustomersError}</p>
+            ) : loadingPayCustomers ? (
+              <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Loading customers...</p>
+            ) : (
+              <>
+                <label className="block text-sm font-semibold text-slate-700">Customer
+                  <select value={selectedPayCustomerId} onChange={(event) => {
+                    setSelectedPayCustomerId(event.target.value);
+                  }} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 outline-none focus:border-[#008577]">
+                    <option value="">Select a customer</option>
+                    {loanCustomers.map((customer) => <option key={customer.id} value={String(customer.id)}>
+                      {customer.full_name} · {customer.customer_code || `ID ${customer.id}`}{customer.mobile ? ` · ${customer.mobile}` : ""}
+                    </option>)}
+                  </select>
+                </label>
+                <section aria-label="Active loans available for payment" className="space-y-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Active loans available for payment</h3>
+                  {!selectedPayCustomerId ? (
+                    <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">Select a customer to view their active loans.</p>
+                  ) : selectedCustomerLoans.length === 0 ? (
+                    <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">This customer has no active loans available for payment.</p>
+                  ) : selectedCustomerLoans.map((loan) => (
+                    <div key={loan.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-[#064A41]">{loan.loan_number}</p>
+                        <p className="mt-1 text-xs text-slate-500">Outstanding: <strong className="text-slate-700">{formatCurrency(loan.outstanding_principal ?? loan.principal_amount)}</strong> · Maturity: {dateText(loan.maturity_date)}</p>
+                      </div>
+                      <button type="button" disabled={refreshing} onClick={() => {
+                        setPaySelectorOpen(false);
+                        setPaymentLoan(loan);
+                      }} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#064A41] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#087263] disabled:cursor-not-allowed disabled:opacity-50">
+                        <FiCreditCard size={14} /> Pay
+                      </button>
+                    </div>
+                  ))}
+                </section>
+              </>
+            )}
+          </div>
+        </section>
+      </div>}
       {stickerPrintOpen && <LoanStickerPrintModal onClose={() => setStickerPrintOpen(false)} />}
     </main>
   );

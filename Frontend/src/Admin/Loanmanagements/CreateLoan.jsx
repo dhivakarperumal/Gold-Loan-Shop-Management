@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { FiArrowLeft, FiCalendar, FiCamera, FiCheck, FiChevronDown, FiPrinter, FiSearch, FiUploadCloud, FiUserPlus } from "react-icons/fi";
 import { toast } from "react-hot-toast";
 import imageCompression from "browser-image-compression";
@@ -223,6 +223,7 @@ function FormSelect({ label, name, form, onChange, options, required = false, di
 
 export default function CreateLoan() {
   const { id } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const [customers, setCustomers] = useState([]);
   const [interestTypes, setInterestTypes] = useState([]);
@@ -252,6 +253,7 @@ export default function CreateLoan() {
   const goldImageInput = useRef(null);
   const goldImageCameraInput = useRef(null);
   const customerPickerRef = useRef(null);
+  const handledInitialCustomerId = useRef(null);
   const selectedGoldImagePreview = useRef("");
   const loanRequestKey = useRef(null);
   const { current: activeRateSet, loading: ratesLoading, error: ratesError } = useGoldRates();
@@ -517,6 +519,19 @@ export default function CreateLoan() {
       setLoadingCustomer(false);
     }
   };
+
+  useEffect(() => {
+    const requestedCustomerId = location.state?.customerId;
+    if (id || loadingCustomers || !requestedCustomerId || handledInitialCustomerId.current === String(requestedCustomerId)) return;
+    handledInitialCustomerId.current = String(requestedCustomerId);
+    navigate(location.pathname, { replace: true, state: null });
+    const selected = customers.find((item) => String(item.id) === String(requestedCustomerId));
+    if (!selected) {
+      toast.error("The selected customer is not available for loan creation.");
+      return;
+    }
+    void selectCustomer(selected);
+  }, [customers, id, loadingCustomers, location.pathname, location.state, navigate]);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -806,7 +821,7 @@ export default function CreateLoan() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-[1600px] space-y-6 p-4 sm:p-6 lg:p-8">
+    <main className="mx-auto w-full max-w-[1600px] space-y-6 p-2 sm:p-2 lg:p-2">
       <header className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-[#064A41] via-[#056458] to-[#087568] px-5 py-7 text-white shadow-lg shadow-emerald-950/10 sm:px-8 sm:py-8">
         <div className="pointer-events-none absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[30px] border-white/5" />
         <div className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-1/2 bg-gradient-to-l from-white/[0.06] to-transparent" />
