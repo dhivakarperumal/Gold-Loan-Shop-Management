@@ -62,7 +62,8 @@ function normalizeCustomer(body) {
   customer.customer_type = customer.customer_type || 'Individual';
   customer.kyc_status = customer.kyc_status || 'Pending';
   customer.full_name = customer.full_name || '';
-  customer.mobile = customer.mobile || '';
+  customer.mobile = String(customer.mobile || '').replace(/[\s()-]/g, '');
+  customer.email = customer.email?.toLowerCase() || null;
   customer.photo_url = customer.photo_url || null;
 
   for (const [field, maxLength] of Object.entries(MAX_LENGTHS)) {
@@ -108,6 +109,24 @@ function validId(value) {
   return /^\d+$/.test(value) && BigInt(value) > 0n;
 }
 
+function duplicateContactMessage(error) {
+  if (['DUPLICATE_CUSTOMER_MOBILE', 'DUPLICATE_CUSTOMER_EMAIL'].includes(error.code)) {
+    return error.message;
+  }
+  if (error.code !== 'ER_DUP_ENTRY') return null;
+  const detail = String(error.message || '').toLowerCase();
+  if (detail.includes('phone') || detail.includes('mobile')) {
+    return 'This mobile number is already registered to another customer. Search for that customer instead of adding a duplicate.';
+  }
+  if (detail.includes('email')) {
+    return 'This email address is already registered to another customer. Search for that customer instead of adding a duplicate.';
+  }
+  if (detail.includes('username')) {
+    return 'A customer account with this name already exists. Search for the existing customer before adding another.';
+  }
+  return null;
+}
+
 async function getCustomers(req, res, next) {
   const range = parseDateRange(req.query);
   if (range.error) return res.status(400).json({ message: range.error });
@@ -148,9 +167,8 @@ async function postCustomer(req, res, next) {
   try {
     return res.status(201).json(await createLoanCustomer(customer, username, password));
   } catch (createError) {
-    if (createError.code === 'ER_DUP_ENTRY') {
-      return res.status(409).json({ message: 'Username, email, or phone number is already registered' });
-    }
+    const duplicateMessage = duplicateContactMessage(createError);
+    if (duplicateMessage) return res.status(409).json({ message: duplicateMessage });
     return next(createError);
   }
 }
@@ -297,6 +315,8 @@ async function putCustomer(req, res, next) {
     }
     return res.json(updated);
   } catch (updateError) {
+    const duplicateMessage = duplicateContactMessage(updateError);
+    if (duplicateMessage) return res.status(409).json({ message: duplicateMessage });
     return next(updateError);
   }
 }
