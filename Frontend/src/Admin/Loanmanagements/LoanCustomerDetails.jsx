@@ -5,6 +5,7 @@ import { toast } from "react-hot-toast";
 import api, { getPrivateFile } from "../../api";
 import { formatCurrency } from "../../utils/currency";
 import StatCardGrid from "../Components/StatCardGrid";
+import { getBillingOrdersForCustomer, phoneDigits } from "./loanCustomerBilling";
 import { getLoanCustomerSummary } from "./loanCustomerSummary";
 
 const DOCUMENT_TYPE_LABELS = {
@@ -29,21 +30,6 @@ function getResponseRecords(response, label) {
   const records = Array.isArray(response.data) ? response.data : response.data?.data;
   if (!Array.isArray(records)) throw new Error(`The server returned invalid ${label}.`);
   return records;
-}
-
-function phoneDigits(value) {
-  return String(value || "").replace(/\D/g, "");
-}
-
-function getBillingCustomers(value) {
-  if (Array.isArray(value)) return value;
-  if (typeof value !== "string" || !value.trim()) return [];
-  try {
-    const parsed = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
 }
 
 function Detail({ label, value }) {
@@ -185,16 +171,8 @@ export default function LoanCustomerDetails() {
   const address = [customer.address, customer.city, customer.district, customer.state, customer.pincode].filter(Boolean).join(", ");
   const activeLoans = loans.filter((loan) => loan.loan_status === "Active");
   const loanSummary = getLoanCustomerSummary(loans);
+  const billingOrdersForCustomer = getBillingOrdersForCustomer(billingOrders, customer);
   const customerPhone = phoneDigits(customer.mobile);
-  const billingOrdersForCustomer = billingOrders.filter((bill) => {
-    if (bill.tack_order_id != null) return false;
-    if (customer.user_id != null && String(bill.user_id) === String(customer.user_id)) return true;
-    return bill.user_id == null
-      && Boolean(customerPhone)
-      && getBillingCustomers(bill.customers).some((billingCustomer) => (
-        phoneDigits(billingCustomer?.phone) === customerPhone
-      ));
-  });
   const takeOrdersForCustomer = takeOrders.filter((order) => (
     String(order.customer_id) === String(customer.id)
     || (order.customer_id == null && customerPhone && phoneDigits(order.customer?.phone) === customerPhone)
