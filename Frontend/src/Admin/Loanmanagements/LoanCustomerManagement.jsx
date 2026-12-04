@@ -102,6 +102,8 @@ const DOCUMENT_TYPE_LABELS = new Map([
 const DOCUMENT_SIDES = ["front", "back"];
 const MAX_KYC_DOCUMENT_SLOTS = (DOCUMENT_TYPES.length - 1) * DOCUMENT_SIDES.length;
 const documentSlotKey = (type, side) => `${type}:${side}`;
+const normalizeMobile = (value) => String(value || "").replace(/[\s()-]/g, "");
+const normalizeEmail = (value) => String(value || "").trim().toLowerCase();
 
 const inputClass = "mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-[#008577] focus:ring-2 focus:ring-emerald-100";
 const labelClass = "block text-xs font-semibold text-slate-600";
@@ -155,6 +157,7 @@ export default function LoanCustomerManagement() {
   const [viewMode, setViewMode] = useState("table");
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState(null);
+  const [contactConflict, setContactConflict] = useState(null);
   const [form, setForm] = useState(EMPTY_CUSTOMER);
   const [accountPassword, setAccountPassword] = useState("");
   const [saving, setSaving] = useState(false);
@@ -250,6 +253,7 @@ export default function LoanCustomerManagement() {
 
   const openAddCustomer = () => {
     setEditingCustomer(null);
+    setContactConflict(null);
     setForm(EMPTY_CUSTOMER);
     setAccountPassword("");
     setDocuments([]);
@@ -260,6 +264,7 @@ export default function LoanCustomerManagement() {
 
   const openEditCustomer = async (customer) => {
     setEditingCustomer(customer);
+    setContactConflict(null);
     setDocuments([]);
     setPendingDocuments([]);
     setDocumentType("");
@@ -316,6 +321,7 @@ export default function LoanCustomerManagement() {
   const handleChange = (event) => {
     const { name, value } = event.target;
     setForm((current) => ({ ...current, [name]: value }));
+    setContactConflict(null);
     if (name === "mobile") {
       setAccountPassword((current) => !current || current === form.mobile ? value : current);
     }
@@ -453,6 +459,24 @@ export default function LoanCustomerManagement() {
 
   const handleSave = async (event) => {
     event.preventDefault();
+    const mobile = normalizeMobile(form.mobile);
+    const email = normalizeEmail(form.email);
+    const duplicateCustomer = customers.find((customer) => (
+      String(customer.id) !== String(editingCustomer?.id || "")
+      && (
+        (mobile && normalizeMobile(customer.mobile) === mobile)
+        || (email && normalizeEmail(customer.email) === email)
+      )
+    ));
+    if (duplicateCustomer) {
+      const matchedMobile = normalizeMobile(duplicateCustomer.mobile) === mobile;
+      const contact = matchedMobile ? "mobile number" : "email address";
+      const message = `This ${contact} is already registered to ${duplicateCustomer.full_name}${duplicateCustomer.customer_code ? ` (${duplicateCustomer.customer_code})` : ""}. Open the existing customer instead of adding a duplicate.`;
+      setContactConflict({ customer: duplicateCustomer, message });
+      toast.error(message);
+      return;
+    }
+
     const photoUrl = String(form.photo_url ?? "").trim();
     const stagedTypes = new Set(pendingDocuments.map((document) => document.document_type));
     for (const type of stagedTypes) {
@@ -516,8 +540,12 @@ export default function LoanCustomerManagement() {
       setPendingDocuments([]);
       await loadCustomers();
     } catch (error) {
-      console.error("Failed to save loan customer:", error);
       const message = error.response?.data?.message || error.message;
+      if (!customerPersisted && error.response?.status === 409) {
+        setContactConflict({ customer: null, message });
+      } else {
+        console.error("Failed to save loan customer:", error);
+      }
       toast.error(customerPersisted
         ? `Customer saved, but a KYC document could not be uploaded${message ? `: ${message}` : ". Try saving again to retry."}`
         : message || "Could not save customer.");
@@ -815,6 +843,25 @@ export default function LoanCustomerManagement() {
             </header>
             <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col">
               <div className="flex-1 space-y-4 overflow-y-auto p-5">
+                {contactConflict && (
+                  <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                    <p>{contactConflict.message}</p>
+                    {contactConflict.customer && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const existingCustomer = contactConflict.customer;
+                          setIsFormOpen(false);
+                          setContactConflict(null);
+                          void openEditCustomer(existingCustomer);
+                        }}
+                        className="mt-2 font-bold underline underline-offset-2"
+                      >
+                        Open {contactConflict.customer.full_name}
+                      </button>
+                    )}
+                  </div>
+                )}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <CustomerField label="Full Name" name="full_name" value={form.full_name} onChange={handleChange} required placeholder="Enter full name" />
                   <CustomerField label="Mobile" name="mobile" value={form.mobile} onChange={handleChange} required placeholder="Enter phone number" />

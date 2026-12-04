@@ -353,17 +353,16 @@ const Header = ({ onMenuClick }) => {
       : "Administrator";
 
   return (
-    <header className="sticky top-0 z-30 
-      bg-white
-      border-b border-slate-200/60
-      shadow-[0_4px_30px_rgba(0,0,0,0.04)]">
+    <header className="admin-header sticky top-0 z-30 border-b">
 
-      <div className="flex items-center justify-between px-4 py-3 sm:px-6">
+      <div className="admin-header-inner flex items-center justify-between px-4 py-3 sm:px-6">
 
         {/* LEFT */}
         <div className="flex items-center gap-4 min-w-0">
           <button
+            type="button"
             onClick={onMenuClick}
+            aria-label="Open admin navigation"
             className="lg:hidden p-2 rounded-xl 
             bg-white hover:bg-slate-50 
             text-slate-600 border border-slate-200 shadow-sm transition-all active:scale-95"
@@ -386,7 +385,7 @@ const Header = ({ onMenuClick }) => {
         <div className="flex items-center gap-3">
 
           {/* SEARCH */}
-          <div className="relative flex items-center" ref={searchWrapperRef}>
+          <div className="admin-header-search relative flex items-center" ref={searchWrapperRef}>
             <div className={`flex items-center transition-all duration-300 overflow-visible ${showSearch ? 'w-56 sm:w-72 opacity-100 mr-2' : 'w-0 opacity-0 pointer-events-none'}`}>
               <div className="relative w-full">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />

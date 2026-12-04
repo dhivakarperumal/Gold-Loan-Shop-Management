@@ -17,6 +17,10 @@ export function calculatePriceForNetWeight(product, netGoldWeight) {
   if (!Number.isFinite(weight) || weight <= 0 || !Number.isFinite(rate) || rate <= 0) {
     return { price: null, error: "A valid net weight and saved gold rate are required to recalculate this price." };
   }
+  const grossWeight = Number(product.gross_weight);
+  if (Number.isFinite(grossWeight) && grossWeight > 0 && weight > grossWeight) {
+    return { price: null, error: "Net weight cannot exceed the product gross weight." };
+  }
 
   const fields = {
     makingCharge: nonNegative(product.making_charge, "Making charge"),

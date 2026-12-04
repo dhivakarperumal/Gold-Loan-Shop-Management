@@ -302,7 +302,9 @@ function billingFromTackOrder(order, billingOptions = {}) {
   const products = items.map((item) => {
     const productId = Number(item.product_id);
     const quantity = Number(item.quantity);
-    const price = Number(item.total_price);
+    const price = item.total_price == null
+      ? Number(item.price) * quantity
+      : Number(item.total_price);
     if (!Number.isSafeInteger(productId) || productId < 1 || !Number.isSafeInteger(quantity)
       || quantity < 1 || !Number.isFinite(price) || price < 0
       || typeof item.product_name !== 'string' || !item.product_name.trim()) {

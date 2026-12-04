@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { clearApiResponseCache } from "../api";
 
 const INACTIVITY_TIMEOUT = 300000;
 const LAST_ACTIVITY_KEY = "auth:lastActivity";
@@ -13,6 +14,7 @@ const ACTIVITY_EVENTS = [
 ];
 
 const clearAuthStorage = () => {
+  clearApiResponseCache();
   AUTH_STORAGE_KEYS.forEach((key) => {
     localStorage.removeItem(key);
     sessionStorage.removeItem(key);
@@ -67,6 +69,7 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const login = (userData, token) => {
+    clearApiResponseCache();
     setUser(userData);
     localStorage.setItem("user", JSON.stringify(userData));
     localStorage.setItem("token", token);
@@ -128,6 +131,7 @@ export const AuthProvider = ({ children }) => {
         (event.key === "user" || event.key === "token") &&
         !event.newValue
       ) {
+        clearApiResponseCache();
         setUser(null);
         window.location.hash = "#/login";
       }

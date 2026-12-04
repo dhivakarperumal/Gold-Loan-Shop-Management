@@ -17,7 +17,7 @@ function App() {
   }
 
   return (
-    <section>
+    <section className="public-site">
       <Header />
       <Navbar />
       <ScrollToTop/>

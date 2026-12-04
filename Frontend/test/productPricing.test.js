@@ -29,3 +29,9 @@ test("rejects invalid weights and missing rate snapshots", () => {
   assert.match(calculatePriceForNetWeight(product, 0).error, /valid net weight/);
   assert.match(calculatePriceForNetWeight({ ...product, gold_rate_per_gram: null }, 10).error, /saved gold rate/);
 });
+
+test("rejects a net weight greater than the product gross weight", () => {
+  const result = calculatePriceForNetWeight({ ...product, gross_weight: 9 }, 10);
+  assert.equal(result.price, null);
+  assert.match(result.error, /cannot exceed.*gross weight/i);
+});

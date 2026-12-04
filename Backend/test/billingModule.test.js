@@ -270,7 +270,7 @@ test('legacy Take Order bills are restored to their advance balances only once',
   }
 });
 
-test('take-order bills record the collected amount and payment method atomically', async () => {
+test('take-order bills support legacy unit prices and record collection atomically', async () => {
   const originalGetConnection = pool.getConnection;
   const originalExecute = pool.execute;
   const insertValues = [];
@@ -284,7 +284,7 @@ test('take-order bills record the collected amount and payment method atomically
       product_id: 3,
       product_name: 'Gold chain',
       quantity: 2,
-      total_price: 2400,
+      price: 1200,
       category: 'Chain',
       purity: '22K'
     }]),

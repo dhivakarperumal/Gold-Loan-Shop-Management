@@ -292,12 +292,12 @@ const Navbar = () => {
 
   return (
     <>
-    <header className="sticky top-0 z-50 w-full [&_a]:cursor-pointer [&_button]:cursor-pointer">
+    <header className="site-header sticky top-0 z-50 w-full [&_a]:cursor-pointer [&_button]:cursor-pointer">
 
       
 
       {/* Main navbar */}
-      <nav className="relative border-b-2 border-[#d4aa59] bg-gradient-to-r from-[#f8f0df] via-[#fffdf7] to-[#f7efdc] shadow-[0_5px_18px_rgba(75,55,20,0.10)]">
+      <nav className="site-navbar relative bg-gradient-to-r from-[#f8f0df] via-[#fffdf7] to-[#f7efdc]">
 
         {/* Subtle ornamental background */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-30">

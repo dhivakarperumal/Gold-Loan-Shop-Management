@@ -24,7 +24,7 @@ const AdminLayout = () => {
     }, []);
 
     return (
-        <div className="admin-root flex min-h-screen bg-[#F4F7F6] text-slate-900">
+        <div className="admin-root flex min-h-screen text-slate-900">
 
             {/* Sidebar */}
             <Sidebar
@@ -46,7 +46,7 @@ const AdminLayout = () => {
                 <Header onMenuClick={() => setSidebarOpen(true)} />
 
                 {/* Page Content */}
-                <main className="flex-1 p-4 sm:p-5 lg:p-6 overflow-y-auto">
+                <main className="admin-main flex-1 overflow-y-auto">
                     <div className="glass-container">
                         <Outlet />
                     </div>
