@@ -750,6 +750,7 @@ export default function BillingManagement() {
     initialTakeOrderBill ? String(Number(initialTakeOrderBill.discount_amount) || 0) : ""
   ));
   const [cashCollectedInput, setCashCollectedInput] = useState("");
+  const [cashCollectedManuallyEdited, setCashCollectedManuallyEdited] = useState(false);
   const [exchanges, setExchanges] = useState([]);
   const [paymentType, setPaymentType] = useState("FULL_PAYMENT");
   const [paymentMethod, setPaymentMethod] = useState("Cash");
@@ -1082,8 +1083,10 @@ export default function BillingManagement() {
     && cashCollected <= total;
   const balanceDue = roundCurrency(Math.max(0, total - cashCollected));
   useEffect(() => {
-    if (!editingBillId && !takeOrderBilling) setCashCollectedInput(String(total));
-  }, [editingBillId, takeOrderBilling, total]);
+    if (!editingBillId && !takeOrderBilling && !cashCollectedManuallyEdited) {
+      setCashCollectedInput(String(total));
+    }
+  }, [editingBillId, takeOrderBilling, cashCollectedManuallyEdited, total]);
   const takeOrderTaxableSubtotal = Math.max(0, subtotal - discountAmount);
   const takeOrderExchangeSubtotal = Math.max(0, takeOrderTaxableSubtotal - exchangeCredit);
   const takeOrderGstRate = Number(gstRate) || 0;
@@ -1402,6 +1405,7 @@ export default function BillingManagement() {
     setTaxMode("exclusive");
     setDiscountInput("");
     setCashCollectedInput("");
+    setCashCollectedManuallyEdited(false);
     setExchanges([]);
     setPaymentType("FULL_PAYMENT");
     setPaymentMethod("Cash");
@@ -1445,6 +1449,7 @@ export default function BillingManagement() {
     setTaxMode(savedTaxMode);
     setDiscountInput(billDiscount ? String(billDiscount) : "");
     setCashCollectedInput(String(Number(bill.paid_amount) || 0));
+    setCashCollectedManuallyEdited(true);
     setShowForm(true);
   };
 
@@ -1581,7 +1586,9 @@ export default function BillingManagement() {
         gst_rate: gstRate,
         tax_mode: taxMode,
         discount_amount: discountAmount,
-        paid_amount: validCashCollected ? cashCollected : 0
+        paid_amount: editingBillId || cashCollectedManuallyEdited
+          ? (validCashCollected ? cashCollected : 0)
+          : undefined
       };
       if (editingBillId) {
         await api.put(`/billings/${editingBillId}`, billingPayload);
@@ -1625,7 +1632,7 @@ export default function BillingManagement() {
                 <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">Billing Overview</h1>
                 <p className="mt-2 max-w-2xl text-sm leading-relaxed text-white/75">Manage customer bills, payment methods, and collected totals.</p>
               </div>
-              <button type="button" onClick={() => navigate("/admin/billings/new")} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/20">
+              <button type="button" onClick={() => navigate("/admin/billings/new")} className="hidden min-h-11 shrink-0 items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-white/20 sm:inline-flex">
                 <FiPlus size={18} /> New Bill
               </button>
             </div>
@@ -1906,6 +1913,18 @@ export default function BillingManagement() {
               </footer>
             )}
           </section>
+          <div className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-200 bg-white/95 p-3 shadow-[0_-8px_24px_rgba(26,67,55,0.12)] backdrop-blur sm:hidden">
+            <div className="mx-auto w-full max-w-2xl">
+              <button
+                type="button"
+                onClick={() => navigate("/admin/billings/new")}
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#00695C] px-4 py-3 text-sm font-extrabold text-white shadow-lg shadow-emerald-950/20 transition hover:bg-[#008577] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
+              >
+                <FiPlus size={18} aria-hidden="true" /> New Bill
+              </button>
+            </div>
+          </div>
+          <div className="h-20 sm:hidden" aria-hidden="true" />
         </>
       ) : (
         <form ref={billingFormRef} onSubmit={saveBill} className="flex flex-col space-y-5 pb-24 lg:pb-0">
@@ -2274,7 +2293,10 @@ export default function BillingManagement() {
                       max={total}
                       step="1"
                       value={cashCollectedInput}
-                      onChange={(event) => setCashCollectedInput(event.target.value)}
+                      onChange={(event) => {
+                        setCashCollectedManuallyEdited(true);
+                        setCashCollectedInput(event.target.value);
+                      }}
                       placeholder="0"
                       aria-invalid={!validCashCollected}
                     />
