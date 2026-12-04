@@ -6,6 +6,11 @@ import Header from "./Header";
 const AdminLayout = () => {
     const { pathname } = useLocation();
     const hideFooter = pathname.startsWith("/admin/tack-orders");
+    const mainPadding = pathname === "/admin/tack-orders"
+        ? "p-1"
+        : pathname === "/admin/billings" || pathname.startsWith("/admin/billings/")
+            ? "p-2"
+            : "p-2 lg:p-4";
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [isLargeScreen, setIsLargeScreen] = useState(
@@ -46,7 +51,7 @@ const AdminLayout = () => {
                 <Header onMenuClick={() => setSidebarOpen(true)} />
 
                 {/* Page Content */}
-                <main className="admin-main flex-1 overflow-y-auto p-2 lg:p-4">
+                <main className={`admin-main flex-1 overflow-y-auto ${mainPadding}`}>
                     <div className="glass-container">
                         <Outlet />
                     </div>
