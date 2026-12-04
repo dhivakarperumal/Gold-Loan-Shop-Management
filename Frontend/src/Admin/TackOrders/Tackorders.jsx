@@ -1065,12 +1065,12 @@ const TackOrders = () => {
             onSubmit={handleSubmitTackOrder}
             className="mx-auto w-full max-w-4xl self-start rounded-3xl border border-emerald-900/10 bg-gradient-to-br from-white via-white to-[#fffaf1] p-5 pb-24 shadow-[0_20px_60px_rgba(18,54,45,0.08)] ring-1 ring-white/80 sm:p-8 sm:pb-24 xl:pb-8"
           >
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-5">
-              <div className="flex min-w-0 items-center gap-3">
+            <div className="mb-5 flex flex-nowrap items-center justify-between gap-3 border-b border-slate-100 pb-5">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-50 to-amber-50 text-[#087768] shadow-inner">
                   <FiUser aria-hidden="true" size={20} />
                 </span>
-                <div>
+                <div className="min-w-0">
                   <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#087768]">
                     <span className="xl:hidden">Step 3 · Customer</span>
                     <span className="hidden xl:inline">Step 2 · Customer</span>
@@ -1085,7 +1085,8 @@ const TackOrders = () => {
                 className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-[#087768] xl:hidden"
               >
                 <FiArrowLeft aria-hidden="true" />
-                Back to Summary
+                <span className="sm:hidden">Back</span>
+                <span className="hidden sm:inline">Back to Summary</span>
               </button>
               <button
                 type="button"
