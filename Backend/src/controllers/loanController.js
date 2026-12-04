@@ -45,7 +45,6 @@ const PAYMENT_FREQUENCIES = new Set([
 ]);
 const DAY_COUNT_CONVENTIONS = new Set(['actual_365', 'actual_360', '30_360']);
 const LOAN_STATUSES = new Set(['Active', 'Pending', 'Inactive', 'Completed']);
-const METAL_TYPES = new Set(['Gold', 'Silver', 'Platinum', 'Diamond']);
 const INTEREST_TYPES = new Set([
   'simple', 'compound', 'flat', 'reducing_balance', 'daily', 'monthly',
   'annual', 'fixed', 'slab_based', 'custom'
@@ -97,8 +96,11 @@ function normalizeLoan(body) {
   if (manualBillNo.error) return manualBillNo;
   const investShop = parseOptionalText(body.invest_shop, 'Invest Shop', 150);
   if (investShop.error) return investShop;
-  const metalType = body.metal_type == null || body.metal_type === '' ? 'Gold' : body.metal_type;
-  if (!METAL_TYPES.has(metalType)) return { error: 'Select a valid metal type' };
+  const submittedMetalType = body.metal_type == null || body.metal_type === '' ? 'Gold' : body.metal_type;
+  if (typeof submittedMetalType !== 'string' || !submittedMetalType.trim() || submittedMetalType.trim().length > 100) {
+    return { error: 'Metal type is required and must be 100 characters or fewer' };
+  }
+  const metalType = submittedMetalType.trim();
   for (const field of REQUIRED_TEXT) {
     if (typeof body[field] !== 'string' || !body[field].trim() || body[field].trim().length > 100) {
       return { error: `${field.replaceAll('_', ' ')} is required and must be 100 characters or fewer` };

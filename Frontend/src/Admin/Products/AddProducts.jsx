@@ -18,32 +18,15 @@ import useGoldRates from "../../PrivateRouter/useGoldRates";
 import { formatCurrency, roundCurrency } from "../../utils/currency";
 
 const GOLD_SHOP = "Sri Gold";
-const FALLBACK_PURITY_OPTIONS = {
-  gold: ["24K / 999", "22K / 916", "20K / 833", "18K / 750", "14K / 585"],
-  silver: ["999"],
-  platinum: ["950", "900"],
-  diamond: ["D-F / VVS", "G-H / VS", "I-J / SI"]
-};
-const GOLD_PURITY_LABELS = {
-  "999": "24K / 999",
-  "916": "22K / 916",
-  "833": "20K / 833",
-  "750": "18K / 750",
-  "585": "14K / 585"
-};
 
 function getPurityOptions(metalType, rateSet, metalList) {
   const type = String(metalType || "").toLowerCase();
   const activeRates = rateSet?.rates?.filter((rate) => rate.metal_type.toLowerCase() === type) || [];
-  const configuredPurities = activeRates.length
+  const ratePurities = activeRates.length
     ? activeRates.map((rate) => rate.purity)
     : (metalList.find((metal) => metal.name.toLowerCase() === type)?.purity || "")
       .split(",").map((purity) => purity.trim()).filter(Boolean);
-  const purities = configuredPurities.length
-    ? configuredPurities
-    : FALLBACK_PURITY_OPTIONS[type] || [];
-  const formattedPurities = purities.map((purity) => GOLD_PURITY_LABELS[purity] || purity);
-  return [...new Set(formattedPurities.length ? formattedPurities : ["Other"])];
+  return [...new Set(ratePurities)];
 }
 
 const EMPTY_PRODUCT = {
@@ -53,7 +36,7 @@ const EMPTY_PRODUCT = {
   category: "",
   metal_type: "",
   product_type: "Traditional",
-  purity: "22K / 916",
+  purity: "",
   gross_weight: "",
   net_gold_weight: "",
   gold_rate_per_gram: "",
@@ -497,7 +480,16 @@ const AddProducts = () => {
 
           <Section title={`2. ${isDiamond ? "Diamond" : "Metal"} Details`}>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <SelectField label={isDiamond ? "Diamond Grade" : "Purity"} name="purity" value={formData.purity} onChange={handleChange} options={purityOptions} />
+              <SelectField
+                label={isDiamond ? "Diamond Grade" : "Purity"}
+                name="purity"
+                value={formData.purity}
+                onChange={handleChange}
+                options={[
+                  { value: "", label: purityOptions.length ? "Select purity" : "No purity configured" },
+                  ...purityOptions
+                ]}
+              />
               <Field label="Gross Weight (g)" name="gross_weight" type="number" min="0" step="0.001" value={formData.gross_weight} onChange={handleChange} placeholder="10" />
               <Field
                 label={isDiamond ? "Net Diamond Weight (ct)" : "Net Metal Weight (g)"}

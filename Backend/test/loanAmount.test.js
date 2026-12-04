@@ -89,32 +89,38 @@ test('calculates half the gold valuation in automatic mode', () => {
   assert.equal(loanAmountMode, 'auto');
 });
 
-test('normalizes supported precious-metal collateral types', () => {
+test('normalizes API-defined metal names for loan collateral', () => {
+  const baseLoan = {
+    customer_id: '1',
+    jewellery_type: 'Other',
+    gross_weight: '2',
+    stone_weight: '0',
+    principal_amount: '100',
+    interest_type: 'simple',
+    interest_rate: '12',
+    interest_frequency: 'monthly',
+    interest_calculation_start_date: '2026-10-17',
+    day_count_convention: 'actual_365',
+    loan_date: '2026-10-17',
+    maturity_date: '2027-10-17',
+    payment_frequency: 'monthly',
+    loan_status: 'Active'
+  };
   for (const [metal, purity] of [
     ['Silver', '999'],
     ['Platinum', '950'],
-    ['Diamond', 'D-F / VVS']
+    ['Diamond', 'D-F / VVS'],
+    ['Copper', '99']
   ]) {
     const { loan, error } = normalizeLoan({
-      customer_id: '1',
-      jewellery_type: 'Other',
+      ...baseLoan,
       metal_type: metal,
-      gold_purity: purity,
-      gross_weight: '2',
-      stone_weight: '0',
-      principal_amount: '100',
-      interest_type: 'simple',
-      interest_rate: '12',
-      interest_frequency: 'monthly',
-      interest_calculation_start_date: '2026-10-17',
-      day_count_convention: 'actual_365',
-      loan_date: '2026-10-17',
-      maturity_date: '2027-10-17',
-      payment_frequency: 'monthly',
-      loan_status: 'Active'
+      gold_purity: purity
     });
     assert.equal(error, undefined);
     assert.equal(loan.metal_type, metal);
   }
+  assert.equal(normalizeLoan({ ...baseLoan, metal_type: 'x'.repeat(101), gold_purity: '99' }).error,
+    'Metal type is required and must be 100 characters or fewer');
   assert.equal(calculateMetalValuation(2, 250000), '500000.00');
 });

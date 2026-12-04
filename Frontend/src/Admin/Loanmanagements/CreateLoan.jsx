@@ -23,19 +23,6 @@ const COMPOUND_FREQUENCIES = [
   ["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"],
   ["quarterly", "Quarterly"], ["half_yearly", "Half-Yearly"], ["yearly", "Yearly"]
 ];
-const GOLD_PURITY_OPTIONS = [
-  ["24K / 999", "24K (999)"],
-  ["22K / 916", "22K (916)"],
-  ["20K / 833", "20K (833)"],
-  ["18K / 750", "18K (750)"],
-  ["14K / 585", "14K (585)"]
-];
-const METAL_OPTIONS = {
-  Gold: GOLD_PURITY_OPTIONS,
-  Silver: [["999", "999 Fine"]],
-  Platinum: [["950", "950"], ["900", "900"]],
-  Diamond: [["D-F / VVS", "D-F / VVS"], ["G-H / VS", "G-H / VS"], ["I-J / SI", "I-J / SI"]]
-};
 const JEWELLERY_TYPE_OPTIONS = [
   ["Bangles", "Bangles"],
   ["Chains", "Chains"],
@@ -80,11 +67,11 @@ function addMonthsToDate(value, months) {
   return `${targetYear}-${String(targetMonth).padStart(2, "0")}-${String(Math.min(day, lastDay)).padStart(2, "0")}`;
 }
 
-function initialLoan() {
+function initialLoan(metalType = "") {
   const today = localDate();
   return {
     jewellery_type: "",
-    metal_type: "Gold",
+    metal_type: metalType,
     gold_purity: "",
     manual_bill_no: "",
     invest_shop: "",
@@ -225,6 +212,7 @@ export default function CreateLoan() {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const [metals, setMetals] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [interestTypes, setInterestTypes] = useState([]);
   const [customerQuery, setCustomerQuery] = useState("");
@@ -257,6 +245,9 @@ export default function CreateLoan() {
   const selectedGoldImagePreview = useRef("");
   const loanRequestKey = useRef(null);
   const { current: activeRateSet, loading: ratesLoading, error: ratesError } = useGoldRates();
+  const defaultMetalType = metals.find((metal) => metal.name.toLowerCase() === "gold")?.name
+    || metals[0]?.name
+    || "";
 
   const refreshAvailableFundBalance = useCallback(async () => {
     setFundBalanceLoading(true);
@@ -300,13 +291,19 @@ export default function CreateLoan() {
     Promise.all([
       api.get("/customers"),
       api.get("/loans/interest-types"),
+      api.get("/metals"),
       id ? api.get(`/loans/${id}`) : Promise.resolve(null)
     ])
-      .then(async ([customerResponse, interestResponse, loanResponse]) => {
+      .then(async ([customerResponse, interestResponse, metalResponse, loanResponse]) => {
         if (!active) return;
-        if (!Array.isArray(customerResponse.data) || !Array.isArray(interestResponse.data)) {
-          throw new Error("The server returned invalid customer or interest-method data.");
+        if (!Array.isArray(customerResponse.data) || !Array.isArray(interestResponse.data) || !Array.isArray(metalResponse.data)) {
+          throw new Error("The server returned invalid customer, interest-method, or metal data.");
         }
+        const activeMetals = metalResponse.data.filter((metal) => metal.status === "Active" && typeof metal.name === "string");
+        const initialMetalType = activeMetals.find((metal) => metal.name.toLowerCase() === "gold")?.name
+          || activeMetals[0]?.name
+          || "";
+        setMetals(activeMetals);
         setCustomers(customerResponse.data);
         setInterestTypes(interestResponse.data.filter((type) => (
           type.enabled || (loanResponse && type.type_key === loanResponse.data.interest_type)
@@ -319,7 +316,7 @@ export default function CreateLoan() {
           setLoanAmountMode("auto");
           setOtherJewelleryType("");
           setForm({
-            ...initialLoan(),
+            ...initialLoan(initialMetalType),
             interest_type: interestResponse.data.find((type) => type.type_key === "simple" && type.enabled)?.type_key || ""
           });
           return;
@@ -343,7 +340,7 @@ export default function CreateLoan() {
           ...initialLoan(),
           ...Object.fromEntries(Object.keys(initialLoan()).map((field) => {
             const value = loan[field];
-            if (field === "metal_type") return [field, loan.metal_type || "Gold"];
+            if (field === "metal_type") return [field, loan.metal_type || initialMetalType];
             if (field === "jewellery_type") {
               return [field, !savedJewelleryType ? "" : isKnownJewelleryType ? savedJewelleryType : "Other"];
             }
@@ -359,8 +356,8 @@ export default function CreateLoan() {
         console.error("Failed to load create-loan options:", error);
         if (active) {
           if (id) setLoanRecord(null);
-          setCustomerLoadError(error.response?.data?.message || "Could not load customers or interest methods.");
-          toast.error(error.response?.data?.message || "Could not load customers or interest methods.");
+          setCustomerLoadError(error.response?.data?.message || "Could not load customers, metals, or interest methods.");
+          toast.error(error.response?.data?.message || "Could not load customers, metals, or interest methods.");
         }
       })
       .finally(() => {
@@ -463,6 +460,27 @@ export default function CreateLoan() {
     ].some((value) => String(value || "").toLowerCase().includes(search)));
   }, [customers, customerQuery]);
 
+  const metalTypeOptions = useMemo(() => {
+    const options = metals.map((metal) => [metal.name, metal.name]);
+    if (form.metal_type && !options.some(([value]) => value.toLowerCase() === form.metal_type.toLowerCase())) {
+      options.unshift([form.metal_type, `${form.metal_type} (saved)`]);
+    }
+    return options;
+  }, [form.metal_type, metals]);
+  const purityRateOptions = useMemo(
+    () => (activeRateSet?.rates || [])
+      .filter((rate) => String(rate.metal_type || "").toLowerCase() === form.metal_type.toLowerCase())
+      .map((rate) => [rate.purity, rate.purity]),
+    [activeRateSet, form.metal_type]
+  );
+  const puritySelectOptions = [
+    ["", `Select ${form.metal_type.toLowerCase()} purity / quality`],
+    ...(!purityRateOptions.some(([value]) => value === form.gold_purity) && form.gold_purity
+      ? [[form.gold_purity, `${form.gold_purity} (saved)`]]
+      : []),
+    ...purityRateOptions
+  ];
+
   const activeGoldRate = getRateForPurity(activeRateSet, form.gold_purity, form.metal_type);
   const savedPurityUnchanged = (loanRecord?.metal_type || "Gold") === form.metal_type
     && loanRecord?.gold_purity === form.gold_purity;
@@ -564,7 +582,7 @@ export default function CreateLoan() {
   };
 
   const handleReset = () => {
-    setForm(initialLoan());
+    setForm(initialLoan(defaultMetalType));
     setActiveLoanTab("customer");
     setLoanAmountError("");
     loanRequestKey.current = null;
@@ -1107,7 +1125,7 @@ export default function CreateLoan() {
                 required
               />
             )}
-            <FormSelect label="Metal Type" name="metal_type" form={form} onChange={handleChange} required disabled={Boolean(loanRecord && loanRecord.gold_rate_per_gram == null)} options={["Gold", "Silver", "Platinum", "Diamond"].map((metal) => [metal, metal])} />
+            <FormSelect label="Metal Type" name="metal_type" form={form} onChange={handleChange} required disabled={Boolean(loanRecord && loanRecord.gold_rate_per_gram == null)} options={metalTypeOptions} />
             <FormSelect
               label={`${form.metal_type} Purity / Quality`}
               name="gold_purity"
@@ -1118,13 +1136,7 @@ export default function CreateLoan() {
               help={loanRecord && loanRecord.gold_rate_per_gram == null
                 ? "This legacy loan has no rate snapshot; its saved purity and valuation are preserved."
                 : `Select the ${form.metal_type.toLowerCase()} purity or quality matching its active rate.`}
-              options={[
-                ["", `Select ${form.metal_type.toLowerCase()} purity / quality`],
-                ...(!(METAL_OPTIONS[form.metal_type] || []).some(([value]) => value === form.gold_purity) && form.gold_purity
-                  ? [[form.gold_purity, `${form.gold_purity} (saved)`]]
-                  : []),
-                ...(METAL_OPTIONS[form.metal_type] || [])
-              ]}
+              options={puritySelectOptions}
             />
             <FormField label={`Gross Weight (${weightUnit})`} name="gross_weight" form={form} onChange={handleChange} type="number" min="0.001" step="0.001" required />
             <FormField label={`Stone Weight (${weightUnit})`} name="stone_weight" form={form} onChange={handleChange} type="number" min="0" step="0.001" />
