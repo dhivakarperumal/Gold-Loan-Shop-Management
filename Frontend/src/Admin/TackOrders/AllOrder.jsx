@@ -5,7 +5,6 @@ import { FiBox, FiCalendar, FiCheckCircle, FiClock, FiEdit2, FiEye, FiFileText, 
 import { FaRupeeSign } from "react-icons/fa";
 import { toast } from "react-hot-toast";
 import api from "../../api";
-import { getProductImageUrl } from "../../Components/Home/productDisplay";
 import { formatCompactCurrency, formatCurrency } from "../../utils/currency";
 import { getReceiptSettings } from "../Pages/receiptSettings";
 import DateRangeFilter from "../Components/DateRangeFilter";
@@ -643,73 +642,9 @@ export default function AllTackOrders() {
                       </div>
                     </header>
 
-                    <section className="grid gap-2 p-3">
-                      {order.items.map((item, index) => {
-                        const quantity = Number(item.quantity);
-                        const imageUrl = getProductImageUrl({ images: item.image ? [item.image] : [] });
-                        const hasUnitPrice = item.price !== null
-                          && item.price !== undefined
-                          && item.price !== ""
-                          && Number.isFinite(Number(item.price));
-                        const unitPrice = hasUnitPrice
-                          ? Number(item.price)
-                          : Number(item.total_price) / (Number.isFinite(quantity) && quantity > 0 ? quantity : 1);
-
-                        return (
-                          <div key={`${item.product_id}-${index}`} className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
-                            <div className="flex min-w-0 items-start justify-between gap-2">
-                              <div className="flex min-w-0 items-center gap-2.5">
-                                <div className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white text-slate-300">
-                                  <FiBox aria-hidden="true" size={20} />
-                                  {imageUrl && (
-                                    <img
-                                      src={imageUrl}
-                                      alt={item.product_name || "Product"}
-                                      loading="lazy"
-                                      onError={(event) => { event.currentTarget.style.display = "none"; }}
-                                      className="absolute inset-0 h-full w-full object-cover"
-                                    />
-                                  )}
-                                </div>
-                                <div className="min-w-0">
-                                  <p className="truncate text-sm font-bold text-slate-800" title={item.product_name}>
-                                    {item.product_name || "Unnamed product"}
-                                  </p>
-                                  <p className="mt-0.5 text-[10px] text-slate-500">
-                                    ID: <span className="font-semibold text-slate-700">{item.product_id || "—"}</span>
-                                    {" · "}Qty {quantity || 0}
-                                  </p>
-                                </div>
-                              </div>
-                              <div className="shrink-0 text-right">
-                                <p className="text-[9px] font-medium uppercase tracking-wide text-slate-400">Unit price</p>
-                                <p className="mt-0.5 text-xs font-bold text-slate-800">
-                                  {Number.isFinite(unitPrice) ? formatCurrency(unitPrice) : "—"}
-                                </p>
-                              </div>
-                            </div>
-                            <div className="mt-2 flex flex-wrap gap-1.5">
-                              {item.metal_type && (
-                                <span className="rounded-md bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-800">{item.metal_type}</span>
-                              )}
-                              {item.purity && (
-                                <span className="rounded-md bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-800">{item.purity}</span>
-                              )}
-                              {[item.variant_color, item.variant_size].filter(Boolean).length > 0 && (
-                                <span className="rounded-md bg-white px-2 py-1 text-[10px] font-medium text-slate-600">
-                                  {[item.variant_color, item.variant_size].filter(Boolean).join(" / ")}
-                                </span>
-                              )}
-                              {formatWeight(item.net_gold_weight) && (
-                                <span className="rounded-md bg-white px-2 py-1 text-[10px] font-medium text-slate-600">
-                                  Net {formatWeight(item.net_gold_weight)}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </section>
+                    <div className="border-b border-slate-100 px-3 py-2 text-xs font-semibold text-slate-500">
+                      {itemCount} item{itemCount === 1 ? "" : "s"}
+                    </div>
                     <footer className="mt-auto border-t border-slate-100 bg-slate-50/70 px-3 py-3">
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-xs font-semibold text-slate-500">Order total</span>
@@ -820,50 +755,6 @@ export default function AllTackOrders() {
                           <span>{[customer.address, location].filter(Boolean).join(", ")}</span>
                         </p>
                       )}
-                    </section>
-
-                    <section className="lg:col-span-2 lg:row-start-2">
-                      <h3 className="mb-3 text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                        Products · {itemCount} item{itemCount === 1 ? "" : "s"}
-                      </h3>
-                      <div className="space-y-2">
-                        {order.items.map((item, index) => {
-                          const imageUrl = getProductImageUrl({ images: item.image ? [item.image] : [] });
-                          return (
-                            <div key={`${item.product_id}-${index}`} className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2.5">
-                              <div className="flex min-w-0 items-center gap-3">
-                                <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white text-slate-300">
-                                  <FiBox aria-hidden="true" size={18} />
-                                  {imageUrl && (
-                                    <img
-                                      src={imageUrl}
-                                      alt={item.product_name || "Product"}
-                                      loading="lazy"
-                                      onError={(event) => { event.currentTarget.style.display = "none"; }}
-                                      className="absolute inset-0 h-full w-full object-cover"
-                                    />
-                                  )}
-                                </div>
-                                <div className="min-w-0">
-                                  <p className="truncate text-sm font-bold text-slate-700">{item.product_name}</p>
-                                  <p className="mt-0.5 text-xs text-slate-500">
-                                    Qty {item.quantity}
-                                    {[item.variant_color, item.variant_size].filter(Boolean).length > 0
-                                      ? ` · ${[item.variant_color, item.variant_size].filter(Boolean).join(" / ")}`
-                                      : ""}
-                                  </p>
-                                  {formatWeight(item.net_gold_weight) && (
-                                    <p className="mt-1 text-xs font-medium text-emerald-700">
-                                      Net weight: {formatWeight(item.net_gold_weight)}
-                                    </p>
-                                  )}
-                                </div>
-                              </div>
-                              <p className="shrink-0 text-sm font-bold text-slate-700">{formatCurrency(item.total_price)}</p>
-                            </div>
-                          );
-                        })}
-                      </div>
                     </section>
 
                     <section className="rounded-xl bg-[#2c160c] p-4 text-white lg:col-start-2 lg:row-start-1">
