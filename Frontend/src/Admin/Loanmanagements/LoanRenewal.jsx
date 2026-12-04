@@ -571,21 +571,26 @@ export default function LoanRenewal() {
         <section aria-label="Loan renewal summary">
           <StatCardGrid cards={renewalSummary} />
         </section>
-        <section aria-label="Loan renewal filters" className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_2px_10px_rgba(15,23,42,0.04)] sm:flex-row sm:items-center sm:justify-between sm:p-4">
-          <label className="relative min-w-0 sm:w-1/3 sm:min-w-[280px] sm:flex-none">
+        <section aria-label="Loan renewal filters" className="grid grid-cols-2 items-center gap-2 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_2px_10px_rgba(15,23,42,0.04)] sm:flex sm:flex-wrap sm:gap-3 sm:p-4">
+          <label className="relative col-span-2 min-w-0 w-full sm:col-span-1 sm:w-1/3 sm:min-w-[280px] sm:flex-none">
             <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
             <span className="sr-only">Search loans</span>
             <input value={search} onChange={(event) => setSearch(event.target.value)} type="search" placeholder="Search loans by number, customer..."
               className="w-full rounded-xl border border-slate-200 bg-slate-50/80 py-3 pl-12 pr-4 text-sm font-medium text-slate-700 outline-none transition placeholder:font-normal placeholder:text-slate-400 hover:border-slate-300 focus:border-[#008577] focus:bg-white focus:ring-4 focus:ring-emerald-700/10" />
           </label>
-          <div className="flex flex-wrap items-center justify-between gap-2 sm:ml-auto sm:justify-start sm:gap-3">
-            <DateRangeFilter onApply={(range) => { setLoading(true); setDateRange(range); }} />
+          <DateRangeFilter
+            onApply={(range) => { setLoading(true); setDateRange(range); }}
+            showActiveRangeDetails={false}
+            className="w-full min-w-0 sm:w-auto"
+            controlClassName="w-full min-w-0 sm:w-auto"
+          />
             <select aria-label="Filter loans by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}
-              className="min-w-[142px] rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 text-sm font-semibold text-slate-600 outline-none transition hover:border-slate-300 focus:border-[#008577] focus:ring-4 focus:ring-emerald-700/10">
+              className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-3 text-sm font-semibold text-slate-600 outline-none transition hover:border-slate-300 focus:border-[#008577] focus:ring-4 focus:ring-emerald-700/10 sm:w-auto sm:min-w-[142px] sm:px-4">
               <option value="All">Select Status</option>
               <option value="Active">Active</option>
               <option value="Suspended">Suspended</option>
             </select>
+          <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 sm:ml-auto sm:col-span-1 sm:justify-end">
             <div className="flex rounded-xl border border-slate-200 bg-slate-100/80 p-1">
               <button type="button" onClick={() => setViewMode("table")} aria-label="List view" aria-pressed={viewMode === "table"} className={`rounded-lg p-2.5 transition-all ${viewMode === "table" ? "bg-[#064A41] text-white shadow-sm" : "text-slate-400 hover:text-slate-700"}`}><FiList size={17} /></button>
               <button type="button" onClick={() => setViewMode("card")} aria-label="Card view" aria-pressed={viewMode === "card"} className={`rounded-lg p-2.5 transition-all ${viewMode === "card" ? "bg-[#064A41] text-white shadow-sm" : "text-slate-400 hover:text-slate-700"}`}><FiGrid size={17} /></button>

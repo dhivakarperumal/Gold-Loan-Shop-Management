@@ -332,8 +332,8 @@ const AllProducts = () => {
                     />
 
                     {/* Filter Bar */}
-                    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex flex-wrap gap-3 items-center">
-                        <div className="relative flex-1 min-w-[220px]">
+                    <div className="grid grid-cols-2 gap-2 rounded-2xl border border-gray-100 bg-white p-3 shadow-sm sm:flex sm:flex-wrap sm:items-center sm:gap-3 sm:p-4">
+                        <div className="relative col-span-2 min-w-0 w-full sm:col-span-1 sm:min-w-[220px] sm:flex-1">
                             <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={15} />
                             <input
                                 type="text"
@@ -345,21 +345,21 @@ const AllProducts = () => {
                         </div>
                        
                     
-                        <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} className="px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium text-slate-600 outline-none cursor-pointer">
+                        <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} className="w-full min-w-0 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-medium text-slate-600 outline-none cursor-pointer sm:w-auto">
                             <option value="">All categories</option>
                             {filterOptions.categories.map((category) => <option key={category} value={category}>{category}</option>)}
                         </select>
-                        <select value={purityFilter} onChange={(event) => setPurityFilter(event.target.value)} className="px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium text-slate-600 outline-none cursor-pointer">
+                        <select value={purityFilter} onChange={(event) => setPurityFilter(event.target.value)} className="w-full min-w-0 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-medium text-slate-600 outline-none cursor-pointer sm:w-auto">
                             <option value="">All purities</option>
                             {filterOptions.purities.map((purity) => <option key={purity} value={purity}>{purity}</option>)}
                         </select>
-                        <select value={stockFilter} onChange={(event) => setStockFilter(event.target.value)} className="px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium text-slate-600 outline-none cursor-pointer">
+                        <select value={stockFilter} onChange={(event) => setStockFilter(event.target.value)} className="w-full min-w-0 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-medium text-slate-600 outline-none cursor-pointer sm:w-auto">
                             <option value="">All stock</option>
                             <option value="in-stock">In stock</option>
                             <option value="low-stock">Low stock</option>
                             <option value="out-of-stock">Out of stock</option>
                         </select>
-                        <select value={lastPriceUpdateFilter} onChange={(event) => setLastPriceUpdateFilter(event.target.value)} className="px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium text-slate-600 outline-none cursor-pointer">
+                        <select value={lastPriceUpdateFilter} onChange={(event) => setLastPriceUpdateFilter(event.target.value)} className="w-full min-w-0 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-medium text-slate-600 outline-none cursor-pointer sm:w-auto">
                             <option value="">All price updates</option>
                             <option value="updated">Price updated</option>
                             <option value="not-updated">Never updated</option>
@@ -368,7 +368,7 @@ const AllProducts = () => {
                             const [nextSortBy, nextSortOrder] = event.target.value.split(":");
                             setSortBy(nextSortBy);
                             setSortOrder(nextSortOrder);
-                        }} className="px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium text-slate-600 outline-none cursor-pointer">
+                        }} className="col-span-2 w-full min-w-0 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-medium text-slate-600 outline-none cursor-pointer sm:col-span-1 sm:w-auto">
                             <option value="created_at:desc">Newest first</option>
                             <option value="name:asc">Name A–Z</option>
                             <option value="final_selling_price:asc">Price low-high</option>
@@ -376,7 +376,7 @@ const AllProducts = () => {
                             <option value="total_stock:asc">Stock low-high</option>
                             <option value="price_updated_at:desc">Recently price-updated</option>
                         </select>
-                       <div className="flex items-center gap-3">
+                       <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 sm:ml-auto sm:col-span-1 sm:justify-end">
                     <div className="flex bg-gray-100 p-1 rounded-xl border border-gray-200">
                         <button onClick={() => setViewMode("table")} className={`p-2 rounded-lg transition-all ${viewMode === "table" ? "bg-[#003B3B] text-white shadow-sm" : "text-gray-400 hover:text-slate-600"}`}>
                             <FiList size={17} />
@@ -402,7 +402,7 @@ const AllProducts = () => {
                     )}
                     <button
                         onClick={() => navigate("/admin/products/add")}
-                        className="flex items-center gap-2 bg-[#003B3B] hover:bg-[#008577] text-white px-5 py-3 rounded-xl font-bold text-sm transition-all shadow-lg shadow-[#003B3B]/20 active:scale-95"
+                        className="inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#003B3B] px-5 py-3 text-sm font-bold text-white shadow-lg shadow-[#003B3B]/20 transition-all hover:bg-[#008577] active:scale-95"
                     >
                         <FiPlus size={16} /> Add New Jewel
                     </button>
