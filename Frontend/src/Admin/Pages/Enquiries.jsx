@@ -534,16 +534,18 @@ const Enquiries = ({ isPopup = false, onClose, initialProduct = null, isPublicEn
       })}
     </section>
 
-    <section aria-label="Search and filter enquiries" className="flex flex-col gap-2.5 rounded-2xl border border-slate-100 bg-white p-3 shadow-sm lg:flex-row lg:items-center">
-      <label className="relative min-w-0 flex-1 lg:max-w-sm"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><span className="sr-only">Search enquiries</span><input value={search} onChange={(event) => { setPage(1); setSearch(event.target.value); }} placeholder="Search by name, phone, email, product..." className="min-h-9 w-full rounded-lg border border-slate-200 pl-9 pr-3 text-xs outline-none focus:border-[#008577]" /></label>
-      <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
-        <select aria-label="Filter by status" value={statusFilter} onChange={(event) => { setPage(1); setStatusFilter(event.target.value); }} className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-700"><option value="">All Status</option>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select>
-        <select aria-label="Filter by product" value={productFilter} onChange={(event) => { setPage(1); setProductFilter(event.target.value); }} className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs text-slate-700"><option value="">All Products</option>{categories.map((category) => <option key={category.catId || category.id || category.name} value={category.name}>{category.name}</option>)}</select>
-        <div role="group" aria-label="Enquiry view mode" className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-1">
-          <button type="button" onClick={() => setViewMode("table")} aria-label="Table mode" aria-pressed={viewMode === "table"} title="Table mode" className={`rounded-md p-1.5 transition ${viewMode === "table" ? "bg-white text-[#00796B] shadow-sm" : "text-slate-400 hover:text-slate-700"}`}><List size={16} /></button>
-          <button type="button" onClick={() => setViewMode("card")} aria-label="Card mode" aria-pressed={viewMode === "card"} title="Card mode" className={`rounded-md p-1.5 transition ${viewMode === "card" ? "bg-white text-[#00796B] shadow-sm" : "text-slate-400 hover:text-slate-700"}`}><LayoutGrid size={16} /></button>
+    <section aria-label="Search and filter enquiries" className="grid min-w-0 gap-2.5 rounded-2xl border border-slate-100 bg-white p-3 shadow-sm lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+      <label className="relative w-full min-w-0 lg:max-w-sm"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><span className="sr-only">Search enquiries</span><input value={search} onChange={(event) => { setPage(1); setSearch(event.target.value); }} placeholder="Search by name, phone, email, product..." className="min-h-9 w-full rounded-lg border border-slate-200 pl-9 pr-3 text-xs outline-none focus:border-[#008577]" /></label>
+      <div className="grid min-w-0 grid-cols-2 gap-2 lg:flex lg:items-center lg:justify-end">
+        <select aria-label="Filter by status" value={statusFilter} onChange={(event) => { setPage(1); setStatusFilter(event.target.value); }} className="min-h-9 w-full min-w-0 truncate rounded-lg border border-slate-200 px-3 text-xs text-slate-700 lg:w-auto"><option value="">All Status</option>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select>
+        <select aria-label="Filter by product" value={productFilter} onChange={(event) => { setPage(1); setProductFilter(event.target.value); }} className="min-h-9 w-full min-w-0 truncate rounded-lg border border-slate-200 px-3 text-xs text-slate-700 lg:w-auto"><option value="">All Products</option>{categories.map((category) => <option key={category.catId || category.id || category.name} value={category.name}>{category.name}</option>)}</select>
+        <div role="group" aria-label="Enquiry view mode" className="col-span-2 flex w-full items-center justify-between gap-2 lg:col-span-1 lg:w-auto lg:justify-end">
+          <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-1">
+            <button type="button" onClick={() => setViewMode("table")} aria-label="Table mode" aria-pressed={viewMode === "table"} title="Table mode" className={`rounded-md p-1.5 transition ${viewMode === "table" ? "bg-white text-[#00796B] shadow-sm" : "text-slate-400 hover:text-slate-700"}`}><List size={16} /></button>
+            <button type="button" onClick={() => setViewMode("card")} aria-label="Card mode" aria-pressed={viewMode === "card"} title="Card mode" className={`rounded-md p-1.5 transition ${viewMode === "card" ? "bg-white text-[#00796B] shadow-sm" : "text-slate-400 hover:text-slate-700"}`}><LayoutGrid size={16} /></button>
+          </div>
+          <Link to="/admin/enquiries/new" className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#00796B] px-3 py-2 text-xs font-bold text-white"><Plus size={15} />Add Enquiry</Link>
         </div>
-        <Link to="/admin/enquiries/new" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#00796B] px-3 py-2 text-xs font-bold text-white"><Plus size={15} />Add Enquiry</Link>
       </div>
     </section>
 
