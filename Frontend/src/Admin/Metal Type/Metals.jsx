@@ -220,8 +220,8 @@ const Metals = () => {
         ]}
       />
 
-      <div className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm xl:flex-row xl:items-center xl:justify-between">
-        <div className="relative w-full sm:max-w-md">
+      <div className="grid grid-cols-2 items-center gap-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm sm:p-4 xl:flex xl:flex-wrap xl:justify-between">
+        <div className="relative col-span-2 w-full min-w-0 xl:col-span-1 xl:max-w-md xl:flex-1">
           <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             type="search"
@@ -231,20 +231,19 @@ const Metals = () => {
             className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2.5 pl-10 pr-4 text-sm text-slate-700 outline-none transition focus:border-amber-400 focus:ring-2 focus:ring-amber-100"
           />
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="relative">
+          <label className="relative w-full min-w-0 xl:w-auto">
             <span className="sr-only">Filter by status</span>
             <select
               value={statusFilter}
               onChange={(event) => setStatusFilter(event.target.value)}
-              className="appearance-none rounded-xl border border-gray-200 bg-white py-2.5 pl-4 pr-10 text-sm font-semibold text-slate-600 outline-none transition focus:border-amber-400"
+              className="w-full appearance-none rounded-xl border border-gray-200 bg-white py-2.5 pl-4 pr-10 text-sm font-semibold text-slate-600 outline-none transition focus:border-amber-400 xl:w-auto"
             >
               <option value="All">All Statuses</option>
               <option value="Active">Active</option>
               <option value="Inactive">Inactive</option>
             </select>
           </label>
-          <div className="flex items-center rounded-xl border border-gray-200 bg-white p-1 shadow-sm">
+          <div className="flex justify-self-end items-center rounded-xl border border-gray-200 bg-white p-1 shadow-sm xl:justify-self-auto">
             <button
               type="button"
               onClick={() => setViewMode("table")}
@@ -267,11 +266,10 @@ const Metals = () => {
           <button
             type="button"
             onClick={openAddModal}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#003B3B] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#008577]"
+            className="col-span-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#003B3B] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#008577] xl:col-span-1 xl:w-auto"
           >
             <FiPlus size={18} /> Add Metal
           </button>
-        </div>
       </div>
 
       {viewMode === "table" ? (
