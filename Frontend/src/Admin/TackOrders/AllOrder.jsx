@@ -424,8 +424,8 @@ export default function AllTackOrders() {
           ))}
         </div>
 
-        <section aria-label="Search and filter take orders" className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
-          <label className="relative min-w-[220px] flex-1 sm:max-w-[480px]">
+        <section aria-label="Search and filter take orders" className="mb-4 grid min-w-0 gap-2.5 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+          <label className="relative w-full min-w-0 lg:max-w-[480px]">
             <FiSearch aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="search"
@@ -436,54 +436,57 @@ export default function AllTackOrders() {
               className="h-[52px] w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-11 pr-4 text-sm text-slate-700 outline-none placeholder:text-slate-400 focus:border-[#00695C] focus:ring-2 focus:ring-emerald-100"
             />
           </label>
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+          <div className="grid min-w-0 grid-cols-2 gap-2 lg:flex lg:items-center lg:justify-end">
             <DateRangeFilter
               onApply={setDateRange}
               initialPreset="today"
               showActiveRangeDetails={false}
-              controlClassName="min-h-[52px] min-w-[170px] px-4"
+              className="w-full min-w-0 lg:w-auto"
+              controlClassName="h-[52px] w-full min-w-0 px-3 text-xs sm:text-sm lg:min-w-[170px] lg:w-auto lg:px-4"
             />
             <CustomSelect
               value={orderStatusFilter}
               onChange={(event) => setOrderStatusFilter(event.target.value)}
               aria-label="Filter take orders by order status"
-              className="h-[52px] min-w-[170px] rounded-xl border border-slate-200 bg-slate-50/70 px-4 text-sm font-semibold text-slate-600 outline-none focus:border-[#00695C] focus:ring-2 focus:ring-emerald-100"
+              className="h-[52px] w-full min-w-0 truncate rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs font-semibold text-slate-600 outline-none focus:border-[#00695C] focus:ring-2 focus:ring-emerald-100 sm:px-4 sm:text-sm lg:w-auto lg:min-w-[170px]"
             >
               <option value="ALL">All Order Statuses</option>
               {ORDER_STATUS_FILTERS.map((status) => (
                 <option key={status} value={status}>{status}</option>
               ))}
             </CustomSelect>
-            <CustomSelect
-              value={paymentFilter}
-              onChange={(event) => setPaymentFilter(event.target.value)}
-              aria-label="Filter take orders by payment status"
-              className="h-[52px] min-w-[170px] rounded-xl border border-slate-200 bg-slate-50/70 px-4 text-sm font-semibold text-slate-600 outline-none focus:border-[#00695C] focus:ring-2 focus:ring-emerald-100"
-            >
-              <option value="ALL">All Payment Statuses</option>
-              <option value="PAID">Paid</option>
-              <option value="PARTIAL">Partially Paid</option>
-              <option value="UNPAID">Unpaid</option>
-            </CustomSelect>
-            <div role="group" aria-label="Take order view" className="flex h-[52px] items-center rounded-xl bg-slate-100 p-1">
-              <button
-                type="button"
-                onClick={() => setViewMode("list")}
-                aria-label="Show take orders as a list"
-                aria-pressed={viewMode === "list"}
-                className={`flex h-10 w-10 items-center justify-center rounded-lg transition ${viewMode === "list" ? "bg-[#004D40] text-white shadow-sm" : "text-slate-500 hover:bg-white"}`}
+            <div className="col-span-2 flex min-w-0 items-center justify-between gap-2 lg:col-span-1 lg:justify-end">
+              <CustomSelect
+                value={paymentFilter}
+                onChange={(event) => setPaymentFilter(event.target.value)}
+                aria-label="Filter take orders by payment status"
+                className="h-[52px] w-full min-w-0 flex-1 truncate rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-xs font-semibold text-slate-600 outline-none focus:border-[#00695C] focus:ring-2 focus:ring-emerald-100 sm:px-4 sm:text-sm lg:w-auto lg:flex-none lg:min-w-[170px]"
               >
-                <FiList size={19} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("grid")}
-                aria-label="Show take orders as cards"
-                aria-pressed={viewMode === "grid"}
-                className={`flex h-10 w-10 items-center justify-center rounded-lg transition ${viewMode === "grid" ? "bg-[#004D40] text-white shadow-sm" : "text-slate-500 hover:bg-white"}`}
-              >
-                <FiGrid size={18} />
-              </button>
+                <option value="ALL">All Payment Statuses</option>
+                <option value="PAID">Paid</option>
+                <option value="PARTIAL">Partially Paid</option>
+                <option value="UNPAID">Unpaid</option>
+              </CustomSelect>
+              <div role="group" aria-label="Take order view" className="flex h-[52px] shrink-0 items-center rounded-xl bg-slate-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => setViewMode("list")}
+                  aria-label="Show take orders as a list"
+                  aria-pressed={viewMode === "list"}
+                  className={`flex h-10 w-10 items-center justify-center rounded-lg transition ${viewMode === "list" ? "bg-[#004D40] text-white shadow-sm" : "text-slate-500 hover:bg-white"}`}
+                >
+                  <FiList size={19} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("grid")}
+                  aria-label="Show take orders as cards"
+                  aria-pressed={viewMode === "grid"}
+                  className={`flex h-10 w-10 items-center justify-center rounded-lg transition ${viewMode === "grid" ? "bg-[#004D40] text-white shadow-sm" : "text-slate-500 hover:bg-white"}`}
+                >
+                  <FiGrid size={18} />
+                </button>
+              </div>
             </div>
           </div>
         </section>
