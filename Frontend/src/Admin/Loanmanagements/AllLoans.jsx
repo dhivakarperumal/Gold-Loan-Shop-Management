@@ -357,9 +357,9 @@ export default function AllLoans() {
         </section>
       )}
 
-      <section aria-label="Loan list controls" className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_2px_10px_rgba(15,23,42,0.04)] sm:flex-row sm:items-center sm:justify-between sm:p-4 xl:flex-nowrap">
+      <section aria-label="Loan list controls" className="grid grid-cols-2 items-center gap-2 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-[0_2px_10px_rgba(15,23,42,0.04)] sm:flex sm:flex-wrap sm:gap-3 sm:p-4 xl:flex-nowrap">
        
-        <label className="relative min-w-0 sm:w-1/4 sm:min-w-[200px] sm:flex-none xl:w-[240px] xl:flex-none">
+        <label className="relative col-span-2 min-w-0 w-full sm:col-span-1 sm:w-1/4 sm:min-w-[200px] sm:flex-none xl:w-[240px] xl:flex-none">
           <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
           <span className="sr-only">Search loans</span>
           <input type="search" placeholder="Search loans by number, customer..." value={searchTerm} onChange={(event) => { setSearchTerm(event.target.value); setCurrentPage(1); }}
@@ -367,19 +367,23 @@ export default function AllLoans() {
         </label>
 
         
-        <div className="flex flex-wrap items-center justify-between gap-2 sm:ml-auto sm:justify-start sm:gap-3 xl:ml-0 xl:flex-nowrap xl:gap-2">
-          <div className="shrink-0"> <DateRangeFilter compact onApply={(range) => { setCurrentPage(1); setDateRange(range); }} /></div>
+        <DateRangeFilter
+          onApply={(range) => { setCurrentPage(1); setDateRange(range); }}
+          showActiveRangeDetails={false}
+          className="w-full min-w-0 sm:w-auto"
+          controlClassName="w-full min-w-0 sm:w-auto"
+        />
           <select aria-label="Filter loans by status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setCurrentPage(1); }}
-            className="w-[190px] min-w-[142px] shrink-0 rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 text-sm font-semibold text-slate-600 outline-none transition hover:border-slate-300 focus:border-[#008577] focus:ring-4 focus:ring-emerald-700/10">
+            className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-3 text-sm font-semibold text-slate-600 outline-none transition hover:border-slate-300 focus:border-[#008577] focus:ring-4 focus:ring-emerald-700/10 sm:w-[190px] sm:min-w-[142px] sm:shrink-0 sm:px-4">
             <option value="All">Select Status</option>
             {["Active", "Suspended", "Awaiting Gold Release", "Inactive", "Completed", "Pending"].map((status) => <option key={status} value={status}>{status}</option>)}
           </select>
+        <div className="col-span-2 flex justify-end sm:ml-auto sm:col-span-1">
           <div className="flex rounded-xl border border-slate-200 bg-slate-100/80 p-1">
             <button type="button" onClick={() => setViewMode("table")} aria-label="List view" aria-pressed={viewMode === "table"} className={`rounded-lg p-2.5 transition-all ${viewMode === "table" ? "bg-[#064A41] text-white shadow-sm" : "text-slate-400 hover:text-slate-700"}`}><FiList size={17} /></button>
             <button type="button" onClick={() => setViewMode("grid")} aria-label="Card view" aria-pressed={viewMode === "grid"} className={`rounded-lg p-2.5 transition-all ${viewMode === "grid" ? "bg-[#064A41] text-white shadow-sm" : "text-slate-400 hover:text-slate-700"}`}><FiGrid size={17} /></button>
           </div>
         </div>
-         
 
       </section>
 
