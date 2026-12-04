@@ -95,6 +95,70 @@ const INDIAN_STATES_AND_UTS = [
   "Puducherry"
 ];
 
+function OrderProgress({ activeStep }) {
+  const steps = [
+    { id: "products", label: "Products" },
+    { id: "summary", label: "Summary" },
+    { id: "details", label: "Customer" }
+  ];
+  const activeIndex = steps.findIndex((step) => step.id === activeStep);
+  const desktopActiveStep = activeStep === "products" ? "products" : "details";
+
+  return (
+    <>
+      <ol aria-label="Order progress" className="hidden items-center gap-2 xl:flex">
+        <li
+          aria-current={desktopActiveStep === "products" ? "step" : undefined}
+          className={`flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold ${
+            desktopActiveStep === "products" ? "bg-emerald-50 text-emerald-800" : "bg-slate-50 text-slate-500"
+          }`}
+        >
+          <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[10px] text-white ${
+            desktopActiveStep === "products" ? "bg-[#087768]" : "bg-slate-400"
+          }`}>1</span>
+          <span>Products</span>
+        </li>
+        <li aria-hidden="true" className="h-px w-5 bg-slate-200" />
+        <li
+          aria-current={desktopActiveStep === "details" ? "step" : undefined}
+          className={`flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold ${
+            desktopActiveStep === "details" ? "bg-amber-50 text-amber-900" : "bg-slate-50 text-slate-500"
+          }`}
+        >
+          <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[10px] text-white ${
+            desktopActiveStep === "details" ? "bg-amber-500" : "bg-slate-400"
+          }`}>2</span>
+          <span>Customer</span>
+        </li>
+      </ol>
+      <ol aria-label="Order progress" className="flex w-full items-center gap-1 xl:hidden">
+        {steps.map((step, index) => {
+          const isActive = index === activeIndex;
+          const isComplete = index < activeIndex;
+          return (
+            <li
+              key={step.id}
+              aria-current={isActive ? "step" : undefined}
+              className={`flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg px-1.5 py-2 text-[10px] font-bold ${
+                isActive
+                  ? "bg-emerald-50 text-emerald-800"
+                  : isComplete
+                    ? "bg-teal-50 text-teal-800"
+                    : "bg-slate-50 text-slate-500"
+              }`}
+            >
+              <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] text-white ${
+                isActive ? "bg-[#087768]" : isComplete ? "bg-teal-600" : "bg-slate-300"
+              }`}>{index + 1}</span>
+              <span className="truncate">{step.label}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </>
+  );
+}
+
 function OrderSummary({
   cart,
   removeFromCart,
@@ -113,7 +177,9 @@ function OrderSummary({
   allowAdvanceEdit = true,
   submitting = false,
   onNext,
-  orderStep
+  orderStep,
+  showAction = true,
+  className = ""
 }) {
   const itemCount = cart.reduce((total, item) => total + Number(item.quantity || 0), 0);
   const hasInvalidNetWeight = cart.some((item) => item.netWeightError);
@@ -129,7 +195,7 @@ function OrderSummary({
   const balanceDue = total - advance;
 
   return (
-    <aside className="mb-4 flex min-h-0 flex-col rounded-2xl border border-emerald-900/10 bg-gradient-to-br from-[#073f38] via-[#064a40] to-[#14534a] p-3 text-white shadow-[0_18px_50px_rgba(5,59,48,0.2)] sm:p-5 xl:mb-0 xl:min-h-0">
+    <aside className={`mb-4 flex min-h-0 flex-col rounded-2xl border border-emerald-900/10 bg-gradient-to-br from-[#073f38] via-[#064a40] to-[#14534a] p-3 text-white shadow-[0_18px_50px_rgba(5,59,48,0.2)] sm:p-5 xl:mb-0 xl:min-h-0 ${className}`}>
       <div className="mb-4 flex shrink-0 items-center justify-between gap-3 border-b border-white/10 pb-4">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 text-amber-200">
@@ -239,7 +305,7 @@ function OrderSummary({
       </div>
 
       <div className="mt-4 shrink-0 space-y-2 border-t border-white/15 pt-4">
-        {orderStep === "details" && (
+        {orderStep !== "products" && (
           <>
             <div className="flex justify-between text-sm">
               <span className="text-white/65">Subtotal</span>
@@ -346,28 +412,30 @@ function OrderSummary({
           </>
         )}
 
-        {orderStep === "products" ? (
-          <button
-            type="button"
-            onClick={onNext}
-            disabled={cart.length === 0 || hasInvalidNetWeight}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#14534a] px-4 py-3 text-sm font-extrabold text-white shadow-lg shadow-emerald-950/20 transition hover:bg-[#0f4039] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Next Details
-            <FiArrowLeft className="rotate-180" aria-hidden="true" />
-          </button>
-        ) : (
-          <button
-            type="submit"
-            form="tack-order-form"
-            disabled={submitting || cart.length === 0 || hasInvalidNetWeight || !validGstRate}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#087768] to-[#064a40] px-4 py-3 text-sm font-extrabold text-white shadow-lg shadow-emerald-950/20 transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {submitting
-              ? (allowAdvanceEdit ? "Adding Take Order..." : "Updating Take Order...")
-              : (allowAdvanceEdit ? "Add Take Order" : "Update Take Order")}
-            {!submitting && <FiPlus aria-hidden="true" />}
-          </button>
+        {showAction && (
+          orderStep !== "details" ? (
+            <button
+              type="button"
+              onClick={onNext}
+              disabled={cart.length === 0 || hasInvalidNetWeight}
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-[#14534a] px-4 py-3 text-sm font-extrabold text-white shadow-lg shadow-emerald-950/20 transition hover:bg-[#0f4039] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {orderStep === "summary" ? "Next Customer Details" : "Next Details"}
+              <FiArrowLeft className="rotate-180" aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              form="tack-order-form"
+              disabled={submitting || cart.length === 0 || hasInvalidNetWeight || !validGstRate}
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#087768] to-[#064a40] px-4 py-3 text-sm font-extrabold text-white shadow-lg shadow-emerald-950/20 transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {submitting
+                ? (allowAdvanceEdit ? "Adding Take Order..." : "Updating Take Order...")
+                : (allowAdvanceEdit ? "Add Take Order" : "Update Take Order")}
+              {!submitting && <FiPlus aria-hidden="true" />}
+            </button>
+          )
         )}
       </div>
     </aside>
@@ -713,8 +781,9 @@ const TackOrders = () => {
   };
 
   return (
-    <section className="mt-0 flex h-[90vh] min-h-0 flex-col bg-gradient-to-br from-[#f1f7f3] via-[#f7f7f2] to-[#fbf2e5] px-2 pt-3 pb-2 sm:px-4 sm:pt-4">
+    <section className="mt-0 flex h-[90vh] min-h-0 flex-col bg-gradient-to-br from-[#f1f7f3] via-[#f7f7f2] to-[#fbf2e5] px-2 pt-3 pb-24 sm:px-4 sm:pt-4 xl:pb-2">
       {orderStep === "products" ? (
+      <>
       <div className="grid gap-4 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-stretch">
         <main className="flex min-w-0 flex-col xl:min-h-0">
           <div className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/80 bg-white/90 p-4 shadow-[0_8px_24px_rgba(26,67,55,0.07)] backdrop-blur sm:px-5">
@@ -728,19 +797,9 @@ const TackOrders = () => {
                 <p className="truncate text-xs text-slate-500">{productCountLabel}</p>
               </div>
             </div>
-            <ol aria-label="Order progress" className="flex items-center gap-2">
-              <li aria-current="step" className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#087768] text-[10px] text-white">1</span>
-                <span className="hidden sm:inline">Products</span>
-              </li>
-              <li aria-hidden="true" className="h-px w-5 bg-slate-200" />
-              <li className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-200 text-[10px] text-slate-600">2</span>
-                <span className="hidden sm:inline">Customer</span>
-              </li>
-            </ol>
+            <OrderProgress activeStep="products" />
           </div>
-          <div className="xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:pr-1">
+          <div className="pb-24 xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:pr-1 xl:pb-0">
             <section aria-label="Search and filter products" className="mb-3 grid gap-2 rounded-xl border border-slate-200/80 bg-white/90 p-3 shadow-sm sm:grid-cols-[minmax(0,1fr)_minmax(130px,160px)_minmax(130px,160px)_auto]">
               <label className="relative min-w-0">
                 <FiSearch aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -912,7 +971,6 @@ const TackOrders = () => {
         </div>
             )}
           </div>
-
         </main>
 
         <OrderSummary
@@ -933,14 +991,79 @@ const TackOrders = () => {
           allowAdvanceEdit={!editingOrderId}
           orderStep={orderStep}
           onNext={() => setOrderStep("details")}
+          className="hidden xl:flex"
         />
+      </div>
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 p-3 shadow-[0_-8px_24px_rgba(26,67,55,0.12)] backdrop-blur xl:hidden">
+        <button
+          type="button"
+          onClick={() => setOrderStep("summary")}
+          disabled={cart.length === 0 || pricedCart.some((item) => item.netWeightError)}
+          className="mx-auto flex w-full max-w-2xl items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#087768] to-[#064a40] px-4 py-3 text-sm font-extrabold text-white shadow-lg shadow-emerald-950/20 transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Next: Order Summary
+          <FiArrowLeft className="rotate-180" aria-hidden="true" />
+        </button>
+      </div>
+      </>
+      ) : orderStep === "summary" ? (
+      <div className="mx-auto w-full max-w-2xl space-y-4 pb-24 xl:pb-0">
+        <header className="rounded-2xl border border-white/80 bg-white/90 p-4 shadow-[0_8px_24px_rgba(26,67,55,0.07)] backdrop-blur sm:p-5">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#087768]">Step 2 · Review order</p>
+              <h1 className="truncate text-lg font-black tracking-tight text-slate-900">Order Summary</h1>
+              <p className="text-xs text-slate-500">Review items and totals before entering customer details.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOrderStep("products")}
+              className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-[#087768]"
+            >
+              <FiArrowLeft aria-hidden="true" />
+              Products
+            </button>
+          </div>
+          <OrderProgress activeStep="summary" />
+        </header>
+        <OrderSummary
+          cart={pricedCart}
+          removeFromCart={removeFromCart}
+          updateCartQuantity={updateCartQuantity}
+          onNetWeightChange={handleNetWeightChange}
+          gstIncluded={gstIncluded}
+          gstRate={gstRate}
+          setGstIncluded={setGstIncluded}
+          setGstRate={setGstRate}
+          discountType={discountType}
+          setDiscountType={setDiscountType}
+          discountValue={discountValue}
+          setDiscountValue={setDiscountValue}
+          advanceAmount={advanceAmount}
+          setAdvanceAmount={setAdvanceAmount}
+          allowAdvanceEdit={!editingOrderId}
+          orderStep={orderStep}
+          onNext={() => setOrderStep("details")}
+          showAction={false}
+        />
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 p-3 shadow-[0_-8px_24px_rgba(26,67,55,0.12)] backdrop-blur xl:hidden">
+          <button
+            type="button"
+            onClick={() => setOrderStep("details")}
+            disabled={cart.length === 0 || pricedCart.some((item) => item.netWeightError)}
+            className="mx-auto flex w-full max-w-2xl items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#087768] to-[#064a40] px-4 py-3 text-sm font-extrabold text-white shadow-lg shadow-emerald-950/20 transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Next: Customer Details
+            <FiArrowLeft className="rotate-180" aria-hidden="true" />
+          </button>
+        </div>
       </div>
       ) : (
         <div className="grid gap-4 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start">
           <form
             id="tack-order-form"
             onSubmit={handleSubmitTackOrder}
-            className="mx-auto w-full max-w-4xl self-start rounded-3xl border border-emerald-900/10 bg-gradient-to-br from-white via-white to-[#fffaf1] p-5 shadow-[0_20px_60px_rgba(18,54,45,0.08)] ring-1 ring-white/80 sm:p-8"
+            className="mx-auto w-full max-w-4xl self-start rounded-3xl border border-emerald-900/10 bg-gradient-to-br from-white via-white to-[#fffaf1] p-5 pb-24 shadow-[0_20px_60px_rgba(18,54,45,0.08)] ring-1 ring-white/80 sm:p-8 sm:pb-24 xl:pb-8"
           >
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-5">
               <div className="flex min-w-0 items-center gap-3">
@@ -948,30 +1071,34 @@ const TackOrders = () => {
                   <FiUser aria-hidden="true" size={20} />
                 </span>
                 <div>
-                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#087768]">Step 2 · Customer</p>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#087768]">
+                    <span className="xl:hidden">Step 3 · Customer</span>
+                    <span className="hidden xl:inline">Step 2 · Customer</span>
+                  </p>
                   <h2 className="mt-0.5 text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">{editingOrderId ? "Edit customer & delivery details" : "Customer & delivery details"}</h2>
                   <p className="mt-1 text-sm text-slate-500">Add the customer information to complete this shop order.</p>
                 </div>
               </div>
               <button
                 type="button"
+                onClick={() => setOrderStep("summary")}
+                className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-[#087768] xl:hidden"
+              >
+                <FiArrowLeft aria-hidden="true" />
+                Back to Summary
+              </button>
+              <button
+                type="button"
                 onClick={() => setOrderStep("products")}
-                className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-[#087768]"
+                className="hidden shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-[#087768] xl:inline-flex"
               >
                 <FiArrowLeft aria-hidden="true" />
                 Back to Items
               </button>
             </div>
-            <ol aria-label="Order progress" className="mb-6 grid grid-cols-2 gap-2">
-              <li className="flex items-center gap-2 rounded-xl bg-emerald-50/80 px-3 py-2.5 text-xs font-bold text-emerald-800">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-700 text-[10px] text-white">1</span>
-                Items selected
-              </li>
-              <li aria-current="step" className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2.5 text-xs font-bold text-amber-900">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-500 text-[10px] text-white">2</span>
-                Customer details
-              </li>
-            </ol>
+            <div className="mb-6">
+              <OrderProgress activeStep="details" />
+            </div>
             <label className="mb-4 block text-sm font-semibold text-slate-700">
               Saved customer (optional)
               <CustomSelect
@@ -1085,6 +1212,19 @@ const TackOrders = () => {
                 />
               </label>
             </div>
+            <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 p-3 shadow-[0_-8px_24px_rgba(26,67,55,0.12)] backdrop-blur xl:hidden">
+              <button
+                type="submit"
+                form="tack-order-form"
+                disabled={submitting || cart.length === 0 || pricedCart.some((item) => item.netWeightError) || !isValidGstRate(gstRate)}
+                className="mx-auto flex w-full max-w-2xl items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#087768] to-[#064a40] px-4 py-3 text-sm font-extrabold text-white shadow-lg shadow-emerald-950/20 transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {submitting
+                  ? (editingOrderId ? "Updating Take Order..." : "Adding Take Order...")
+                  : (editingOrderId ? "Update Take Order" : "Add Take Order")}
+                {!submitting && <FiPlus aria-hidden="true" />}
+              </button>
+            </div>
           </form>
 
           <OrderSummary
@@ -1106,6 +1246,7 @@ const TackOrders = () => {
             submitting={submitting}
             orderStep={orderStep}
             onNext={() => setOrderStep("details")}
+            className="hidden xl:flex"
           />
         </div>
       )}
