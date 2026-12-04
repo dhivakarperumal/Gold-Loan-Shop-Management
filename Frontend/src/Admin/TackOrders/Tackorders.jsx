@@ -801,7 +801,7 @@ const TackOrders = () => {
           </button>
         </div>
       ) : loading ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-5">
           {Array.from({ length: 6 }, (_, index) => (
             <div key={index} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
               <div className="aspect-[4/3] animate-pulse bg-slate-100 xl:aspect-[8/5]" />
@@ -814,7 +814,7 @@ const TackOrders = () => {
           ))}
         </div>
       ) : filteredProducts.length ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-5">
           {filteredProducts.map((product) => {
             const imageUrl = getProductImageUrl(product);
             const isActive = product.status === "Active";
@@ -856,9 +856,9 @@ const TackOrders = () => {
                         Product ID: {product.product_code || product.id}
                       </p>
                     </div>
-                    <div className="shrink-0 text-right">
+                    <div className="min-w-0 shrink text-right">
                       <p className="text-[9px] font-medium text-slate-500">Price</p>
-                      <p className="text-xs font-extrabold text-[#14534a]">{formatCurrency(price)}</p>
+                      <p className="truncate text-[11px] font-extrabold text-[#14534a] sm:text-xs">{formatCurrency(price)}</p>
                     </div>
                   </div>
 
