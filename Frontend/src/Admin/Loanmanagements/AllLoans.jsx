@@ -6,7 +6,7 @@ import api from "../../api";
 import { printLoanAgreement } from "./loanPrint";
 import DateRangeFilter from "../Components/DateRangeFilter";
 import StatCardGrid from "../Components/StatCardGrid";
-import { isLoanReviewDue } from "./loanPolicy";
+import { isLoanOverdue as isOverdueActiveLoan, isLoanReviewDue } from "./loanPolicy";
 import { formatCurrency } from "../../utils/currency";
 import useAdminCachedList, { invalidateAdminListCache } from "../useAdminCachedList";
 import LoanStickerPrintModal from "./LoanStickerPrintModal";
@@ -26,21 +26,6 @@ const dateText = (value) => {
     : new Date(value);
   return Number.isNaN(date.valueOf()) ? "—" : date.toLocaleDateString("en-IN");
 };
-
-function overdueDays(loan, today) {
-  const [year, month, day] = String(loan.maturity_date || "").slice(0, 10).split("-").map(Number);
-  if (!year || !month || !day) return 0;
-  const gracePeriod = Math.max(0, Number(loan.grace_period_days) || 0);
-  const dueDate = new Date(Date.UTC(year, month - 1, day + gracePeriod));
-  return Math.max(0, Math.floor((today.getTime() - dueDate.getTime()) / 86400000));
-}
-
-function isOverdueActiveLoan(loan, today) {
-  return ["active", "suspended"].includes(String(loan.loan_status || "").toLowerCase())
-    && loan.release_status !== "Released"
-    && Number(loan.outstanding_principal ?? loan.principal_amount) > 0
-    && overdueDays(loan, today) > 0;
-}
 
 function displayStatus(loan) {
   if (loan.release_status === "Released") return "Completed";

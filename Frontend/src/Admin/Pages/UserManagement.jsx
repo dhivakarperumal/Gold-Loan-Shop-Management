@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   FileText,
   Gem,
+  Eye,
   LayoutGrid,
   List,
   RefreshCw,
@@ -70,11 +71,31 @@ function getUniqueCustomers(lists) {
 
       const sourceRecords = customer.sources[source] || (customer.sources[source] = {
         count: 0,
-        status: new Set(),
+        status: [],
+        records: [],
+        customerIds: [],
+        totalAmount: 0,
+        paidAmount: 0,
+        balanceDue: 0,
+        completedCount: 0,
+        paidCount: 0,
         to: record.to
       });
       sourceRecords.count += 1;
-      if (record.status) sourceRecords.status.add(record.status);
+      if (source === "loans" && record.id != null && !sourceRecords.customerIds.includes(record.id)) {
+        sourceRecords.customerIds.push(record.id);
+      }
+      if (record.status && !sourceRecords.status.includes(record.status)) {
+        sourceRecords.status.push(record.status);
+      }
+      if (record.record) sourceRecords.records.push(record.record);
+      if (source === "orders" || source === "bills") {
+        sourceRecords.totalAmount += Number(record.totalAmount) || 0;
+        sourceRecords.paidAmount += Number(record.paidAmount) || 0;
+        sourceRecords.balanceDue += Number(record.balanceDue) || 0;
+        if (record.isCompleted) sourceRecords.completedCount += 1;
+        if (record.isPaid) sourceRecords.paidCount += 1;
+      }
 
       identityKeys.forEach((key) => identityIndex.set(key, customer));
     });
@@ -146,13 +167,34 @@ function normalizeLoans(data) {
 function normalizeOrders(data) {
   return getRecords(data, "Take orders").map((order) => {
     const customer = parseObject(order.customer, `Take order ${order.order_no || `#${order.id}`}`);
+    const totalAmount = Math.max(0, Number(order.total_amount) || 0);
+    const hasBalanceDue = order.balance_due != null && order.balance_due !== "" && Number.isFinite(Number(order.balance_due));
+    const hasPaidAmount = order.paid_amount != null && order.paid_amount !== "" && Number.isFinite(Number(order.paid_amount));
+    const hasAdvanceAmount = order.advance_amount != null && order.advance_amount !== "" && Number.isFinite(Number(order.advance_amount));
+    const paidAmount = hasPaidAmount
+      ? Math.max(0, Number(order.paid_amount))
+      : hasAdvanceAmount
+        ? Math.max(0, Number(order.advance_amount))
+        : hasBalanceDue
+          ? Math.max(0, totalAmount - Number(order.balance_due))
+          : 0;
+    const balanceDue = hasBalanceDue
+      ? Math.max(0, Number(order.balance_due))
+      : Math.max(0, totalAmount - paidAmount);
+    const status = order.order_status === "Bill Completed"
+      ? "Completed"
+      : order.order_status || "Order Placed";
     return {
       id: order.id,
       name: customer.name || "Customer",
       phone: customer.phone || "",
       email: customer.email || "",
       record: order.order_no || `Order #${order.id ?? "—"}`,
-      status: order.order_status || "Order Placed",
+      status,
+      totalAmount,
+      paidAmount,
+      balanceDue,
+      isCompleted: status === "Completed",
       date: order.created_at,
       to: order.id ? `/admin/tackAllOrders/${order.id}` : "/admin/tackAllOrders"
     };
@@ -163,15 +205,11 @@ function normalizeBills(data) {
   return getRecords(data, "Billing").flatMap((bill) => {
     const customers = parseCustomers(bill.customers);
     const billCustomers = customers.length ? customers : [{ name: "Guest Customer" }];
-    const total = Number(bill.total_amount);
-    const paid = Number(bill.paid_amount);
-    const balance = Number.isFinite(Number(bill.balance_due))
-      ? Number(bill.balance_due)
-      : Number.isFinite(total) && Number.isFinite(paid)
-        ? total - paid
-        : null;
+    const totalAmount = Math.max(0, Number(bill.total_amount) || 0);
+    const paidAmount = Math.max(0, Math.min(Number(bill.paid_amount) || 0, totalAmount));
+    const balanceDue = Math.max(0, totalAmount - paidAmount);
     const paymentStatus = bill.payment_status
-      || (balance == null ? "Payment status unavailable" : balance <= 0 ? "Paid" : paid > 0 ? "Partially Paid" : "Unpaid");
+      || (balanceDue <= 0 ? "Paid" : paidAmount > 0 ? "Partially Paid" : "Unpaid");
 
     return billCustomers.map((customer, index) => ({
       id: `${bill.id ?? bill.invoice_no ?? "bill"}-${index}`,
@@ -180,6 +218,10 @@ function normalizeBills(data) {
       email: customer.email || "",
       record: bill.invoice_no || `Bill #${bill.id ?? "—"}`,
       status: paymentStatus,
+      totalAmount,
+      paidAmount,
+      balanceDue,
+      isPaid: balanceDue <= 0,
       date: bill.created_at,
       to: "/admin/billings"
     }));
@@ -397,7 +439,7 @@ export default function UserManagement() {
                     <td className="px-5 py-4">
                       <div className="flex flex-wrap gap-1.5">
                         {Object.entries(customer.sources).flatMap(([source, details]) => (
-                          [...details.status].map((status) => (
+                          details.status.map((status) => (
                             <span key={`${source}-${status}`} className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
                               {status}
                             </span>
@@ -446,7 +488,7 @@ export default function UserManagement() {
                 </div>
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {Object.entries(customer.sources).flatMap(([source, details]) => (
-                    [...details.status].map((status) => (
+                    details.status.map((status) => (
                       <span key={`${source}-${status}`} className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
                         {status}
                       </span>
@@ -473,6 +515,16 @@ export default function UserManagement() {
 function CustomerLinks({ customer }) {
   return (
     <div className="flex flex-wrap justify-end gap-1">
+      <Link
+        to="/admin/users/management/details"
+        state={{ customer }}
+        aria-label={`View details for ${customer.name}`}
+        title="View customer details"
+        className="inline-flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-bold text-[#087768] transition hover:bg-emerald-50"
+      >
+        <Eye size={16} aria-hidden="true" />
+        View
+      </Link>
       {Object.entries(customer.sources).map(([source, details]) => (
         <Link
           key={source}
