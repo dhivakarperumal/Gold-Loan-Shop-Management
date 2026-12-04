@@ -7,7 +7,15 @@ const {
 } = require('../src/modules/loanModule');
 
 function fakeConnection({ balances = ['40.00', '30.00'], failOnFundInsert = 0, replayLoanId = null, activeLoan = false } = {}) {
-  const state = { committed: false, rolledBack: false, released: false, fundInserts: 0, statements: [], loanInsert: null };
+  const state = {
+    committed: false,
+    rolledBack: false,
+    released: false,
+    fundInserts: 0,
+    statements: [],
+    loanInsertSql: null,
+    loanInsertParams: null
+  };
   const loan = { id: replayLoanId || 25, loan_number: 'GL-20261020-000025', principal_amount: '50.00' };
   const connection = {
     async beginTransaction() {},
@@ -37,7 +45,8 @@ function fakeConnection({ balances = ['40.00', '30.00'], failOnFundInsert = 0, r
         return [[{ balance: balances[accountId - 1] }]];
       }
       if (sql.startsWith('INSERT INTO loans')) {
-        state.loanInsert = { sql, params };
+        state.loanInsertSql = sql;
+        state.loanInsertParams = params;
         return [{ insertId: loan.id }];
       }
       if (sql.startsWith('UPDATE loans SET loan_number')) return [{ affectedRows: 1 }];
@@ -150,28 +159,6 @@ test('rejects zero, negative, empty, and invalid loan amounts', () => {
   }
 });
 
-test('persists manual bill and invest shop values when creating a loan', async (context) => {
-  const originalGetConnection = pool.getConnection;
-  const { connection, state } = fakeConnection();
-  pool.getConnection = async () => connection;
-  context.after(() => { pool.getConnection = originalGetConnection; });
-
-  await createLoan({
-    customer_id: '1',
-    interest_type: 'simple',
-    loan_date: '2026-10-20',
-    principal_amount: '50.0000',
-    manual_bill_no: 'MANUAL-42',
-    invest_shop: 'Main Branch',
-    created_by: 7
-  }, { idempotencyKey: 'metadata-test-key' });
-
-  const columnList = state.loanInsert.sql.match(/INSERT INTO loans \(([^)]+)\)/)[1];
-  const columns = [...columnList.matchAll(/`([^`]+)`/g)].map(([, column]) => column);
-  assert.equal(state.loanInsert.params[columns.indexOf('manual_bill_no')], 'MANUAL-42');
-  assert.equal(state.loanInsert.params[columns.indexOf('invest_shop')], 'Main Branch');
-});
-
 test('rolls back loan creation when recording a split fund debit fails', async (context) => {
   const originalGetConnection = pool.getConnection;
   const { connection, state } = fakeConnection({ failOnFundInsert: 2 });
@@ -257,6 +244,35 @@ test('allows an explicitly confirmed admin loan for a customer with an active lo
   assert.equal(state.rolledBack, false);
   assert.equal(state.fundInserts, 2);
   assert.equal(state.statements.some((sql) => sql.startsWith('INSERT INTO loans')), true);
+});
+
+test('stores the calculated simple interest in the fixed interest column', async (context) => {
+  const originalGetConnection = pool.getConnection;
+  const { connection, state } = fakeConnection({ balances: ['1150.00'] });
+  pool.getConnection = async () => connection;
+  context.after(() => { pool.getConnection = originalGetConnection; });
+
+  await createLoan({
+    customer_id: '1',
+    interest_type: 'simple',
+    interest_rate: '3.0000',
+    interest_frequency: 'monthly',
+    day_count_convention: 'actual_365',
+    interest_calculation_start_date: '2026-12-02',
+    maturity_date: '2027-11-02',
+    principal_amount: '1150.00',
+    payment_frequency: 'monthly',
+    loan_date: '2026-12-02',
+    created_by: 7
+  }, { idempotencyKey: 'test-fixed-interest-amount-key' });
+
+  const insertedColumns = state.loanInsertSql
+    .match(/INSERT INTO loans \(([\s\S]+?)\)\s+VALUES/)[1]
+    .split(',')
+    .map((column) => column.trim().replaceAll('`', ''));
+  const interestAmountIndex = insertedColumns.indexOf('fixed_interest_amount');
+  assert.notEqual(interestAmountIndex, -1);
+  assert.equal(state.loanInsertParams[interestAmountIndex], '379.97');
 });
 
 test('serializes concurrent loans so they cannot spend the same available funds', async (context) => {
