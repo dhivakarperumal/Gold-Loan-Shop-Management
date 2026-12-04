@@ -242,6 +242,13 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
         {/* ========== LOGO ========== */}
         <div className="relative overflow-hidden border-b border-white/10 bg-white/[0.025] px-4 py-5">
           <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-br from-emerald-300/10 via-transparent to-amber-300/10" />
+          <button
+            onClick={onClose}
+            aria-label="Close navigation menu"
+            className="absolute right-4 top-4 z-10 rounded-full border border-white/20 bg-white/10 p-2 text-white/80 transition-all hover:bg-white/20 hover:text-white lg:hidden"
+          >
+            <X className="h-5 w-5" />
+          </button>
           <div className={`relative flex items-center ${collapsed ? "justify-center" : "gap-3"}`}>
             <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white shadow-lg shadow-black/15 ring-1 ring-white/30">
               <img
@@ -261,14 +268,6 @@ const Sidebar = ({ isOpen, onClose, collapsed, onToggleCollapse }) => {
               </div>
             )}
           </div>
-
-          <button
-            onClick={onClose}
-            aria-label="Close navigation menu"
-            className="ml-auto rounded-xl border border-transparent p-2 text-white/60 transition-all hover:border-white/10 hover:bg-white/10 hover:text-white lg:hidden"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </div>
 
         {/* ========== NAVIGATION ========== */}

@@ -440,6 +440,7 @@ export default function AllTackOrders() {
               onApply={setDateRange}
               initialPreset="today"
               showActiveRangeDetails={false}
+              showClearButton={false}
               className="w-full min-w-0 lg:w-auto"
               controlClassName="h-[52px] w-full min-w-0 px-3 text-xs sm:text-sm lg:min-w-[170px] lg:w-auto lg:px-4"
             />

@@ -8,7 +8,8 @@ export default function DateRangeFilter({
   compact = false,
   initialPreset = "all",
   showActiveRangeDetails = true,
-  controlClassName = ""
+  controlClassName = "",
+  showClearButton = true
 }) {
   const [preset, setPreset] = useState(initialPreset);
   const [customRange, setCustomRange] = useState({ startDate: "", endDate: "" });
@@ -53,7 +54,7 @@ export default function DateRangeFilter({
         {preset !== "all" && preset !== "custom" && !compact && showActiveRangeDetails && (
           <span className="text-xs font-medium text-slate-500">{resolveDatePreset(preset).startDate} – {resolveDatePreset(preset).endDate}</span>
         )}
-        {preset !== "all" && (!compact || preset === "custom") && (
+        {showClearButton && preset !== "all" && (!compact || preset === "custom") && (
           <button type="button" onClick={clearFilter} className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-gray-200 px-3 text-xs font-bold text-slate-600 transition hover:bg-slate-50" aria-label="Clear date filter">
             <RotateCcw size={14} /> Clear
           </button>
@@ -70,7 +71,7 @@ export default function DateRangeFilter({
             <input type="date" value={customRange.endDate} min={customRange.startDate || undefined} onChange={(event) => setCustomRange((range) => ({ ...range, endDate: event.target.value }))} className="mt-1 min-h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm font-normal text-slate-700 focus:border-[#008577] focus:outline-none" />
           </label>
           <button type="button" onClick={applyCustomRange} className="min-h-10 rounded-lg bg-[#003B3B] px-4 text-sm font-bold text-white transition hover:bg-[#008577]">Apply Filter</button>
-          <button type="button" onClick={clearFilter} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-gray-200 px-3 text-sm font-bold text-slate-600 transition hover:bg-slate-50"><RotateCcw size={14} /> Clear Filter</button>
+          {showClearButton && <button type="button" onClick={clearFilter} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-gray-200 px-3 text-sm font-bold text-slate-600 transition hover:bg-slate-50"><RotateCcw size={14} /> Clear Filter</button>}
           {error && <p role="alert" className="col-span-2 text-xs font-semibold text-rose-600 lg:col-span-4">{error}</p>}
         </div>
       )}
