@@ -22,6 +22,8 @@ import { resolveBackendImageUrl } from "../../Components/Home/productDisplay";
 
 const EMPTY_FORM = { name: "", purity: "", description: "", image: "", status: "Active" };
 
+const parsePurities = (purity) => String(purity || "").split(",").map((value) => value.trim()).filter(Boolean);
+
 const getMetalImageUrl = (image) => {
   return typeof image === "string" ? resolveBackendImageUrl(image) : "";
 };
@@ -41,6 +43,7 @@ const Metals = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingMetal, setEditingMetal] = useState(null);
   const [formData, setFormData] = useState(EMPTY_FORM);
+  const [purityInput, setPurityInput] = useState("");
   const [saving, setSaving] = useState(false);
 
   const filteredMetals = useMemo(() => {
@@ -59,6 +62,7 @@ const Metals = () => {
   const openAddModal = () => {
     setEditingMetal(null);
     setFormData(EMPTY_FORM);
+    setPurityInput("");
     setIsModalOpen(true);
   };
 
@@ -72,6 +76,7 @@ const Metals = () => {
       imagePath: metal.image || "",
       status: metal.status || "Active"
     });
+    setPurityInput("");
     setIsModalOpen(true);
   };
 
@@ -80,6 +85,34 @@ const Metals = () => {
     setIsModalOpen(false);
     setEditingMetal(null);
     setFormData(EMPTY_FORM);
+    setPurityInput("");
+  };
+
+  const addPurity = () => {
+    const purity = purityInput.trim();
+    if (!purity) return;
+
+    const purities = parsePurities(formData.purity);
+    if (purities.some((value) => value.toLowerCase() === purity.toLowerCase())) {
+      toast.error("This purity has already been added.");
+      return;
+    }
+
+    const nextPurity = [...purities, purity].join(", ");
+    if (nextPurity.length > 50) {
+      toast.error("Combined purity values must be 50 characters or fewer.");
+      return;
+    }
+
+    setFormData((current) => ({ ...current, purity: nextPurity }));
+    setPurityInput("");
+  };
+
+  const removePurity = (indexToRemove) => {
+    setFormData((current) => ({
+      ...current,
+      purity: parsePurities(current.purity).filter((_, index) => index !== indexToRemove).join(", ")
+    }));
   };
 
   const handleImageUpload = async (event) => {
@@ -150,6 +183,7 @@ const Metals = () => {
       setIsModalOpen(false);
       setEditingMetal(null);
       setFormData(EMPTY_FORM);
+      setPurityInput("");
     } catch (error) {
       console.error("Failed to save metal:", error);
       toast.error(error.response?.data?.message || "Failed to save metal.");
@@ -415,16 +449,50 @@ const Metals = () => {
                       className="mt-1.5 w-full rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-normal text-slate-800 outline-none transition placeholder:text-gray-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
                     />
                   </label>
-                  <label className="block text-sm font-semibold text-slate-700">
-                    Purity
-                    <input
-                      maxLength={50}
-                      value={formData.purity}
-                      onChange={(event) => setFormData((current) => ({ ...current, purity: event.target.value }))}
-                      placeholder="e.g. 22K or 24K"
-                      className="mt-1.5 w-full rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-normal text-slate-800 outline-none transition placeholder:text-gray-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
-                    />
-                  </label>
+                  <div>
+                    <label htmlFor="metal-purity-input" className="block text-sm font-semibold text-slate-700">Purity</label>
+                    <div className="mt-1.5 flex gap-2">
+                      <input
+                        id="metal-purity-input"
+                        value={purityInput}
+                        onChange={(event) => setPurityInput(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            addPurity();
+                          }
+                        }}
+                        placeholder="e.g. 22K"
+                        className="min-w-0 flex-1 rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-normal text-slate-800 outline-none transition placeholder:text-gray-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+                      />
+                      <button
+                        type="button"
+                        onClick={addPurity}
+                        disabled={!purityInput.trim()}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#003B3B] px-3 py-2.5 text-sm font-bold text-white transition hover:bg-[#008577] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <FiPlus aria-hidden="true" /> Add
+                      </button>
+                    </div>
+                    <p className="mt-1.5 text-xs text-gray-500">Add each purity separately. You can add multiple values.</p>
+                    {parsePurities(formData.purity).length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {parsePurities(formData.purity).map((purity, index) => (
+                          <span key={`${purity}-${index}`} className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 py-1 pl-3 pr-1 text-xs font-semibold text-amber-800">
+                            {purity}
+                            <button
+                              type="button"
+                              onClick={() => removePurity(index)}
+                              aria-label={`Remove ${purity} purity`}
+                              className="rounded-full p-1 transition hover:bg-amber-100"
+                            >
+                              <FiX size={12} aria-hidden="true" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                   <label className="block text-sm font-semibold text-slate-700">
                     Description
                     <textarea

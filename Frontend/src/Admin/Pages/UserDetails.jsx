@@ -363,7 +363,7 @@ function CustomerLoanHistory({ loans, loading, error }) {
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#087768]">Loan history</p>
-          <h2 className="mt-1 text-xl font-black text-slate-900">All Customer Loans</h2>
+          <h2 className="mt-1 text-xl font-black text-slate-900">Customer Loans</h2>
         </div>
         <p className="text-sm font-semibold text-slate-500">
           {loading ? "Loading loans..." : `${loans.length} loan${loans.length === 1 ? "" : "s"}`}
@@ -383,7 +383,7 @@ function CustomerLoanHistory({ loans, loading, error }) {
       ) : !error && (
         <div className="overflow-x-auto rounded-xl border border-slate-200">
           <table className="w-full min-w-[920px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
+            <thead className="bg-gradient-to-r from-[#07564B] via-[#064A41] to-[#043D37] text-xs font-bold uppercase tracking-wide text-white">
               <tr>
                 <th className="px-4 py-3">Loan</th>
                 <th className="px-4 py-3 text-right">Principal</th>
@@ -438,7 +438,7 @@ function CustomerTakeOrderHistory({ orders }) {
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#087768]">Take order history</p>
-          <h2 className="mt-1 text-xl font-black text-slate-900">All Customer Take Orders</h2>
+          <h2 className="mt-1 text-xl font-black text-slate-900">Customer Take Orders</h2>
         </div>
         <p className="text-sm font-semibold text-slate-500">
           {orders.length} order{orders.length === 1 ? "" : "s"}
@@ -452,7 +452,7 @@ function CustomerTakeOrderHistory({ orders }) {
       ) : (
         <div className="overflow-x-auto rounded-xl border border-slate-200">
           <table className="w-full min-w-[820px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
+            <thead className="bg-gradient-to-r from-[#07564B] via-[#064A41] to-[#043D37] text-xs font-bold uppercase tracking-wide text-white">
               <tr>
                 <th className="px-4 py-3">Order</th>
                 <th className="px-4 py-3">Date</th>
@@ -500,7 +500,7 @@ function CustomerBillingHistory({ bills }) {
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#087768]">Billing history</p>
-          <h2 className="mt-1 text-xl font-black text-slate-900">All Customer Bills</h2>
+          <h2 className="mt-1 text-xl font-black text-slate-900">Customer Bills</h2>
         </div>
         <p className="text-sm font-semibold text-slate-500">
           {bills.length} invoice{bills.length === 1 ? "" : "s"}
@@ -514,7 +514,7 @@ function CustomerBillingHistory({ bills }) {
       ) : (
         <div className="overflow-x-auto rounded-xl border border-slate-200">
           <table className="w-full min-w-[900px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
+            <thead className="bg-gradient-to-r from-[#07564B] via-[#064A41] to-[#043D37] text-xs font-bold uppercase tracking-wide text-white">
               <tr>
                 <th className="px-4 py-3">Invoice</th>
                 <th className="px-4 py-3">Date</th>

@@ -36,29 +36,11 @@ import {
 const navItems = [
   { path: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
 
-  { path: "/admin/users/management", label: "Users Management", icon: UsersRound },
+  
 
    { path: "/admin/settings/daily-gold-rate", label: "Daily Gold Rate", icon: Coins },
    //  { path: "/admin/funds", label: "Fund Management", icon: Wallet },
  
-
-   { path: "/admin/billings", label: "Billing", icon: Files },
- 
-   { path: "/admin/enquiries", label: "All Enquiries", icon: MessageCircle },
-
-   {
-     label: "Take Orders",
-     icon: ShoppingBag,
-     children: [
-       { path: "/admin/tack-orders", label: "Create Take Order", icon: PlusCircle },
-       {
-         path: "/admin/tackAllOrders",
-         activePaths: ["/admin/tackAllOrders/:id", "/admin/tackAllOrders/:id/bill"],
-         label: "All Take Orders",
-         icon: Files
-       }
-     ]
-   },
 
    {
     label: "Loan Management",
@@ -92,6 +74,27 @@ const navItems = [
     ],
   },
 
+   { path: "/admin/billings", label: "Billing", icon: Files },
+ 
+   
+
+   {
+     label: "Take Orders",
+     icon: ShoppingBag,
+     children: [
+       { path: "/admin/tack-orders", label: "Create Take Order", icon: PlusCircle },
+       {
+         path: "/admin/tackAllOrders",
+         activePaths: ["/admin/tackAllOrders/:id", "/admin/tackAllOrders/:id/bill"],
+         label: "All Take Orders",
+         icon: Files
+       }
+     ]
+   },
+
+   
+
+  
 
   {
     label: "Products",
@@ -120,7 +123,9 @@ const navItems = [
     ],
   },
 
-  
+  { path: "/admin/users/management", label: "Users Management", icon: UsersRound },
+
+ 
 
   {
     label: "Marketings Management",
@@ -143,6 +148,8 @@ const navItems = [
   //     // { path: "/admin/dealers/refining", label: "Old Gold & Refining", icon: Gem },
   //   ],
   // },
+
+  { path: "/admin/enquiries", label: "All Enquiries", icon: MessageCircle },  
 
   { path: "/admin/reports", label: "Reports", icon: BarChart3 },
   
