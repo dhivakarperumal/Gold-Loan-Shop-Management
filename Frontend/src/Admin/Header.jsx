@@ -353,7 +353,7 @@ const Header = ({ onMenuClick }) => {
       : "Administrator";
 
   return (
-    <header className="admin-header sticky top-0 z-30 border-b">
+    <header className="admin-header sticky top-0 z-30">
 
       <div className="admin-header-inner flex items-center justify-between px-4 py-3 sm:px-6">
 
