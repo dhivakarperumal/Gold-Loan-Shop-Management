@@ -621,7 +621,7 @@ const AllProducts = () => {
                 <div className="fixed inset-0 z-[100] flex h-screen w-screen items-center justify-center bg-transparent p-4">
                     <div className="absolute inset-0 z-0 bg-slate-900/60 backdrop-blur-[3px]" onClick={() => setCurrentProduct(null)}></div>
                     <div className="relative z-10 bg-white w-full max-w-md rounded-[2.5rem] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
-                        <div className="bg-gradient-to-r from-[#1F0A3C] to-[#3c096c] p-8 text-white relative">
+                        <div className="bg-gradient-to-r from-[#07564B] via-[#064A41] to-[#043D37] p-8 text-white relative">
                             <div className="absolute top-0 right-0 p-8 opacity-10"><FiPackage size={80} /></div>
                             <h2 className="text-2xl font-black italic uppercase tracking-tight truncate">{currentProduct.name}</h2>
                             <p className="text-xs text-[#FCD34D]/60 font-bold uppercase tracking-widest mt-1">Stock Controller</p>
@@ -676,7 +676,7 @@ const AllProducts = () => {
                 <div className="fixed inset-0 z-[100] flex h-screen w-screen items-center justify-center bg-transparent p-4">
                     <div className="absolute inset-0 z-0 bg-slate-900/60 backdrop-blur-[3px]" onClick={() => setIsRapidAddOpen(false)}></div>
                     <div className="relative z-10 bg-white w-full max-w-md rounded-[2.5rem] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300">
-                        <div className="bg-gradient-to-r from-[#1F0A3C] to-[#3c096c] p-8 text-white relative">
+                        <div className="bg-gradient-to-r from-[#07564B] via-[#064A41] to-[#043D37] p-8 text-white relative">
                             <div className="absolute top-0 right-0 p-8 opacity-10"><FiBox size={80} /></div>
                             <h2 className="text-2xl font-black italic uppercase tracking-tight">Rapid Addition</h2>
                             <p className="text-xs text-[#FCD34D]/60 font-bold uppercase tracking-widest mt-1">Instant AJAX Listing</p>
