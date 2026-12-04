@@ -1,12 +1,14 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { getLoanRenewalDetails, postLoanRenewal } = require('../src/controllers/loanController');
+const { pool } = require('../src/config/db');
 const {
   allocateRenewalPayment,
   assertRenewalDate,
   isLoanReviewDue,
   makeRenewalPreview,
-  replayRenewals
+  replayRenewals,
+  renewLoan
 } = require('../src/modules/loanModule');
 
 test('requires both maturity and the 15-month date before review is due', () => {
@@ -392,4 +394,88 @@ test('rejects invalid payment dates before recording a renewal payment', async (
 
   assert.equal(response.statusCode, 400);
   assert.equal(response.body.message, 'Payment date must be a valid date');
+});
+
+test('records a renewal and updates the loan using the final replayed balance', async () => {
+  const renewalDate = '2026-12-04';
+  const loan = {
+    id: 20,
+    loan_number: 'GL-20260101-000020',
+    customer_name: 'Test Customer',
+    principal_amount: '58473.00',
+    outstanding_principal: '58473.00',
+    fixed_interest_amount: '12864.00',
+    interest_type: 'simple',
+    interest_rate: '2.0000',
+    interest_frequency: 'monthly',
+    interest_calculation_start_date: '2026-01-01',
+    loan_date: '2026-01-01',
+    maturity_date: '2026-12-01',
+    grace_period_days: 0,
+    interest_free_days: 0,
+    loan_status: 'Active',
+    release_status: 'Not Ready'
+  };
+  const preview = makeRenewalPreview(loan, renewalDate);
+  let loanUpdate;
+  const connection = {
+    async beginTransaction() {},
+    async commit() {},
+    async rollback() {},
+    release() {},
+    async query() {
+      return [[{ renewal_date: renewalDate }], []];
+    },
+    async execute(sql, params) {
+      if (sql.includes('FROM loans l JOIN loan_customers c')) return [[loan], []];
+      if (sql.includes('SELECT * FROM loans WHERE id = ? FOR UPDATE')) return [[loan], []];
+      if (sql.includes('SELECT * FROM loan_renewals WHERE idempotency_key')) return [[], []];
+      if (sql.includes('FROM fund_accounts WHERE id = ?')) return [[{ id: 3, is_active: 1 }], []];
+      if (sql.includes('SELECT * FROM loan_renewals WHERE loan_id')) return [[], []];
+      if (sql.includes('INSERT INTO loan_renewals')) return [{ insertId: 31 }, []];
+      if (sql.includes('SELECT id FROM fund_transactions')) return [[], []];
+      if (sql.includes('INSERT INTO fund_transactions')) return [{ insertId: 41 }, []];
+      if (sql.includes('UPDATE loans SET outstanding_principal')) {
+        loanUpdate = { sql, params };
+        [
+          loan.outstanding_principal,
+          loan.fixed_interest_amount,
+          loan.interest_calculation_start_date,
+          loan.maturity_date,
+          loan.loan_status,
+          loan.release_status
+        ] = params;
+        return [{ affectedRows: 1 }, []];
+      }
+      if (sql.includes('FROM loan_renewals WHERE loan_id')) return [[], []];
+      throw new Error(`Unexpected renewal query: ${sql}`);
+    }
+  };
+  const originalGetConnection = pool.getConnection;
+  pool.getConnection = async () => connection;
+
+  try {
+    const result = await renewLoan(20, preview.total_due, 1, {
+      account_id: 3,
+      payment_method: 'Cash',
+      payment_date: renewalDate,
+      idempotency_key: 'renewal-test-20'
+    });
+
+    assert.ok(loanUpdate);
+    assert.equal((loanUpdate.sql.match(/\?/g) || []).length, loanUpdate.params.length);
+    assert.deepEqual(loanUpdate.params, [
+      '0.00',
+      '0.00',
+      renewalDate,
+      '2026-12-01',
+      'Active',
+      'Pending Release',
+      20
+    ]);
+    assert.equal(result.loan.outstanding_principal, '0.00');
+    assert.equal(result.loan.release_status, 'Pending Release');
+  } finally {
+    pool.getConnection = originalGetConnection;
+  }
 });

@@ -41,7 +41,7 @@ function customerKey(loan) {
 export default function AllLoans() {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
+  const [statusFilter, setStatusFilter] = useState("Active");
   const [viewMode, setViewMode] = useState("table");
   const [currentPage, setCurrentPage] = useState(1);
   const [stickerPrintOpen, setStickerPrintOpen] = useState(false);
@@ -359,7 +359,7 @@ export default function AllLoans() {
         />
           <select aria-label="Filter loans by status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setCurrentPage(1); }}
             className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-3 text-sm font-semibold text-slate-600 outline-none transition hover:border-slate-300 focus:border-[#008577] focus:ring-4 focus:ring-emerald-700/10 sm:w-[190px] sm:min-w-[142px] sm:shrink-0 sm:px-4">
-            <option value="All">Select Status</option>
+            <option value="All">All Statuses</option>
             {["Active", "Suspended", "Awaiting Gold Release", "Inactive", "Completed", "Pending"].map((status) => <option key={status} value={status}>{status}</option>)}
           </select>
         <div className="col-span-2 flex justify-end sm:ml-auto sm:col-span-1">
@@ -392,7 +392,6 @@ export default function AllLoans() {
                         <td className="max-w-[180px] truncate px-4 py-4 text-slate-600" title={loan.invest_shop || ""}>{loan.invest_shop || "—"}</td>
                         <td className="whitespace-nowrap font-bold tabular-nums text-slate-800 px-4 py-4">{formatCurrency(loan.outstanding_principal ?? loan.principal_amount)}</td>
                         <td className="whitespace-nowrap px-4 py-4"><span className="font-semibold text-slate-700">{formatCurrency(loan.interest_due)}</span><span className="mt-1 block text-xs text-slate-500">{rateText(loan.interest_rate)}%</span></td>
-                        <td className="whitespace-nowrap px-4 py-4 font-semibold tabular-nums text-slate-800">{loan.fixed_interest_amount == null ? "—" : formatCurrency(loan.fixed_interest_amount)}</td>
                         <td className="whitespace-nowrap px-4 py-4">
                           <span className={isOverdueActiveLoan(loan, todayUtc) ? "font-bold text-rose-700" : "text-slate-600"}>{dateText(loan.maturity_date)}</span>
                           {isOverdueActiveLoan(loan, todayUtc) && <span className="ml-2 inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-700">Overdue</span>}

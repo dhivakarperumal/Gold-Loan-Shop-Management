@@ -147,6 +147,7 @@ async function initializeLoanModule() {
   const [renewalColumns] = await pool.query('SHOW COLUMNS FROM loan_renewals');
   const existingRenewalColumns = new Set(renewalColumns.map((column) => column.Field));
   const renewalColumnMigrations = {
+    new_maturity_date: 'DATE NULL AFTER previous_maturity_date',
     late_payment_fee: 'DECIMAL(14,2) NOT NULL DEFAULT 0 AFTER interest_paid',
     fund_account_id: 'BIGINT UNSIGNED NULL AFTER accrued_interest',
     payment_method: 'VARCHAR(40) NULL AFTER fund_account_id',
@@ -1141,12 +1142,13 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
     const newRecalculated = replayedById.get(Number(newRenewal.id));
     await syncRenewalFundTransactions(connection, loan, newRecalculated);
     const finalLoan = replay.loan;
+    const remainingPrincipal = Number(finalLoan.outstanding_principal);
     const calculatedInterest = calculateEstimatedInterest({
       ...loan,
-      principal_amount: principalAfter,
-      outstanding_principal: principalAfter,
-      interest_calculation_start_date: preview.renewal_date,
-      maturity_date: newMaturityDate || previousMaturityDate
+      principal_amount: remainingPrincipal,
+      outstanding_principal: remainingPrincipal,
+      interest_calculation_start_date: finalLoan.interest_calculation_start_date,
+      maturity_date: finalLoan.maturity_date
     });
     const fixedInterestAmount = loan.interest_type === 'simple'
       ? calculatedInterest
@@ -1156,9 +1158,9 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
         interest_calculation_start_date = ?, maturity_date = ?, loan_status = ?, release_status = ?
        WHERE id = ?`,
       [
-        finalLoan.outstanding_principal, finalLoan.interest_calculation_start_date,
-        principalAfter.toFixed(2), fixedInterestAmount, preview.renewal_date,
-        finalLoan.maturity_date, finalLoan.loan_status, finalLoan.release_status, id
+        finalLoan.outstanding_principal, fixedInterestAmount,
+        finalLoan.interest_calculation_start_date, finalLoan.maturity_date,
+        finalLoan.loan_status, finalLoan.release_status, id
       ]
     );
     const updatedLoan = await getLoanByIdFrom(connection, id);

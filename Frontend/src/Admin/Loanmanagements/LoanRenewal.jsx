@@ -262,7 +262,7 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
                       </span>
                       <span className="mt-1.5 flex min-h-12 items-center rounded-xl border border-slate-200 bg-white px-3 focus-within:border-[#008577] focus-within:ring-4 focus-within:ring-emerald-700/10">
                         <span className="mr-2 text-slate-400">₹</span>
-                        <input type="number" inputMode="decimal" min="1" max={totalDueInRupees} step="any" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} onBlur={(event) => setPaymentAmount(wholeRupeeInput(event.currentTarget.value))} disabled={loan.loan_status !== "Active" || saving || previewLoading} placeholder="Enter amount received" className="w-full border-0 bg-transparent text-sm font-bold text-slate-800 outline-none" />
+                        <input type="number" inputMode="decimal" min="1" max={totalDueInRupees} step="any" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} onBlur={(event) => setPaymentAmount(wholeRupeeInput(event.currentTarget.value))} disabled={loan.loan_status !== "Active" || saving || previewLoading} placeholder="Enter amount received" className="payment-amount-input w-full border-0 bg-transparent text-sm font-bold text-slate-800 outline-none" />
                       </span>
                       <span className="mt-1 block text-[10px] font-normal text-slate-500">Minimum payment: {money(preview.minimum_payment)} · Maximum: {money(preview.total_due)}</span>
                     </label>
@@ -869,7 +869,7 @@ export default function LoanRenewal() {
                 <span className="mt-1.5 flex min-h-12 items-center rounded-xl border border-slate-200 bg-white px-3 focus-within:border-[#008577] focus-within:ring-4 focus-within:ring-emerald-700/10">
                   <span className="mr-2 text-slate-400">₹</span>
                   <input type="number" inputMode="decimal" min="1" max={totalDueInRupees} step="any" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} onBlur={(event) => setPaymentAmount(wholeRupeeInput(event.currentTarget.value))} disabled={!active || saving}
-                    placeholder="Enter amount received" className="w-full border-0 bg-transparent text-sm font-bold text-slate-800 outline-none" />
+                    placeholder="Enter amount received" className="payment-amount-input w-full border-0 bg-transparent text-sm font-bold text-slate-800 outline-none" />
                 </span>
               </label>
               <label className="block text-sm font-semibold text-slate-700">Payment method

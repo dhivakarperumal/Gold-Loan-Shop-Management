@@ -429,10 +429,10 @@ const AllProducts = () => {
                         /* Table View */
                         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
                             <div className="overflow-x-auto">
-                                <table className="w-full min-w-[1700px] text-left">
+                                <table className="w-full min-w-[1200px] text-left">
                                     <thead>
                                         <tr className="border-b border-white/10 bg-gradient-to-r from-[#07564B] via-[#064A41] to-[#043D37]">
-                                            {["S No", "Product & Pricing", "SKU / Product Code", "Category", "Metal Type", "Purity", "Gross Weight (g)", "Net Gold Weight (g)", "Making Charge", "Daily Gold Rate", "Gold Value", "Stock Status", "Last Price Updated", "Actions"].map((heading, index) => (
+                                            {["S No", "Product & Pricing", "Category", "Metal Type", "Purity", "Net Weight", "Daily Rate", "Value", "Actions"].map((heading, index) => (
                                                 <th key={heading} className={`px-4 py-4 ${(`whitespace-nowrap text-[11px] font-bold uppercase tracking-wider text-white ${index === 0 ? "sticky left-0 z-20 w-[60px] min-w-[60px] bg-[#07564B]" : index === 1 ? "sticky left-[60px] z-20 bg-[#064A41]" : ""}`)}`}>{heading}</th>
                                             ))}
                                         </tr>
@@ -458,31 +458,12 @@ const AllProducts = () => {
                                                         </div>
                                                     </div>
                                                 </td>
-                                                <td className="text-xs font-semibold text-slate-600 px-4 py-4">{product.product_code || "—"}</td>
                                                 <td className="text-xs text-slate-600 px-4 py-4">{product.category || "—"}</td>
                                                 <td className="text-xs text-slate-600 px-4 py-4">{product.metal_type || "—"}</td>
                                                 <td className="text-xs text-slate-600 px-4 py-4">{product.purity || "—"}</td>
-                                                <td className="text-xs text-slate-600 px-4 py-4">{product.gross_weight ?? "—"}</td>
                                                 <td className="text-xs text-slate-600 px-4 py-4">{product.net_gold_weight ?? "—"}</td>
-                                                <td className="text-xs text-slate-600 px-4 py-4">{product.making_charge == null ? "—" : `${product.making_charge_type === "Percentage" ? `${product.making_charge}%` : formatMoney(product.making_charge)}`}</td>
                                                 <td className="text-xs text-slate-600 px-4 py-4">{product.gold_rate_per_gram == null ? "—" : `${formatMoney(product.gold_rate_per_gram)} / g`}</td>
                                                 <td className="text-xs font-semibold text-slate-700 px-4 py-4">{formatMoney(product.gold_value)}</td>
-                                                <td className="px-4 py-4">
-                                                    <span className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold ${getStatusStyle(product.total_stock <= 0 ? "Out of Stock" : product.total_stock < 10 ? "Low Stock" : "Active")}`}>
-                                                        {product.total_stock <= 0 ? "Out of Stock" : product.total_stock < 10 ? "Low Stock" : "In Stock"}
-                                                    </span>
-                                                    <button
-                                                        onClick={() => { setCurrentProduct(product); setNewStock(product.total_stock || "0"); }}
-                                                        className="ml-2 text-xs font-semibold text-slate-500 underline decoration-dotted"
-                                                        title="Update stock quantity"
-                                                    >
-                                                        ({product.total_stock ?? 0})
-                                                    </button>
-                                                </td>
-                                                <td className="text-xs text-slate-500 px-4 py-4">
-                                                    <span>{formatDate(product.price_updated_at)}</span>
-                                                    {product.price_updated_at && <span className="mt-1 block text-[10px] font-semibold text-emerald-700">Recalculated</span>}
-                                                </td>
                                                 <td className="px-4 py-4">
                                                     <div className="flex items-center gap-2">
                                                         <Link

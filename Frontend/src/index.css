@@ -191,6 +191,10 @@ textarea {
   outline-offset: 2px;
 }
 
+.payment-amount-input:focus-visible {
+  outline: none;
+}
+
 ::selection {
   background: #d7eddf;
   color: #073d32;
