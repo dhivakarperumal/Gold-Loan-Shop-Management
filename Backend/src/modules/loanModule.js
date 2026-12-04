@@ -97,6 +97,18 @@ async function initializeLoanModule() {
     }
   }
   await pool.query('UPDATE loans SET outstanding_principal = principal_amount WHERE outstanding_principal IS NULL');
+  const [simpleLoansWithoutInterestAmount] = await pool.query(
+    "SELECT * FROM loans WHERE interest_type = 'simple' AND fixed_interest_amount IS NULL"
+  );
+  for (const loan of simpleLoansWithoutInterestAmount) {
+    const interestAmount = calculateEstimatedInterest(loan);
+    if (interestAmount != null) {
+      await pool.execute(
+        "UPDATE loans SET fixed_interest_amount = ? WHERE id = ? AND interest_type = 'simple' AND fixed_interest_amount IS NULL",
+        [interestAmount, loan.id]
+      );
+    }
+  }
   await pool.query(`
     CREATE TABLE IF NOT EXISTS loan_renewals (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -400,6 +412,90 @@ function dateAtUtc(value) {
 
 function daysBetween(start, end) {
   return Math.max(0, Math.round((dateAtUtc(end) - dateAtUtc(start)) / 86400000));
+}
+
+function estimatePeriodCount(days, frequency, convention, customDays) {
+  const yearDays = convention === 'actual_365' ? 365 : 360;
+  const divisor = {
+    daily: 1,
+    weekly: 7,
+    monthly: yearDays / 12,
+    quarterly: yearDays / 4,
+    half_yearly: yearDays / 2,
+    yearly: yearDays,
+    custom_period: Math.max(1, Number(customDays) || 30)
+  }[frequency] || yearDays / 12;
+  return days / divisor;
+}
+
+function calculateEstimatedInterest(loan) {
+  const principal = Number(loan.outstanding_principal ?? loan.principal_amount);
+  const rate = Number(loan.interest_rate);
+  const start = asDateString(loan.interest_calculation_start_date);
+  const end = asDateString(loan.maturity_date);
+  const convention = loan.day_count_convention || 'actual_365';
+  if (!(principal >= 0) || !(rate >= 0) || !start || !end) return null;
+  if (principal === 0) return '0.00';
+
+  let days;
+  if (convention === '30_360') {
+    const [fromYear, fromMonth, fromDay] = start.split('-').map(Number);
+    const [toYear, toMonth, toDay] = end.split('-').map(Number);
+    days = Math.max(
+      0,
+      (toYear - fromYear) * 360 + (toMonth - fromMonth) * 30
+        + Math.min(toDay, 30) - Math.min(fromDay, 30)
+    );
+  } else {
+    days = daysBetween(start, end);
+  }
+  const eligibleDays = Math.max(
+    0,
+    days - Number(loan.interest_free_days || 0) - Number(loan.grace_period_days || 0)
+  );
+  const periods = estimatePeriodCount(
+    eligibleDays,
+    loan.interest_frequency,
+    convention,
+    loan.custom_period_days
+  );
+  let interest;
+  if (loan.interest_type === 'fixed') {
+    interest = Number(loan.fixed_interest_amount || 0) * periods;
+  } else if (loan.interest_type === 'compound') {
+    const compoundPeriods = estimatePeriodCount(
+      eligibleDays,
+      loan.compounding_frequency || 'monthly',
+      convention,
+      loan.custom_period_days
+    );
+    const ratePerCompoundPeriod = rate / 100 * periods / Math.max(compoundPeriods, Number.EPSILON);
+    interest = principal * ((1 + ratePerCompoundPeriod) ** compoundPeriods - 1);
+  } else if (loan.interest_type === 'reducing_balance') {
+    const paymentPeriods = loan.payment_frequency === 'bullet'
+      ? 1
+      : Math.max(1, estimatePeriodCount(
+        eligibleDays,
+        loan.payment_frequency,
+        convention,
+        loan.custom_period_days
+      ));
+    const principalPerPeriod = principal / paymentPeriods;
+    interest = 0;
+    for (let index = 0; index < paymentPeriods; index += 1) {
+      const outstanding = Math.max(0, principal - principalPerPeriod * index);
+      interest += outstanding * rate / 100 * (periods / paymentPeriods);
+    }
+  } else {
+    interest = principal * rate / 100 * periods;
+  }
+  if (Number(loan.minimum_interest_amount) > 0) {
+    interest = Math.max(interest, Number(loan.minimum_interest_amount));
+  }
+  if (Number(loan.maximum_interest_amount) > 0) {
+    interest = Math.min(interest, Number(loan.maximum_interest_amount));
+  }
+  return (Math.round(interest * 100) / 100).toFixed(2);
 }
 
 function addDays(value, days) {
@@ -1036,11 +1132,23 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
     const newRecalculated = replayedById.get(Number(newRenewal.id));
     await syncRenewalFundTransactions(connection, loan, newRecalculated);
     const finalLoan = replay.loan;
+    const calculatedInterest = calculateEstimatedInterest({
+      ...loan,
+      principal_amount: principalAfter,
+      outstanding_principal: principalAfter,
+      interest_calculation_start_date: preview.renewal_date,
+      maturity_date: newMaturityDate || previousMaturityDate
+    });
+    const fixedInterestAmount = loan.interest_type === 'simple'
+      ? calculatedInterest
+      : loan.fixed_interest_amount;
     await connection.execute(
-      `UPDATE loans SET outstanding_principal = ?, interest_calculation_start_date = ?,
-        maturity_date = ?, loan_status = ?, release_status = ? WHERE id = ?`,
+      `UPDATE loans SET outstanding_principal = ?, fixed_interest_amount = ?,
+        interest_calculation_start_date = ?, maturity_date = ?, loan_status = ?, release_status = ?
+       WHERE id = ?`,
       [
         finalLoan.outstanding_principal, finalLoan.interest_calculation_start_date,
+        principalAfter.toFixed(2), fixedInterestAmount, preview.renewal_date,
         finalLoan.maturity_date, finalLoan.loan_status, finalLoan.release_status, id
       ]
     );
@@ -1232,7 +1340,16 @@ async function createLoan(loan, { idempotencyKey = crypto.randomUUID(), allowAct
       });
     }
     const allocations = allocateLoanDisbursement(loan.principal_amount, fundBalances);
-    const loanToInsert = { ...loan, outstanding_principal: loan.principal_amount };
+    const loanToInsert = {
+      ...loan,
+      fixed_interest_amount: loan.interest_type === 'simple'
+        ? calculateEstimatedInterest({
+          ...loan,
+          outstanding_principal: loan.principal_amount
+        })
+        : loan.fixed_interest_amount,
+      outstanding_principal: loan.principal_amount
+    };
     const fields = Object.keys(loanToInsert).filter((field) => field !== 'customer_id');
     const columns = ['loan_number', 'gold_pledge_number', 'customer_id', ...fields];
     const temporaryNumber = `TEMP-${crypto.randomUUID()}`;
@@ -1287,6 +1404,9 @@ async function updateLoan(id, loan) {
     ...loan,
     outstanding_principal: Math.max(0, currentBalance + revisedPrincipal - originalPrincipal).toFixed(2)
   };
+  if (revisedLoan.interest_type === 'simple') {
+    revisedLoan.fixed_interest_amount = calculateEstimatedInterest(revisedLoan);
+  }
   const fields = Object.keys(revisedLoan);
   await pool.execute(
     `UPDATE loans SET ${fields.map((field) => `\`${field}\` = ?`).join(', ')} WHERE id = ?`,
