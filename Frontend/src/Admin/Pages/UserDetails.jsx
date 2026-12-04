@@ -88,10 +88,18 @@ export default function UserDetails() {
   const loanLoading = Boolean(loanKey && !currentLoanData);
   const loanError = currentLoanData?.error || "";
   const loanSummary = getLoanCustomerSummary(loans);
+  const customerBills = (customer.sources?.bills?.bills || [])
+    .filter((bill) => billBelongsToCustomer(bill, customer));
   const overdueLoans = loans.filter((loan) => isLoanOverdue(loan)).length;
   const cardValue = (value) => loanLoading ? "Loading..." : loanError ? "Unavailable" : value;
   const orderSummary = customer.sources?.orders;
-  const billingSummary = customer.sources?.bills;
+  const billingSummary = customerBills.reduce((summary, bill) => {
+    summary.totalAmount += Number(bill.totalAmount) || 0;
+    summary.paidAmount += Number(bill.paidAmount) || 0;
+    summary.balanceDue += Number(bill.balanceDue) || 0;
+    if (Number(bill.balanceDue) <= 0) summary.paidCount += 1;
+    return summary;
+  }, { totalAmount: 0, paidAmount: 0, balanceDue: 0, paidCount: 0 });
   const isLoanSummary = activeTab === "overview" || activeTab === "loans";
   const summaryTitle = activeTab === "orders"
     ? "Take Order Summary"
@@ -239,6 +247,8 @@ export default function UserDetails() {
               ? null
               : tab.key === "loans"
                 ? loanLoading ? "…" : loanError ? "!" : loans.length
+                : tab.key === "bills"
+                  ? customerBills.length
                 : customer.sources?.[tab.key]?.count || 0;
             return (
               <button
@@ -280,7 +290,7 @@ export default function UserDetails() {
           ) : activeTab === "orders" ? (
             <CustomerTakeOrderHistory orders={customer.sources?.orders?.orders || []} />
           ) : activeTab === "bills" ? (
-            <CustomerBillingHistory bills={customer.sources?.bills?.bills || []} />
+            <CustomerBillingHistory bills={customerBills} />
           ) : (
             <SourceDetails source={activeTab} details={customer.sources?.[activeTab]} />
           )}
@@ -300,21 +310,49 @@ function getLoanCustomerIds(customer) {
 
 function SummaryCard({ label, value, detail, icon: Icon, color }) {
   const colorStyles = {
-    emerald: "border-emerald-200 bg-emerald-50 text-emerald-700",
-    amber: "border-amber-200 bg-amber-50 text-amber-700",
-    rose: "border-rose-200 bg-rose-50 text-rose-700",
-    sky: "border-sky-200 bg-sky-50 text-sky-700"
+    emerald: {
+      card: { backgroundColor: "#123B32", borderColor: "#2C6A55" },
+      icon: { backgroundColor: "#006D50", color: "#FFFFFF" },
+      accent: "#6EE7B7"
+    },
+    amber: {
+      card: { backgroundColor: "#3D3019", borderColor: "#8B6D2E" },
+      icon: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+      accent: "#FCD36B"
+    },
+    rose: {
+      card: { backgroundColor: "#482A24", borderColor: "#9A533D" },
+      icon: { backgroundColor: "#9A533D", color: "#FFFFFF" },
+      accent: "#FDBA9A"
+    },
+    sky: {
+      card: { backgroundColor: "#14324A", borderColor: "#35719A" },
+      icon: { backgroundColor: "#006D50", color: "#FFFFFF" },
+      accent: "#7DD3FC"
+    }
   };
+  const theme = colorStyles[color] || colorStyles.emerald;
   return (
-    <article className={`flex min-h-28 items-start gap-3 rounded-2xl border p-4 shadow-sm ${colorStyles[color]}`}>
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/80">
-        <Icon size={20} aria-hidden="true" />
+    <article
+      style={theme.card}
+      className="relative flex min-h-[128px] min-w-0 items-center gap-3 overflow-hidden rounded-2xl border p-4 shadow-[0_8px_24px_rgba(30,41,59,0.12)]"
+    >
+      <span style={theme.icon} className="z-10 flex h-12 w-12 shrink-0 items-center justify-center rounded-xl shadow-md">
+        <Icon size={22} aria-hidden="true" />
       </span>
-      <div className="min-w-0">
-        <h2 className="text-xs font-bold uppercase tracking-wide text-slate-600">{label}</h2>
-        <p className="mt-1 truncate text-xl font-black text-slate-900" title={value}>{value}</p>
-        <p className="mt-1 text-[11px] text-slate-600">{detail}</p>
+      <div className="relative z-10 min-w-0 flex-1 pr-5">
+        <h2 className="text-sm font-bold leading-snug text-slate-200">{label}</h2>
+        <p className="mt-1 break-words text-2xl font-black leading-tight tracking-tight text-white" title={value}>{value}</p>
+        <p className="mt-1 text-[11px] font-semibold leading-snug text-emerald-200">{detail}</p>
       </div>
+      <span aria-hidden="true" className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full border border-black/5 bg-white/70 text-sm text-slate-700 shadow-sm">
+        <ArrowUpRight size={15} />
+      </span>
+      <span aria-hidden="true" style={{ color: theme.accent }} className="absolute bottom-0 right-0 flex h-7 items-end gap-1 opacity-70">
+        {[10, 16, 13, 22].map((height, index) => (
+          <span key={index} className="w-1.5 rounded-t-sm bg-current" style={{ height: `${height}px` }} />
+        ))}
+      </span>
     </article>
   );
 }
@@ -621,4 +659,23 @@ function formatDate(value) {
   if (!value) return "—";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("en-IN");
+}
+
+function billBelongsToCustomer(bill, customer) {
+  const customerPhone = normalizePhone(customer.phone);
+  const billPhone = normalizePhone(bill.customerPhone);
+  const customerEmail = String(customer.email || "").trim().toLowerCase();
+  const billEmail = String(bill.customerEmail || "").trim().toLowerCase();
+
+  return Boolean(
+    (customerPhone && billPhone && customerPhone === billPhone)
+    || (customerEmail && billEmail && customerEmail === billEmail)
+  );
+}
+
+function normalizePhone(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith("0")) return digits.slice(1);
+  return digits;
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowUpRight,
+  ChevronRight,
   FileText,
   Gem,
   Eye,
@@ -23,6 +24,33 @@ const CATEGORIES = [
 
 const ALL_CUSTOMERS = { key: "all", label: "All Customers", icon: UsersRound };
 const EMPTY_LISTS = { users: [], loans: [], orders: [], bills: [] };
+const CATEGORY_CARD_THEMES = {
+  all: {
+    card: { backgroundColor: "#123B32", borderColor: "#2C6A55" },
+    icon: { backgroundColor: "#006D50", color: "#FFFFFF" },
+    accent: "#6EE7B7"
+  },
+  users: {
+    card: { backgroundColor: "#3D3019", borderColor: "#8B6D2E" },
+    icon: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+    accent: "#FCD36B"
+  },
+  loans: {
+    card: { backgroundColor: "#14324A", borderColor: "#35719A" },
+    icon: { backgroundColor: "#006D50", color: "#FFFFFF" },
+    accent: "#7DD3FC"
+  },
+  orders: {
+    card: { backgroundColor: "#263238", borderColor: "#546E7A" },
+    icon: { backgroundColor: "#00838F", color: "#FFFFFF" },
+    accent: "#80DEEA"
+  },
+  bills: {
+    card: { backgroundColor: "#482A24", borderColor: "#9A533D" },
+    icon: { background: "linear-gradient(145deg, #F7C84B, #B87500)", color: "#FFFFFF" },
+    accent: "#FDBA9A"
+  }
+};
 
 function getIdentityKeys(customer) {
   const phone = String(customer.phone || "").replace(/\D/g, "");
@@ -113,6 +141,8 @@ function getUniqueCustomers(lists) {
           paidAmount: record.paidAmount,
           balanceDue: record.balanceDue,
           paymentType: record.paymentType,
+          customerPhone: record.phone,
+          customerEmail: record.email,
           to: record.to
         });
       }
@@ -351,9 +381,10 @@ export default function UserManagement() {
         </button>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         {[ALL_CUSTOMERS, ...CATEGORIES].map((category) => {
           const Icon = category.icon;
+          const theme = CATEGORY_CARD_THEMES[category.key];
           return (
             <button
               key={category.key}
@@ -363,18 +394,30 @@ export default function UserManagement() {
                 setSearch("");
               }}
               aria-pressed={activeCategory === category.key}
-              className={`flex min-h-24 items-center gap-4 rounded-2xl border bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
-                activeCategory === category.key ? "border-[#087768] ring-2 ring-emerald-100" : "border-slate-200"
+              style={{ ...theme.card, borderColor: activeCategory === category.key ? "#A7F3D0" : theme.card.borderColor }}
+              className={`relative flex min-h-[128px] min-w-0 items-center gap-3 overflow-hidden rounded-2xl border p-4 text-left shadow-[0_8px_24px_rgba(30,41,59,0.12)] transition-all hover:-translate-y-1 hover:shadow-[0_12px_30px_rgba(30,41,59,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 ${
+                activeCategory === category.key ? "ring-2 ring-emerald-200" : ""
               }`}
             >
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-[#087768]">
+              <span style={theme.icon} className="z-10 flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-white shadow-md">
                 <Icon size={22} aria-hidden="true" />
               </span>
-              <span className="min-w-0">
-                <span className="block text-xs font-bold text-slate-500">{category.label}</span>
-                <span className="mt-1 block text-2xl font-black text-slate-900">
+              <span className="relative z-10 min-w-0 flex-1 pr-5">
+                <span className="block text-sm font-bold leading-snug text-slate-200">{category.label}</span>
+                <span className="mt-1 block break-words text-2xl font-black leading-tight tracking-tight text-white">
                   {loading && uniqueCustomers.length === 0 ? "—" : category.key === "all" ? uniqueCustomers.length : customerCount(category.key)}
                 </span>
+                <span className="mt-1 block text-[11px] font-semibold leading-snug text-emerald-200">
+                  {category.key === "all" ? "Unique customers across all sources" : `Customers with ${category.label.toLowerCase()}`}
+                </span>
+              </span>
+              <span className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full border border-black/5 bg-white/70 text-sm text-slate-700 shadow-sm" aria-hidden="true">
+                <ChevronRight size={16} />
+              </span>
+              <span aria-hidden="true" style={{ color: theme.accent }} className="absolute bottom-0 right-0 flex h-7 items-end gap-1 opacity-70">
+                {[10, 16, 13, 22].map((height, index) => (
+                  <span key={index} className="w-1.5 rounded-t-sm bg-current" style={{ height: `${height}px` }} />
+                ))}
               </span>
             </button>
           );
