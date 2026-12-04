@@ -102,8 +102,9 @@ function normalizeLoan(body) {
   }
   const metalType = submittedMetalType.trim();
   for (const field of REQUIRED_TEXT) {
-    if (typeof body[field] !== 'string' || !body[field].trim() || body[field].trim().length > 100) {
-      return { error: `${field.replaceAll('_', ' ')} is required and must be 100 characters or fewer` };
+    const maxLength = field === 'gold_purity' ? 50 : 100;
+    if (typeof body[field] !== 'string' || !body[field].trim() || body[field].trim().length > maxLength) {
+      return { error: `${field.replaceAll('_', ' ')} is required and must be ${maxLength} characters or fewer` };
     }
   }
   if (!INTEREST_FREQUENCIES.has(body.interest_frequency)) return { error: 'Select a valid interest frequency' };

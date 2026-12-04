@@ -122,5 +122,7 @@ test('normalizes API-defined metal names for loan collateral', () => {
   }
   assert.equal(normalizeLoan({ ...baseLoan, metal_type: 'x'.repeat(101), gold_purity: '99' }).error,
     'Metal type is required and must be 100 characters or fewer');
+  assert.equal(normalizeLoan({ ...baseLoan, metal_type: 'Copper', gold_purity: 'x'.repeat(51) }).error,
+    'gold purity is required and must be 50 characters or fewer');
   assert.equal(calculateMetalValuation(2, 250000), '500000.00');
 });

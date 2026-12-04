@@ -30,7 +30,7 @@ async function initializeLoanModule() {
       gold_pledge_number VARCHAR(60) NOT NULL,
       jewellery_type VARCHAR(100) NOT NULL,
       metal_type VARCHAR(100) NOT NULL DEFAULT 'Gold',
-      gold_purity VARCHAR(30) NOT NULL,
+      gold_purity VARCHAR(50) NOT NULL,
       gross_weight DECIMAL(12,3) NOT NULL,
       stone_weight DECIMAL(12,3) NOT NULL DEFAULT 0,
       net_gold_weight DECIMAL(12,3) NOT NULL,
@@ -85,6 +85,7 @@ async function initializeLoanModule() {
     custom_period_days: 'SMALLINT UNSIGNED NULL AFTER interest_frequency',
     gold_rate_per_gram: 'DECIMAL(14,2) NULL AFTER gold_valuation',
     metal_type: "VARCHAR(100) NOT NULL DEFAULT 'Gold' AFTER jewellery_type",
+    gold_purity: 'VARCHAR(50) NOT NULL AFTER metal_type',
     rate_unit: "ENUM('gram', 'carat') NOT NULL DEFAULT 'gram' AFTER gold_rate_per_gram",
     gold_rate_date: 'DATE NULL AFTER gold_rate_per_gram',
     gold_image_url: 'VARCHAR(255) NULL AFTER notes',
@@ -99,6 +100,10 @@ async function initializeLoanModule() {
   const metalTypeColumn = loanColumns.find((column) => column.Field === 'metal_type');
   if (metalTypeColumn && !/^varchar\(100\)/i.test(metalTypeColumn.Type)) {
     await pool.query("ALTER TABLE loans MODIFY metal_type VARCHAR(100) NOT NULL DEFAULT 'Gold'");
+  }
+  const goldPurityColumn = loanColumns.find((column) => column.Field === 'gold_purity');
+  if (goldPurityColumn && !/^varchar\(50\)/i.test(goldPurityColumn.Type)) {
+    await pool.query('ALTER TABLE loans MODIFY gold_purity VARCHAR(50) NOT NULL');
   }
   await pool.query('UPDATE loans SET outstanding_principal = principal_amount WHERE outstanding_principal IS NULL');
   const [simpleLoansWithoutInterestAmount] = await pool.query(
