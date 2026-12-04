@@ -27,6 +27,12 @@ const EMPTY_PRODUCT = {
 const EMPTY_EXCHANGE = { product_name: "", category: "", category_is_other: false, metal_type: "Gold", purity: "22K", weight: "", wastage_weight: "" };
 const PURITY_LABELS = { "999": "24K", "916": "22K", "833": "20K", "750": "18K", "585": "14K" };
 const PAYMENT_METHODS = ["Cash", "UPI", "Card", "Bank Transfer", "Cheque", "Other"];
+const MOBILE_BILL_STEPS = [
+  { id: "customer", label: "Customer", actionLabel: "Next: Products" },
+  { id: "products", label: "Products", actionLabel: "Next: Payment" },
+  { id: "payment", label: "Payment", actionLabel: "Next: Bill Summary" },
+  { id: "summary", label: "Summary" }
+];
 const BILL_IMPORT_HEADERS = [
   "Customer Name",
   "Customer Phone",
@@ -597,6 +603,8 @@ export default function BillingManagement() {
     || location.pathname.endsWith("/new")
     || /\/billings\/[^/]+\/edit$/.test(location.pathname)
     || new URLSearchParams(window.location.search).get("new") === "1");
+  const [mobileBillStep, setMobileBillStep] = useState("customer");
+  const billingFormRef = useRef(null);
   const [takeOrderBilling, setTakeOrderBilling] = useState(() => initialTakeOrderBill);
   const [editingBillId, setEditingBillId] = useState(null);
   const [viewingBill, setViewingBill] = useState(() => createdTakeOrderBill || null);
@@ -622,6 +630,21 @@ export default function BillingManagement() {
   const [exchanges, setExchanges] = useState([]);
   const [paymentType, setPaymentType] = useState("FULL_PAYMENT");
   const [paymentMethod, setPaymentMethod] = useState("Cash");
+  const mobileBillStepIndex = MOBILE_BILL_STEPS.findIndex((step) => step.id === mobileBillStep);
+  const mobileStepVisibility = (step) => mobileBillStep === step ? "" : "hidden lg:block";
+  const changeMobileBillStep = (step) => {
+    setMobileBillStep(step);
+    billingFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const goToNextMobileBillStep = () => {
+    if (["customer", "payment"].includes(mobileBillStep) && !billingFormRef.current?.reportValidity()) return;
+    if (mobileBillStep === "products" && products.length === 0) {
+      toast.error("Add at least one product.");
+      return;
+    }
+    const nextStep = MOBILE_BILL_STEPS[mobileBillStepIndex + 1];
+    if (nextStep) changeMobileBillStep(nextStep.id);
+  };
 
   useEffect(() => {
     if (!createdTakeOrderBill && !initialTakeOrderBill) return;
@@ -1240,6 +1263,7 @@ export default function BillingManagement() {
   };
 
   const resetForm = () => {
+    setMobileBillStep("customer");
     setTakeOrderBilling(null);
     setEditingBillId(null);
     setCustomers([{ ...EMPTY_CUSTOMER }]);
@@ -1270,6 +1294,7 @@ export default function BillingManagement() {
       ? Math.round((Number(bill.gst_amount || 0) / (savedTaxMode === "inclusive" ? taxableSubtotal - Number(bill.gst_amount || 0) : taxableSubtotal)) * 10000) / 100
       : 0;
 
+    setMobileBillStep("customer");
     setEditingBillId(bill.id);
     setCustomers(billCustomers.length ? billCustomers : [{ ...EMPTY_CUSTOMER }]);
     setProducts(billProducts.map((product) => ({
@@ -1456,7 +1481,7 @@ export default function BillingManagement() {
   };
 
   return (
-    <main className="min-h-screen space-y-5 bg-[#F4F7F6] py-1 text-slate-800">
+    <main className="min-h-screen space-y-5 bg-[#F4F7F6] p-4 text-slate-800">
       {!showForm ? (
         <>
           <header className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-[#064A41] via-[#056458] to-[#087568] px-5 py-7 text-white shadow-lg shadow-emerald-950/10 sm:px-8 sm:py-8">
@@ -1751,7 +1776,7 @@ export default function BillingManagement() {
           </section>
         </>
       ) : (
-        <form onSubmit={saveBill} className="space-y-5">
+        <form ref={billingFormRef} onSubmit={saveBill} className="flex flex-col space-y-5 pb-24 lg:pb-0">
           <header className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-[#064A41] via-[#056458] to-[#087568] px-5 py-7 text-white shadow-lg shadow-emerald-950/10 sm:px-8 sm:py-8">
             <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-24 -z-10 h-64 w-64 rounded-full border-[30px] border-white/5" />
             <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-1/2 bg-gradient-to-l from-white/[0.06] to-transparent" />
@@ -1770,8 +1795,33 @@ export default function BillingManagement() {
             </div>
           </header>
 
-          <div className="grid items-start gap-5 lg:grid-cols-2">
-            <section className="space-y-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
+          <ol aria-label="Bill progress" className="grid grid-cols-4 gap-1.5 lg:hidden">
+            {MOBILE_BILL_STEPS.map((step, index) => {
+              const isActive = index === mobileBillStepIndex;
+              const isComplete = index < mobileBillStepIndex;
+              return (
+                <li
+                  key={step.id}
+                  aria-current={isActive ? "step" : undefined}
+                  className={`flex min-w-0 items-center justify-center gap-1 rounded-lg px-1 py-2 text-[10px] font-bold ${
+                    isActive
+                      ? "bg-emerald-50 text-emerald-800"
+                      : isComplete
+                        ? "bg-teal-50 text-teal-800"
+                        : "bg-slate-50 text-slate-500"
+                  }`}
+                >
+                  <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[9px] text-white ${
+                    isActive ? "bg-[#087768]" : isComplete ? "bg-teal-600" : "bg-slate-300"
+                  }`}>{index + 1}</span>
+                  <span className="truncate">{step.label}</span>
+                </li>
+              );
+            })}
+          </ol>
+
+          <div className="contents lg:grid lg:items-start lg:gap-5 lg:grid-cols-2">
+            <section className={`${mobileStepVisibility("customer")} order-1 space-y-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm lg:order-none`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div><h2 className="font-bold text-slate-900">Customer Details</h2><p className="text-xs text-slate-500">{takeOrderBilling ? "Customer details from the take order." : "Add everyone associated with this invoice."}</p></div>
               </div>
@@ -1800,7 +1850,7 @@ export default function BillingManagement() {
             </section>
 
             {takeOrderBilling ? (
-              <section className="space-y-3 rounded-xl border border-emerald-100 bg-emerald-50/60 p-5 shadow-sm">
+              <section className={`${mobileStepVisibility("products")} order-4 space-y-3 rounded-xl border border-emerald-100 bg-emerald-50/60 p-5 shadow-sm lg:order-none`}>
                 <h2 className="font-bold text-slate-900">Take Order Details</h2>
                 <p className="text-sm text-slate-700">Order: <span className="font-semibold">{takeOrderBilling.order_no || `#${takeOrderBilling.id}`}</span></p>
                 <p className="text-sm text-slate-600">Saved products, quantities, and prices are carried over from this order.</p>
@@ -1822,7 +1872,7 @@ export default function BillingManagement() {
                 </div>
               </section>
             ) : (
-              <div className="space-y-4">
+              <div className={`${mobileStepVisibility("products")} order-4 space-y-4 lg:order-none`}>
                 <section className="flex min-h-[300px] flex-col space-y-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
                   <div>
                     <h2 className="font-bold text-slate-900">Add Product</h2>
@@ -1845,7 +1895,7 @@ export default function BillingManagement() {
             )}
           </div>
 
-          <section className="w-full space-y-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
+          <section className={`${mobileStepVisibility("products")} order-5 w-full space-y-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm lg:order-none`}>
             <div>
               <h2 className="font-bold text-slate-900">Products in Bill</h2>
               <p className="text-xs text-slate-500">{takeOrderBilling ? "Products, quantities, and prices from the selected take order." : "Products you add will appear in this table."}</p>
@@ -1911,7 +1961,7 @@ export default function BillingManagement() {
             )}
           </section>
 
-          <section className="space-y-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
+          <section className={`${mobileStepVisibility("payment")} order-3 space-y-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm lg:order-none`}>
             <div><h2 className="font-bold text-slate-900">Payment Type</h2><p className="text-xs text-slate-500">{takeOrderBilling ? "Choose Full Payment or Exchange Gold. Exchange credit reduces the remaining amount due." : "GST is calculated using the rate entered below."}</p></div>
             {takeOrderBilling ? (
               <div className="space-y-4 rounded-lg bg-slate-50 p-4">
@@ -1987,7 +2037,7 @@ export default function BillingManagement() {
             )}
           </section>
 
-          <section className="ml-auto w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_16px_40px_rgba(15,23,42,0.12)]">
+          <section className={`${mobileStepVisibility("summary")} order-2 ml-auto w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_16px_40px_rgba(15,23,42,0.12)] lg:order-none`}>
             <div className="flex items-center justify-between bg-linear-to-r from-[#00655d] to-[#0b7d72] px-6 py-5 text-white">
               <div>
                 <p className="text-[11px] font-black uppercase tracking-[0.22em] text-white/75">Final review</p>
@@ -2111,9 +2161,42 @@ export default function BillingManagement() {
               {paymentType === "EXCHANGE_GOLD" && exchangeCredit > subtotal && <p className="text-xs font-semibold text-rose-600">Exchange amount cannot exceed subtotal.</p>}
             </div>
           </section>
-          <footer className="flex justify-end">
+          <footer className="hidden justify-end lg:flex">
             <button type="submit" disabled={saving || !validGst || !validDiscount || !validCashCollected || (paymentType === "EXCHANGE_GOLD" && (exchangeCredit > subtotal || !exchanges.length || exchangeExceedsTakeOrderBalance))} className="inline-flex items-center gap-2 rounded-lg bg-[#00695C] px-5 py-3 text-sm font-bold text-white hover:bg-[#008577] disabled:cursor-not-allowed disabled:opacity-60"><FiSave />{saving ? (editingBillId ? "Updating Bill..." : "Saving Bill...") : (editingBillId ? "Update Bill" : "Save Bill")}</button>
           </footer>
+          <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 p-3 shadow-[0_-8px_24px_rgba(26,67,55,0.12)] backdrop-blur lg:hidden">
+            <div className="mx-auto flex w-full max-w-2xl gap-2">
+              {mobileBillStepIndex > 0 && (
+                <button
+                  type="button"
+                  onClick={() => changeMobileBillStep(MOBILE_BILL_STEPS[mobileBillStepIndex - 1].id)}
+                  className="shrink-0 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700"
+                >
+                  Back
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={mobileBillStepIndex < MOBILE_BILL_STEPS.length - 1
+                  ? goToNextMobileBillStep
+                  : () => billingFormRef.current?.requestSubmit()}
+                disabled={mobileBillStepIndex === MOBILE_BILL_STEPS.length - 1 && (saving || !validGst || !validDiscount || !validCashCollected || (paymentType === "EXCHANGE_GOLD" && (exchangeCredit > subtotal || !exchanges.length || exchangeExceedsTakeOrderBalance)))}
+                className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#087768] to-[#064a40] px-4 py-3 text-sm font-extrabold text-white shadow-lg shadow-emerald-950/20 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {mobileBillStepIndex < MOBILE_BILL_STEPS.length - 1 ? (
+                  <>
+                    {MOBILE_BILL_STEPS[mobileBillStepIndex].actionLabel}
+                    <FiArrowLeft className="rotate-180" aria-hidden="true" />
+                  </>
+                ) : (
+                  <>
+                    <FiSave />
+                    {saving ? (editingBillId ? "Updating Bill..." : "Saving Bill...") : (editingBillId ? "Update Bill" : "Save Bill")}
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
         </form>
       )}
       {viewingBill && (
