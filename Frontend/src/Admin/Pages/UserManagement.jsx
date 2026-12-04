@@ -196,6 +196,16 @@ function formatDate(value) {
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("en-IN");
 }
 
+function dateFilterKey(value) {
+  if (!value) return "";
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 function normalizeUsers(data) {
   return getRecords(data, "Registered users").map((user) => ({
     id: user.id ?? user.user_id,
@@ -302,6 +312,10 @@ export default function UserManagement() {
   const [errors, setErrors] = useState({});
   const [activeCategory, setActiveCategory] = useState("all");
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [datePreset, setDatePreset] = useState("all");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [viewMode, setViewMode] = useState("table");
   const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -346,10 +360,18 @@ export default function UserManagement() {
   const currentCategory = activeCategory === "all"
     ? ALL_CUSTOMERS
     : CATEGORIES.find((category) => category.key === activeCategory) || ALL_CUSTOMERS;
+  const statusOptions = useMemo(() => [...new Set(uniqueCustomers.flatMap((customer) =>
+    Object.values(customer.sources).flatMap((source) => source.status)
+  ))].sort((a, b) => a.localeCompare(b)), [uniqueCustomers]);
   const filteredCustomers = useMemo(() => {
     const query = search.trim().toLowerCase();
     return uniqueCustomers.filter((customer) => {
       const belongsToCategory = activeCategory === "all" || Boolean(customer.sources[activeCategory]);
+      const hasStatus = statusFilter === "all" || Object.values(customer.sources)
+        .some((source) => source.status.includes(statusFilter));
+      const activityDate = dateFilterKey(customer.date);
+      const isWithinDateRange = (!startDate || (activityDate && activityDate >= startDate))
+        && (!endDate || (activityDate && activityDate <= endDate));
       const matchesSearch = !query || [
         customer.name,
         customer.phone,
@@ -359,9 +381,9 @@ export default function UserManagement() {
           ...details.status
         ])
       ].some((value) => String(value || "").toLowerCase().includes(query));
-      return belongsToCategory && matchesSearch;
+      return belongsToCategory && hasStatus && isWithinDateRange && matchesSearch;
     });
-  }, [activeCategory, search, uniqueCustomers]);
+  }, [activeCategory, endDate, search, startDate, statusFilter, uniqueCustomers]);
   const totalPages = Math.ceil(filteredCustomers.length / PAGE_SIZE);
   const safePage = Math.min(currentPage, Math.max(totalPages, 1));
   const visibleCustomers = filteredCustomers.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
@@ -430,8 +452,8 @@ export default function UserManagement() {
         })}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-        <label className="relative min-w-[220px] flex-1 sm:max-w-md">
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm xl:flex-row xl:flex-nowrap xl:items-end">
+        <label className="relative min-w-[220px] flex-1">
           <Search size={17} aria-hidden="true" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             type="search"
@@ -445,27 +467,128 @@ export default function UserManagement() {
             className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-3 text-sm outline-none focus:border-[#087768] focus:ring-2 focus:ring-emerald-100"
           />
         </label>
-        <div className="flex h-11 shrink-0 items-center rounded-xl border border-slate-200 bg-slate-50 p-1" role="group" aria-label="Customer view options">
-          <button
-            type="button"
-            onClick={() => setViewMode("table")}
-            aria-label="Show customers in table view"
-            aria-pressed={viewMode === "table"}
-            title="Table view"
-            className={`flex h-9 w-9 items-center justify-center rounded-lg transition ${viewMode === "table" ? "bg-[#075348] text-white shadow-sm" : "text-slate-500 hover:bg-white"}`}
-          >
-            <List size={18} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("cards")}
-            aria-label="Show customers in card view"
-            aria-pressed={viewMode === "cards"}
-            title="Card view"
-            className={`flex h-9 w-9 items-center justify-center rounded-lg transition ${viewMode === "cards" ? "bg-[#075348] text-white shadow-sm" : "text-slate-500 hover:bg-white"}`}
-          >
-            <LayoutGrid size={17} aria-hidden="true" />
-          </button>
+        <div className="grid gap-2 sm:grid-cols-2 xl:flex xl:flex-nowrap">
+          <label>
+            <span className="sr-only">Filter by source</span>
+            <select
+              value={activeCategory}
+              onChange={(event) => {
+                setActiveCategory(event.target.value);
+                setCurrentPage(1);
+              }}
+              aria-label="Filter by source"
+              className="h-11 w-full min-w-[165px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-700 outline-none focus:border-[#087768] focus:ring-2 focus:ring-emerald-100"
+            >
+              <option value="all">All Sources</option>
+              {CATEGORIES.map((category) => <option key={category.key} value={category.key}>{category.label}</option>)}
+            </select>
+          </label>
+          <label>
+            <span className="sr-only">Filter by status</span>
+            <select
+              value={statusFilter}
+              onChange={(event) => {
+                setStatusFilter(event.target.value);
+                setCurrentPage(1);
+              }}
+              aria-label="Filter by status"
+              className="h-11 w-full min-w-[165px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-700 outline-none focus:border-[#087768] focus:ring-2 focus:ring-emerald-100"
+            >
+              <option value="all">All Statuses</option>
+              {statusOptions.map((status) => <option key={status} value={status}>{status}</option>)}
+            </select>
+          </label>
+          <label>
+            <span className="sr-only">Filter by activity date</span>
+            <select
+              value={datePreset}
+              onChange={(event) => {
+                const preset = event.target.value;
+                setDatePreset(preset);
+                setCurrentPage(1);
+                if (preset === "all") {
+                  setStartDate("");
+                  setEndDate("");
+                } else if (preset === "today") {
+                  const today = dateFilterKey(new Date());
+                  setStartDate(today);
+                  setEndDate(today);
+                } else if (preset === "yesterday") {
+                  const yesterday = new Date();
+                  yesterday.setDate(yesterday.getDate() - 1);
+                  const yesterdayKey = dateFilterKey(yesterday);
+                  setStartDate(yesterdayKey);
+                  setEndDate(yesterdayKey);
+                } else {
+                  setStartDate("");
+                  setEndDate("");
+                }
+              }}
+              aria-label="Filter by activity date"
+              className="h-11 w-full min-w-[150px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-700 outline-none focus:border-[#087768] focus:ring-2 focus:ring-emerald-100"
+            >
+              <option value="all">All Dates</option>
+              <option value="today">Today</option>
+              <option value="yesterday">Yesterday</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          {datePreset === "other" && (
+            <>
+              <label>
+                <span className="sr-only">Activity from date</span>
+                <input
+                  type="date"
+                  value={startDate}
+                  max={endDate || undefined}
+                  onChange={(event) => {
+                    setStartDate(event.target.value);
+                    setCurrentPage(1);
+                  }}
+                  aria-label="Activity from date"
+                  className="h-11 w-full min-w-[150px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-700 outline-none focus:border-[#087768] focus:ring-2 focus:ring-emerald-100"
+                />
+              </label>
+              <label>
+                <span className="sr-only">Activity to date</span>
+                <input
+                  type="date"
+                  value={endDate}
+                  min={startDate || undefined}
+                  onChange={(event) => {
+                    setEndDate(event.target.value);
+                    setCurrentPage(1);
+                  }}
+                  aria-label="Activity to date"
+                  className="h-11 w-full min-w-[150px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-700 outline-none focus:border-[#087768] focus:ring-2 focus:ring-emerald-100"
+                />
+              </label>
+            </>
+          )}
+        </div>
+        <div className="flex items-center justify-between gap-2 xl:justify-end">
+          <div className="flex h-11 shrink-0 items-center rounded-xl border border-slate-200 bg-slate-50 p-1" role="group" aria-label="Customer view options">
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              aria-label="Show customers in table view"
+              aria-pressed={viewMode === "table"}
+              title="Table view"
+              className={`flex h-9 w-9 items-center justify-center rounded-lg transition ${viewMode === "table" ? "bg-[#075348] text-white shadow-sm" : "text-slate-500 hover:bg-white"}`}
+            >
+              <List size={18} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("cards")}
+              aria-label="Show customers in card view"
+              aria-pressed={viewMode === "cards"}
+              title="Card view"
+              className={`flex h-9 w-9 items-center justify-center rounded-lg transition ${viewMode === "cards" ? "bg-[#075348] text-white shadow-sm" : "text-slate-500 hover:bg-white"}`}
+            >
+              <LayoutGrid size={17} aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
 
