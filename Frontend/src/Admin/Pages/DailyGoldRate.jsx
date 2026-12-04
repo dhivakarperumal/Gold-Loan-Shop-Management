@@ -240,7 +240,7 @@ export default function DailyGoldRate() {
   const rateSetStatus = currentLoading ? "Loading" : current?.status || "Not configured";
 
   return (
-    <main className="space-y-6 p-4 sm:p-6 lg:p-7">
+    <main className="space-y-6 p-2 sm:p-6 lg:p-7">
       <header className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#003B3B] via-[#00594f] to-[#087568] px-5 py-6 text-white shadow-lg sm:px-7">
         <div className="pointer-events-none absolute -right-10 -top-20 h-60 w-60 rounded-full border-[28px] border-white/5" />
         <div className="relative flex flex-wrap items-center justify-between gap-4">

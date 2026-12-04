@@ -1620,7 +1620,7 @@ export default function BillingManagement() {
   };
 
   return (
-    <main className="min-h-screen space-y-5 bg-[#F4F7F6] p-4 text-slate-800">
+    <main className="min-h-screen space-y-5 bg-[#F4F7F6] p-2 text-slate-800 sm:p-4">
       {!showForm ? (
         <>
           <header className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-[#064A41] via-[#056458] to-[#087568] px-5 py-7 text-white shadow-lg shadow-emerald-950/10 sm:px-8 sm:py-8">

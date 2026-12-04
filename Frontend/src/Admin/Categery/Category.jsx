@@ -344,8 +344,8 @@ const Category = () => {
             </div>
 
             {/* Filter Bar */}
-            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4 flex flex-wrap items-center justify-between gap-4 mb-6">
-                <div className="relative flex-1 max-w-md">
+            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-4 flex flex-col items-stretch gap-3 mb-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
+                <div className="relative w-full sm:max-w-md sm:flex-1">
                     <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 text-lg" />
                     <input
                         type="text"
@@ -356,12 +356,12 @@ const Category = () => {
                     />
                 </div>
                 
-                <div className="flex items-center gap-3">
-                    <div className="relative">
+                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
+                    <div className="relative min-w-0 flex-1 sm:flex-none">
                         <select
                             value={statusFilter}
                             onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}
-                            className="appearance-none bg-white border border-gray-200 text-sm font-bold text-gray-600 pl-4 pr-10 py-2.5 rounded-xl outline-none focus:border-amber-400 cursor-pointer"
+                            className="w-full appearance-none bg-white border border-gray-200 text-sm font-bold text-gray-600 pl-4 pr-10 py-2.5 rounded-xl outline-none focus:border-amber-400 cursor-pointer sm:w-auto"
                         >
                             <option value="All">Select Status</option>
                             <option value="Active">Active</option>
@@ -369,8 +369,7 @@ const Category = () => {
                         </select>
                     </div>
                    
-                    <div className="flex items-center gap-3">
-                    <div className="flex bg-white p-1 rounded-xl border border-gray-200 shadow-sm">
+                    <div className="flex shrink-0 bg-white p-1 rounded-xl border border-gray-200 shadow-sm">
                         <button onClick={() => setViewMode("table")} className={`p-2 rounded-lg transition-all ${viewMode === 'table' ? 'bg-[#003B3B] text-white' : 'text-gray-400 hover:text-slate-600'}`}>
                             <FiList size={18} />
                         </button>
@@ -378,10 +377,9 @@ const Category = () => {
                             <FiGrid size={18} />
                         </button>
                     </div>
-                    <button onClick={openAddModal} className="flex items-center gap-2 py-3 bg-[#003B3B] hover:bg-[#008577] text-white px-5 rounded-md text-sm font-bold transition-all shadow-md active:scale-95">
+                    <button onClick={openAddModal} className="flex w-full items-center justify-center gap-2 whitespace-nowrap py-3 bg-[#003B3B] hover:bg-[#008577] text-white px-5 rounded-md text-sm font-bold transition-all shadow-md active:scale-95 sm:w-auto">
                         <FiPlus size={18} /> Add New Category
                     </button>
-                </div>
                 </div>
             </div>
 

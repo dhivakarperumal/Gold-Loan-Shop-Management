@@ -18,7 +18,6 @@ import {
     FiGrid,
     FiList,
     FiPackage,
-    FiRefreshCw,
 } from "react-icons/fi";
 import StatCardGrid from "../Components/StatCardGrid";
 
@@ -67,7 +66,6 @@ const AllProducts = () => {
     const [pagination, setPagination] = useState(pageData?.pagination || { total: 0, totalPages: 1 });
     const [stats, setStats] = useState(pageData?.stats || { total: 0, active: 0, lowStock: 0, outOfStock: 0 });
     const [filterOptions, setFilterOptions] = useState(pageData?.filters || { categories: [], purities: [] });
-    const [refreshingPrices, setRefreshingPrices] = useState(false);
     const previousRateSignature = useRef("");
     const activeRateSignature = activeRateSet
         ? `${activeRateSet.batch_id || activeRateSet.id}:${activeRateSet.rates
@@ -245,21 +243,6 @@ const AllProducts = () => {
         setCurrentPage(1);
     }, [searchTerm, categoryFilter, purityFilter, stockFilter, lastPriceUpdateFilter, sortBy, sortOrder, itemsPerPage]);
 
-    const refreshPrices = async () => {
-        if (!window.confirm("Recalculate product prices using the currently active daily gold rates?")) return;
-        setRefreshingPrices(true);
-        try {
-            const { data } = await api.post("/products/recalculate-prices", { reason: "Manual product price refresh" });
-            toast.success(`Price refresh complete: ${data.updated} product${data.updated === 1 ? "" : "s"} updated.`);
-            setProductsCached({});
-            await fetchProducts();
-        } catch (error) {
-            toast.error(error.response?.data?.message || "Could not refresh product prices.");
-        } finally {
-            setRefreshingPrices(false);
-        }
-    };
-
     const formatMoney = formatCurrency;
     const formatDate = (value) => {
         if (!value) return "Not updated";
@@ -394,14 +377,6 @@ const AllProducts = () => {
                             <option value="price_updated_at:desc">Recently price-updated</option>
                         </select>
                        <div className="flex items-center gap-3">
-                    <button
-                        onClick={refreshPrices}
-                        disabled={refreshingPrices}
-                        className="inline-flex items-center gap-2 rounded-xl border border-[#7b2cbf]/30 bg-[#240046]/5 px-4 py-3 text-sm font-bold text-[#7b2cbf] disabled:opacity-60"
-                    >
-                        <FiRefreshCw className={refreshingPrices ? "animate-spin" : ""} />
-                        {refreshingPrices ? "Refreshing…" : "Refresh Prices"}
-                    </button>
                     <div className="flex bg-gray-100 p-1 rounded-xl border border-gray-200">
                         <button onClick={() => setViewMode("table")} className={`p-2 rounded-lg transition-all ${viewMode === "table" ? "bg-[#003B3B] text-white shadow-sm" : "text-gray-400 hover:text-slate-600"}`}>
                             <FiList size={17} />
