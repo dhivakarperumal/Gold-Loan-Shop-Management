@@ -606,7 +606,9 @@ const TackOrders = () => {
       && pricingItem.net_gold_weight !== ""
       && Number.isFinite(originalWeight)
       && originalWeight > 0;
-    if (!canEditNetWeight) return { ...item, canEditNetWeight: false, netWeightError: "" };
+    const image = getProductImageUrl(catalogProduct)
+      || getProductImageUrl({ images: item.image ? [item.image] : [] });
+    if (!canEditNetWeight) return { ...item, image, canEditNetWeight: false, netWeightError: "" };
 
     const hasOverride = Object.prototype.hasOwnProperty.call(netWeightEdits, item.id);
     const netWeightInput = hasOverride ? netWeightEdits[item.id] : String(pricingItem.net_gold_weight);
@@ -623,6 +625,7 @@ const TackOrders = () => {
 
     return {
       ...item,
+      image,
       canEditNetWeight: true,
       netWeightInput,
       netWeightError: priceResult.error,

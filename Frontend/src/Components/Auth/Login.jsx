@@ -59,7 +59,7 @@ function Login() {
   };
 
   return (
-    <div className="min-h-screen w-full font-sans flex bg-[#faf9f8] relative selection:bg-primary selection:text-white">
+    <div className="min-h-screen w-full overflow-x-clip font-sans flex bg-[#faf9f8] relative selection:bg-primary selection:text-white">
 
       {/* Background Accents */}
       <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-pink-100/40 rounded-full blur-[100px] pointer-events-none" />

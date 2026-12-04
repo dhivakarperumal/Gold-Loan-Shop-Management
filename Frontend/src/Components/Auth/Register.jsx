@@ -57,7 +57,7 @@ function Register() {
   };
 
   return (
-    <div className="min-h-screen w-full font-sans flex flex-col bg-[#faf9f8] relative">
+    <div className="min-h-screen w-full overflow-x-clip font-sans flex flex-col bg-[#faf9f8] relative">
 
       <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-pink-100/40 rounded-full blur-[100px] pointer-events-none z-0" />
       <div className="absolute bottom-0 right-[20%] w-[350px] h-[350px] bg-yellow-100/30 rounded-full blur-[80px] pointer-events-none z-0" />
