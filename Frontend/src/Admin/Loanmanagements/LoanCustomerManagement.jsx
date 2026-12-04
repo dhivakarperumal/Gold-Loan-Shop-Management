@@ -637,9 +637,9 @@ export default function LoanCustomerManagement() {
         ]}
       />
 
-      <section className="overflow-hidden rounded-xl border border-slate-100 bg-white shadow-sm">
-        <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <label className="relative min-w-0 w-full flex-1 sm:max-w-xs">
+      <div className="mb-4 rounded-xl border border-slate-100 bg-white p-3 shadow-sm sm:p-4">
+        <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap sm:gap-3">
+          <label className="relative col-span-2 min-w-0 w-full sm:col-span-1 sm:max-w-xs sm:flex-1">
             <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               className={`${inputClass} mt-0 pl-9`}
@@ -648,15 +648,14 @@ export default function LoanCustomerManagement() {
               placeholder="Search customer, code, mobile, city..."
             />
           </label>
-          <div className="flex flex-wrap items-center gap-3 sm:ml-auto sm:justify-end">
-            <DateRangeFilter onApply={setDateRange} />
-            <label className="relative">
+          <DateRangeFilter onApply={setDateRange} className="w-full min-w-0 sm:w-auto" controlClassName="w-full min-w-0 sm:w-auto" />
+          <label className="relative w-full min-w-0 sm:w-auto">
               <FiFilter className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <select className={`${inputClass} mt-0 pl-9`} value={kycFilter} onChange={(event) => setKycFilter(event.target.value)}>
+              <select className={`${inputClass} mt-0 pl-9 sm:w-auto`} value={kycFilter} onChange={(event) => setKycFilter(event.target.value)}>
                 {["All", "Pending", "Verified", "Rejected"].map((status) => <option key={status}>{status}</option>)}
               </select>
-            </label>
-           
+          </label>
+          <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 sm:ml-auto sm:col-span-1 sm:justify-end">
             <div className="inline-flex shrink-0 rounded-lg border border-slate-200 p-1" role="group" aria-label="Customer view mode">
             <button
               type="button"
@@ -688,7 +687,9 @@ export default function LoanCustomerManagement() {
         </button>
           </div>
         </div>
+      </div>
 
+      <section className="overflow-hidden rounded-xl border border-slate-100 bg-white shadow-sm">
         {viewMode === "table" ? <div className="overflow-x-auto rounded-xl">
           <table className="w-full min-w-[850px] border-separate border-spacing-0 overflow-hidden rounded-xl text-left">
             <thead>
