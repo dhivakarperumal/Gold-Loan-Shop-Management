@@ -2,6 +2,10 @@ const crypto = require('node:crypto');
 const { pool } = require('../config/db');
 const { rateForProduct, recalculateProductPrices } = require('../services/productPricing');
 
+function rateKey(metalType, purity) {
+  return `${String(metalType).trim().toLowerCase()}\u0000${String(purity).trim().toLowerCase()}`;
+}
+
 const RATE_SPECS = [
   { key: 'gold_999', metal_type: 'Gold', purity: '999', rate_unit: 'gram' },
   { key: 'gold_916', metal_type: 'Gold', purity: '916', rate_unit: 'gram' },
@@ -22,8 +26,8 @@ async function initializeGoldRateModule() {
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       batch_id CHAR(36) NOT NULL,
       rate_date DATE NOT NULL,
-      metal_type ENUM('Gold', 'Silver', 'Platinum', 'Diamond') NOT NULL,
-      purity VARCHAR(20) NOT NULL,
+      metal_type VARCHAR(100) NOT NULL,
+      purity VARCHAR(50) NOT NULL,
       rate_per_gram DECIMAL(14,2) NOT NULL,
       rate_unit ENUM('gram', 'carat') NOT NULL DEFAULT 'gram',
       making_charge_type ENUM('Percentage', 'Fixed Amount') NOT NULL DEFAULT 'Percentage',
@@ -42,9 +46,12 @@ async function initializeGoldRateModule() {
   `);
   const [rateColumns] = await pool.query('SHOW COLUMNS FROM gold_rates');
   const metalTypeColumn = rateColumns.find((column) => column.Field === 'metal_type');
-  if (!String(metalTypeColumn?.Type || '').includes("'Platinum'")
-    || !String(metalTypeColumn?.Type || '').includes("'Diamond'")) {
-    await pool.query("ALTER TABLE gold_rates MODIFY metal_type ENUM('Gold', 'Silver', 'Platinum', 'Diamond') NOT NULL");
+  if (!/^varchar\(100\)/i.test(String(metalTypeColumn?.Type || ''))) {
+    await pool.query('ALTER TABLE gold_rates MODIFY metal_type VARCHAR(100) NOT NULL');
+  }
+  const purityColumn = rateColumns.find((column) => column.Field === 'purity');
+  if (!/^varchar\(50\)/i.test(String(purityColumn?.Type || ''))) {
+    await pool.query('ALTER TABLE gold_rates MODIFY purity VARCHAR(50) NOT NULL');
   }
   if (!rateColumns.some((column) => column.Field === 'version')) {
     await pool.query('ALTER TABLE gold_rates ADD COLUMN version INT UNSIGNED NOT NULL DEFAULT 1 AFTER updated_by');
@@ -57,8 +64,8 @@ async function initializeGoldRateModule() {
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
       batch_id CHAR(36) NOT NULL,
       rate_id BIGINT UNSIGNED NULL,
-      metal_type VARCHAR(20) NOT NULL,
-      purity VARCHAR(20) NOT NULL,
+      metal_type VARCHAR(100) NOT NULL,
+      purity VARCHAR(50) NOT NULL,
       rate_unit ENUM('gram', 'carat') NOT NULL DEFAULT 'gram',
       previous_rate DECIMAL(14,2) NULL,
       new_rate DECIMAL(14,2) NULL,
@@ -71,6 +78,14 @@ async function initializeGoldRateModule() {
     )
   `);
   const [historyColumns] = await pool.query('SHOW COLUMNS FROM gold_rate_history');
+  const historyMetalTypeColumn = historyColumns.find((column) => column.Field === 'metal_type');
+  if (!/^varchar\(100\)/i.test(String(historyMetalTypeColumn?.Type || ''))) {
+    await pool.query('ALTER TABLE gold_rate_history MODIFY metal_type VARCHAR(100) NOT NULL');
+  }
+  const historyPurityColumn = historyColumns.find((column) => column.Field === 'purity');
+  if (!/^varchar\(50\)/i.test(String(historyPurityColumn?.Type || ''))) {
+    await pool.query('ALTER TABLE gold_rate_history MODIFY purity VARCHAR(50) NOT NULL');
+  }
   if (!historyColumns.some((column) => column.Field === 'rate_unit')) {
     await pool.query("ALTER TABLE gold_rate_history ADD COLUMN rate_unit ENUM('gram', 'carat') NOT NULL DEFAULT 'gram' AFTER purity");
   }
@@ -153,30 +168,34 @@ async function recordHistory(connection, { batchId, rateId, metalType, purity, r
   );
 }
 
+async function insertRateBatchRows(connection, batchId, batch, userId) {
+  for (const spec of batch.rates) {
+    const ratePerGram = spec.rate_per_unit;
+    const [result] = await connection.execute(
+      `INSERT INTO gold_rates
+        (batch_id, rate_date, metal_type, purity, rate_per_gram, rate_unit, making_charge_type,
+         making_charge_value, wastage_percentage, status, effective_from, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Draft', ?, ?)`,
+      [
+        batchId, batch.rate_date, spec.metal_type, spec.purity, ratePerGram, spec.rate_unit,
+        batch.making_charge_type, batch.making_charge_value, batch.wastage_percentage,
+        batch.effective_from, userId
+      ]
+    );
+    await recordHistory(connection, {
+      batchId, rateId: result.insertId, metalType: spec.metal_type, purity: spec.purity, rateUnit: spec.rate_unit,
+      previousRate: null, newRate: ratePerGram, action: 'Created',
+      reason: batch.reason, userId
+    });
+  }
+}
+
 async function createRateBatch(batch, userId) {
   const connection = await pool.getConnection();
   const batchId = crypto.randomUUID();
   try {
     await connection.beginTransaction();
-    for (const spec of RATE_SPECS) {
-      const ratePerGram = batch.rates[spec.key];
-      const [result] = await connection.execute(
-        `INSERT INTO gold_rates
-          (batch_id, rate_date, metal_type, purity, rate_per_gram, rate_unit, making_charge_type,
-           making_charge_value, wastage_percentage, status, effective_from, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Draft', ?, ?)`,
-        [
-          batchId, batch.rate_date, spec.metal_type, spec.purity, ratePerGram, spec.rate_unit,
-          batch.making_charge_type, batch.making_charge_value, batch.wastage_percentage,
-          batch.effective_from, userId
-        ]
-      );
-      await recordHistory(connection, {
-        batchId, rateId: result.insertId, metalType: spec.metal_type, purity: spec.purity, rateUnit: spec.rate_unit,
-        previousRate: null, newRate: ratePerGram, action: 'Created',
-        reason: batch.reason, userId
-      });
-    }
+    await insertRateBatchRows(connection, batchId, batch, userId);
     await connection.commit();
   } catch (error) {
     await connection.rollback();
@@ -185,6 +204,39 @@ async function createRateBatch(batch, userId) {
     connection.release();
   }
   return getRateBatchById(batchId);
+}
+
+async function createAndActivateRateBatch(batch, userId) {
+  const connection = await pool.getConnection();
+  const batchId = crypto.randomUUID();
+  let lockAcquired = false;
+  try {
+    const [[lock]] = await connection.query("SELECT GET_LOCK('global_gold_rate_activation', 10) AS acquired");
+    if (Number(lock.acquired) !== 1) {
+      const error = new Error('Could not acquire the gold-rate activation lock');
+      error.code = 'RATE_LOCK_TIMEOUT';
+      throw error;
+    }
+    lockAcquired = true;
+    await connection.beginTransaction();
+    await insertRateBatchRows(connection, batchId, batch, userId);
+    const result = await activateDraftBatch(batchId, batch.reason, userId, connection);
+    if (result.error) {
+      await connection.rollback();
+      return result;
+    }
+    await connection.commit();
+    return result;
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    try {
+      if (lockAcquired) await connection.query("SELECT RELEASE_LOCK('global_gold_rate_activation')");
+    } finally {
+      connection.release();
+    }
+  }
 }
 
 async function getRateBatchById(id, connection = pool) {
@@ -243,10 +295,10 @@ async function updateRateBatch(id, batch, userId, expectedVersion) {
         wastage_percentage = ?, effective_from = ?, updated_by = ?, version = version + 1 WHERE batch_id = ?`,
       [batch.rate_date, batch.making_charge_type, batch.making_charge_value, batch.wastage_percentage, batch.effective_from, userId, existing.batch_id]
     );
-    const existingRates = new Map(lockedRows.map((row) => [`${row.metal_type}:${row.purity}`, row]));
-    for (const spec of RATE_SPECS) {
-      const row = existingRates.get(`${spec.metal_type}:${spec.purity}`);
-      const newRate = batch.rates[spec.key];
+    const existingRates = new Map(lockedRows.map((row) => [rateKey(row.metal_type, row.purity), row]));
+    for (const spec of batch.rates) {
+      const row = existingRates.get(rateKey(spec.metal_type, spec.purity));
+      const newRate = spec.rate_per_unit;
       if (!row) {
         const [result] = await connection.execute(
           `INSERT INTO gold_rates
@@ -290,6 +342,59 @@ async function updateRateBatch(id, batch, userId, expectedVersion) {
   }
 }
 
+async function activateDraftBatch(id, reason, userId, connection) {
+  let batch = await getRateBatchById(id, connection);
+  if (!batch) return { error: 'NOT_FOUND' };
+  const draftRows = await getRateBatchRowsForUpdate(batch.batch_id, connection);
+  batch = groupRows(draftRows)[0];
+  if (!batch) return { error: 'NOT_FOUND' };
+  if (batch.status !== 'Draft' || !batch.rates.length
+    || draftRows.length !== batch.rates.length || draftRows.some((row) => row.status !== 'Draft')) {
+    return { error: 'NOT_DRAFT' };
+  }
+  const [activeRows] = await connection.execute(
+    `SELECT id, batch_id, metal_type, purity, rate_per_gram, rate_unit
+     FROM gold_rates WHERE status = 'Active' AND effective_from <= UTC_TIMESTAMP() FOR UPDATE`
+  );
+  for (const row of activeRows) {
+    await recordHistory(connection, {
+      batchId: row.batch_id, rateId: row.id, metalType: row.metal_type, purity: row.purity,
+      rateUnit: row.rate_unit || 'gram',
+      previousRate: row.rate_per_gram, newRate: row.rate_per_gram, action: 'Archived',
+      reason, userId
+    });
+  }
+  await connection.execute(
+    `UPDATE gold_rates SET status = 'Archived', updated_by = ?
+     WHERE status = 'Active' AND effective_from <= UTC_TIMESTAMP()`,
+    [userId]
+  );
+  await connection.execute(
+    `UPDATE gold_rates SET status = 'Active', updated_by = ? WHERE batch_id = ?`,
+    [userId, batch.batch_id]
+  );
+  for (const row of batch.rates) {
+    await recordHistory(connection, {
+      batchId: batch.batch_id, rateId: row.id, metalType: row.metal_type, purity: row.purity,
+      rateUnit: row.rate_unit || 'gram',
+      previousRate: null, newRate: row.rate_per_gram, action: 'Activated', reason, userId
+    });
+  }
+  const [[effectiveRow]] = await connection.execute(
+    'SELECT effective_from <= UTC_TIMESTAMP() AS effective_now FROM gold_rates WHERE batch_id = ? LIMIT 1',
+    [batch.batch_id]
+  );
+  let priceRecalculation = null;
+  if (Number(effectiveRow.effective_now) === 1) {
+    priceRecalculation = await recalculateProductPrices(connection, batch.rates, {
+      reason: `Daily rate activated: ${reason}`,
+      rateDate: batch.rate_date,
+      userId
+    });
+  }
+  return { batch: await getRateBatchById(batch.batch_id, connection), priceRecalculation };
+}
+
 async function activateRateBatch(id, reason, userId) {
   const connection = await pool.getConnection();
   let lockAcquired = false;
@@ -302,64 +407,13 @@ async function activateRateBatch(id, reason, userId) {
     }
     lockAcquired = true;
     await connection.beginTransaction();
-    let batch = await getRateBatchById(id, connection);
-    if (!batch) {
+    const result = await activateDraftBatch(id, reason, userId, connection);
+    if (result.error) {
       await connection.rollback();
-      return { error: 'NOT_FOUND' };
-    }
-    const draftRows = await getRateBatchRowsForUpdate(batch.batch_id, connection);
-    batch = groupRows(draftRows)[0];
-    if (!batch) {
-      await connection.rollback();
-      return { error: 'NOT_FOUND' };
-    }
-    if (batch.status !== 'Draft' || batch.rates.length !== RATE_SPECS.length
-      || draftRows.length !== RATE_SPECS.length || draftRows.some((row) => row.status !== 'Draft')) {
-      await connection.rollback();
-      return { error: 'NOT_DRAFT' };
-    }
-    const [activeRows] = await connection.execute(
-      `SELECT id, batch_id, metal_type, purity, rate_per_gram, rate_unit
-       FROM gold_rates WHERE status = 'Active' AND effective_from <= UTC_TIMESTAMP() FOR UPDATE`
-    );
-    for (const row of activeRows) {
-      await recordHistory(connection, {
-        batchId: row.batch_id, rateId: row.id, metalType: row.metal_type, purity: row.purity,
-        rateUnit: row.rate_unit || 'gram',
-        previousRate: row.rate_per_gram, newRate: row.rate_per_gram, action: 'Archived',
-        reason, userId
-      });
-    }
-    await connection.execute(
-      `UPDATE gold_rates SET status = 'Archived', updated_by = ?
-       WHERE status = 'Active' AND effective_from <= UTC_TIMESTAMP()`,
-      [userId]
-    );
-    await connection.execute(
-      `UPDATE gold_rates SET status = 'Active', updated_by = ? WHERE batch_id = ?`,
-      [userId, batch.batch_id]
-    );
-    for (const row of batch.rates) {
-      await recordHistory(connection, {
-        batchId: batch.batch_id, rateId: row.id, metalType: row.metal_type, purity: row.purity,
-        rateUnit: row.rate_unit || 'gram',
-        previousRate: null, newRate: row.rate_per_gram, action: 'Activated', reason, userId
-      });
-    }
-    const [[effectiveRow]] = await connection.execute(
-      'SELECT effective_from <= UTC_TIMESTAMP() AS effective_now FROM gold_rates WHERE batch_id = ? LIMIT 1',
-      [batch.batch_id]
-    );
-    let priceRecalculation = null;
-    if (Number(effectiveRow.effective_now) === 1) {
-      priceRecalculation = await recalculateProductPrices(connection, batch.rates, {
-        reason: `Daily rate activated: ${reason}`,
-        rateDate: batch.rate_date,
-        userId
-      });
+      return result;
     }
     await connection.commit();
-    return { batch: await getRateBatchById(batch.batch_id), priceRecalculation };
+    return result;
   } catch (error) {
     await connection.rollback();
     throw error;
@@ -390,6 +444,7 @@ async function listRateHistory({ limit = 250 } = {}) {
 module.exports = {
   RATE_SPECS,
   activateRateBatch,
+  createAndActivateRateBatch,
   createRateBatch,
   getCurrentGoldRates,
   getRateBatchById,

@@ -12,7 +12,9 @@ export function GoldRatesProvider({ children }) {
     setError("");
     setLoading(true);
     try {
-      const response = await api.get("/gold-rates/current");
+      const response = await api.get("/gold-rates/current", {
+        headers: { "Cache-Control": "no-cache" }
+      });
       setCurrent(response.data || null);
       setLastFetchedAt(new Date());
       return response.data || null;

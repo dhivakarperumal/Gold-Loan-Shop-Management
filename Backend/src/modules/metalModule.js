@@ -1,5 +1,26 @@
 const { pool } = require('../config/db');
 
+function getRateSpecsFromMetals(metals) {
+  const specs = [];
+  const seen = new Set();
+  for (const metal of metals) {
+    if (metal.status !== 'Active') continue;
+    const metalType = String(metal.name || '').trim();
+    const purities = String(metal.purity || '').split(',').map((purity) => purity.trim()).filter(Boolean);
+    for (const purity of purities) {
+      const key = `${metalType.toLowerCase()}\u0000${purity.toLowerCase()}`;
+      if (!metalType || seen.has(key)) continue;
+      seen.add(key);
+      specs.push({
+        metal_type: metalType,
+        purity,
+        rate_unit: metalType.toLowerCase() === 'diamond' ? 'carat' : 'gram'
+      });
+    }
+  }
+  return specs;
+}
+
 async function initializeMetalModule() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS metals (
@@ -27,6 +48,16 @@ async function listMetals() {
      ORDER BY created_at DESC, id DESC`
   );
   return metals;
+}
+
+async function listActiveRateSpecs() {
+  const [metals] = await pool.query(
+    `SELECT name, purity, status
+     FROM metals
+     WHERE status = 'Active'
+     ORDER BY created_at DESC, id DESC`
+  );
+  return getRateSpecsFromMetals(metals);
 }
 
 async function getMetalById(id) {
@@ -79,7 +110,9 @@ module.exports = {
   createMetal,
   deleteMetal,
   getMetalById,
+  getRateSpecsFromMetals,
   initializeMetalModule,
+  listActiveRateSpecs,
   listMetals,
   updateMetal
 };

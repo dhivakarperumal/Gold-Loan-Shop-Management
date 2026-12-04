@@ -53,7 +53,7 @@ app.get('/', (req, res) => {
 
 app.use('/api', (req, res, next) => {
   const publicCacheableGet = req.method === 'GET' && (
-    ['/categories', '/metals', '/banners', '/home-sections', '/gold-rates/current', '/reviews/public']
+    ['/categories', '/metals', '/banners', '/home-sections', '/reviews/public']
       .includes(req.path)
     || (req.path === '/products'
       && req.query.status === 'Active'
