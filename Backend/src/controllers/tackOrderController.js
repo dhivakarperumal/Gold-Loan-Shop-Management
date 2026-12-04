@@ -6,6 +6,7 @@ const {
   updateTackOrderStatus
 } = require("../modules/tackOrderModule");
 const { normalizeTackOrder } = require("../services/tackOrder");
+const { parseDateRange } = require("../utils/dateRange");
 
 const ERROR_STATUS = {
   CUSTOMER_NOT_FOUND: 404,
@@ -31,8 +32,10 @@ function handleError(error, res, next) {
 }
 
 async function getOrders(req, res, next) {
+  const dateRange = parseDateRange(req.query);
+  if (dateRange.error) return res.status(400).json({ message: dateRange.error });
   try {
-    return res.json(await getTackOrders());
+    return res.json(await getTackOrders(dateRange));
   } catch (error) {
     return next(error);
   }

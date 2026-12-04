@@ -22,6 +22,23 @@ test("resolves Monday-to-Sunday current and previous weeks", () => {
   });
 });
 
+test("resolves rolling day ranges including today", () => {
+  const now = new Date(2026, 9, 20, 23, 45);
+  for (const [preset, days] of [
+    ["last_7_days", 7],
+    ["last_15_days", 15],
+    ["last_30_days", 30],
+    ["last_60_days", 60],
+    ["last_90_days", 90]
+  ]) {
+    const range = resolveDatePreset(preset, now);
+    const start = new Date(`${range.startDate}T00:00:00`);
+    const end = new Date(`${range.endDate}T00:00:00`);
+    assert.equal(range.endDate, "2026-10-20");
+    assert.equal((end - start) / 86400000 + 1, days);
+  }
+});
+
 test("handles month transitions and leap-year February", () => {
   const now = new Date(2024, 2, 1);
   assert.deepEqual(resolveDatePreset("this_month", now), {

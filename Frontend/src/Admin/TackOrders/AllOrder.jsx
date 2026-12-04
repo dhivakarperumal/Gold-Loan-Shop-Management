@@ -52,16 +52,6 @@ function formatWeight(value) {
     : `${weight.toLocaleString("en-IN", { maximumFractionDigits: 3 })} g`;
 }
 
-function getOrderDateKey(value) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, "0"),
-    String(date.getDate()).padStart(2, "0")
-  ].join("-");
-}
-
 function getPaymentStatus(order) {
   const hasBalance = order.balance_due != null && order.balance_due !== "";
   const balance = Number(order.balance_due);
@@ -262,12 +252,13 @@ export default function AllTackOrders() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [dateRange, setDateRange] = useState(() => resolveDatePreset("today"));
+  const [dateRange, setDateRange] = useState(() => resolveDatePreset("all"));
   const [paymentFilter, setPaymentFilter] = useState("ALL");
   const [orderStatusFilter, setOrderStatusFilter] = useState("ALL");
   const [viewMode, setViewMode] = useState("table");
   const [retryCount, setRetryCount] = useState(0);
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
+  const [dateFilterResetKey, setDateFilterResetKey] = useState(0);
 
   const updateOrderStatus = async (orderId, orderStatus) => {
     setUpdatingOrderId(orderId);
@@ -291,7 +282,9 @@ export default function AllTackOrders() {
       setLoading(true);
       setError("");
       try {
-        const { data } = await api.get("/tack-orders");
+        const { data } = await api.get("/tack-orders", {
+          params: { startDate: dateRange.startDate, endDate: dateRange.endDate }
+        });
         if (!Array.isArray(data)) throw new TypeError("The server returned an invalid take-orders list.");
         const parsedOrders = data.map((order) => ({
           ...order,
@@ -318,16 +311,13 @@ export default function AllTackOrders() {
       active = false;
       window.removeEventListener("focus", loadOrders);
     };
-  }, [retryCount]);
+  }, [dateRange, retryCount]);
 
   const filteredOrders = useMemo(() => {
     const query = search.trim().toLowerCase();
     return orders.filter((order) => {
       if (orderStatusFilter !== "ALL" && getOrderStatus(order) !== orderStatusFilter) return false;
       if (paymentFilter !== "ALL" && getPaymentStatus(order) !== paymentFilter) return false;
-      const orderDate = getOrderDateKey(order.created_at);
-      if (dateRange.startDate && (!orderDate || orderDate < dateRange.startDate)) return false;
-      if (dateRange.endDate && (!orderDate || orderDate > dateRange.endDate)) return false;
       if (!query) return true;
       return [
         order.order_no,
@@ -339,19 +329,19 @@ export default function AllTackOrders() {
         ...order.items.map((item) => item.product_name)
       ].some((value) => String(value || "").toLowerCase().includes(query));
     });
-  }, [orders, search, dateRange, paymentFilter, orderStatusFilter]);
+  }, [orders, search, paymentFilter, orderStatusFilter]);
 
-  const pendingOrders = orders.filter((order) => ["Order Placed", "Confirmed"].includes(getOrderStatus(order))).length;
-  const billingOrders = orders.filter((order) => getOrderStatus(order) === "Ready").length;
-  const outstandingBalance = orders.reduce((total, order) => {
+  const pendingOrders = filteredOrders.filter((order) => ["Order Placed", "Confirmed"].includes(getOrderStatus(order))).length;
+  const billingOrders = filteredOrders.filter((order) => getOrderStatus(order) === "Ready").length;
+  const outstandingBalance = filteredOrders.reduce((total, order) => {
     const balance = Number(order.balance_due);
     return total + (Number.isFinite(balance) ? Math.max(0, balance) : 0);
   }, 0);
   const summaryCards = [
     {
       label: "Total orders",
-      value: loading ? "—" : orders.length,
-      detail: "All pre-orders",
+      value: loading ? "—" : filteredOrders.length,
+      detail: "Within selected filters",
       icon: <FiBox aria-hidden="true" />,
       iconStyle: "bg-emerald-700 text-white shadow-lg shadow-emerald-900/15",
       detailStyle: "text-emerald-700",
@@ -379,7 +369,7 @@ export default function AllTackOrders() {
       label: "Outstanding balance",
       value: loading ? "—" : formatCompactCurrency(outstandingBalance),
       title: loading ? "—" : formatCurrency(outstandingBalance),
-      detail: "Across all take orders",
+      detail: "Across selected orders",
       icon: <FaRupeeSign aria-hidden="true" />,
       iconStyle: "bg-rose-600 text-white shadow-lg shadow-rose-900/15",
       detailStyle: "text-rose-700",
@@ -437,12 +427,11 @@ export default function AllTackOrders() {
           </label>
           <div className="grid min-w-0 grid-cols-2 gap-2 lg:flex lg:items-center lg:justify-end">
             <DateRangeFilter
+              key={dateFilterResetKey}
+              initialValue={dateRange}
               onApply={setDateRange}
-              initialPreset="today"
-              showActiveRangeDetails={false}
-              showClearButton={false}
               className="w-full min-w-0 lg:w-auto"
-              controlClassName="h-[52px] w-full min-w-0 px-3 text-xs sm:text-sm lg:min-w-[170px] lg:w-auto lg:px-4"
+              controlClassName="h-11 w-full min-w-0 px-3 text-xs sm:text-sm lg:min-w-[170px] lg:w-auto lg:px-4"
             />
             <CustomSelect
               value={orderStatusFilter}
@@ -498,14 +487,15 @@ export default function AllTackOrders() {
               {loading ? "Loading orders..." : `${filteredOrders.length} order${filteredOrders.length === 1 ? "" : "s"} found`}
             </p>
           </div>
-          {(search || paymentFilter !== "ALL" || orderStatusFilter !== "ALL") && (
+          {(search || paymentFilter !== "ALL" || orderStatusFilter !== "ALL" || dateRange.preset !== "all") && (
             <button
               type="button"
               onClick={() => {
                 setSearch("");
                 setPaymentFilter("ALL");
                 setOrderStatusFilter("ALL");
-                setDateRange(resolveDatePreset("today"));
+                setDateRange(resolveDatePreset("all"));
+                setDateFilterResetKey((current) => current + 1);
               }}
               className="rounded-lg px-3 py-1.5 text-xs font-bold text-[#087768] transition hover:bg-emerald-50"
             >

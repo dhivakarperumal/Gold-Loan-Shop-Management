@@ -8,6 +8,8 @@ import { FaRupeeSign } from "react-icons/fa";
 import useGoldRates from "../../PrivateRouter/useGoldRates";
 import { formatCurrency } from "../../utils/currency";
 import { getProductImageUrl } from "../../Components/Home/productDisplay";
+import DateRangeFilter from "../Components/DateRangeFilter";
+import { resolveDatePreset } from "../Components/dateRange";
 import {
     FiPlus,
     FiSearch,
@@ -33,6 +35,7 @@ const AllProducts = () => {
     const [purityFilter, setPurityFilter] = useState("");
     const [stockFilter, setStockFilter] = useState("");
     const [lastPriceUpdateFilter, setLastPriceUpdateFilter] = useState("");
+    const [dateRange, setDateRange] = useState(() => resolveDatePreset("all"));
     const [sortBy, setSortBy] = useState("created_at");
     const [sortOrder, setSortOrder] = useState("desc");
     const [currentPage, setCurrentPage] = useState(1);
@@ -49,6 +52,8 @@ const AllProducts = () => {
         purity: purityFilter,
         stockStatus: stockFilter,
         lastPriceUpdate: lastPriceUpdateFilter,
+        startDate: dateRange.startDate,
+        endDate: dateRange.endDate,
         sortBy,
         sortOrder
     });
@@ -117,6 +122,8 @@ const AllProducts = () => {
             purity: purityFilter,
             stockStatus: stockFilter,
             lastPriceUpdate: lastPriceUpdateFilter,
+            startDate: dateRange.startDate,
+            endDate: dateRange.endDate,
             sortBy,
             sortOrder
         };
@@ -151,7 +158,7 @@ const AllProducts = () => {
             setLoading(false);
             setRefreshing(false);
         }
-    }, [currentPage, itemsPerPage, searchTerm, categoryFilter, purityFilter, stockFilter, lastPriceUpdateFilter, sortBy, sortOrder, setProductsCached]);
+    }, [currentPage, itemsPerPage, searchTerm, categoryFilter, purityFilter, stockFilter, lastPriceUpdateFilter, dateRange, sortBy, sortOrder, setProductsCached]);
 
     useEffect(() => {
         const timeout = setTimeout(() => {
@@ -241,7 +248,7 @@ const AllProducts = () => {
     // Reset to page 1 when search/filters change
     useEffect(() => {
         setCurrentPage(1);
-    }, [searchTerm, categoryFilter, purityFilter, stockFilter, lastPriceUpdateFilter, sortBy, sortOrder, itemsPerPage]);
+    }, [searchTerm, categoryFilter, purityFilter, stockFilter, lastPriceUpdateFilter, dateRange, sortBy, sortOrder, itemsPerPage]);
 
     const formatMoney = formatCurrency;
     const formatDate = (value) => {
@@ -343,6 +350,15 @@ const AllProducts = () => {
                                 onChange={(e) => setSearchTerm(e.target.value)}
                             />
                         </div>
+                        <DateRangeFilter
+                            initialValue={dateRange}
+                            onApply={(range) => {
+                                setDateRange(range);
+                                setCurrentPage(1);
+                            }}
+                            compact
+                            className="col-span-2 w-full min-w-0 sm:col-span-1 sm:w-auto"
+                        />
                        
                     
                         <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} className="w-full min-w-0 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-medium text-slate-600 outline-none cursor-pointer sm:w-auto">

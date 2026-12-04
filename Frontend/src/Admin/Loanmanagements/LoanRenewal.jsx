@@ -580,7 +580,6 @@ export default function LoanRenewal() {
           </label>
           <DateRangeFilter
             onApply={(range) => { setLoading(true); setDateRange(range); }}
-            showActiveRangeDetails={false}
             className="w-full min-w-0 sm:w-auto"
             controlClassName="w-full min-w-0 sm:w-auto"
           />

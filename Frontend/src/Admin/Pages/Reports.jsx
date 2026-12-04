@@ -4,7 +4,6 @@ import {
   ArrowDownToLine,
   ArrowLeft,
   ArrowRight,
-  CalendarDays,
   Check,
   ChevronDown,
   CircleDollarSign,
@@ -33,6 +32,7 @@ import {
 } from "chart.js";
 import api from "../../api";
 import { formatCurrency, roundCurrency } from "../../utils/currency";
+import DateRangeFilter from "../Components/DateRangeFilter";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
 
@@ -598,6 +598,8 @@ export default function Reports() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("all-loans");
   const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [datePreset, setDatePreset] = useState("all");
+  const [dateFilterResetKey, setDateFilterResetKey] = useState(0);
   const [page, setPage] = useState(1);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -608,14 +610,16 @@ export default function Reports() {
   const [exporting, setExporting] = useState(false);
   const config = REPORT_CONFIG[activeTab];
 
-  const requestParams = useMemo(() => ({
-    type: activeTab,
-    page,
-    limit: PAGE_SIZE,
-    ...filters,
-    startDate: filters.startDate && filters.endDate ? filters.startDate : "",
-    endDate: filters.startDate && filters.endDate ? filters.endDate : ""
-  }), [activeTab, page, filters]);
+  const requestParams = useMemo(() => {
+    return {
+      type: activeTab,
+      page,
+      limit: PAGE_SIZE,
+      ...filters,
+      startDate: filters.startDate && filters.endDate ? filters.startDate : "",
+      endDate: filters.startDate && filters.endDate ? filters.endDate : ""
+    };
+  }, [activeTab, page, filters]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -650,17 +654,6 @@ export default function Reports() {
   const updateFilter = (key, value) => {
     setPage(1);
     setFilters((current) => ({ ...current, [key]: value }));
-  };
-
-  const updateDate = (key, value) => {
-    setPage(1);
-    setFilters((current) => {
-      const next = { ...current, [key]: value };
-      const otherKey = key === "startDate" ? "endDate" : "startDate";
-      if (!value) next[otherKey] = "";
-      else if (!current[otherKey]) next[otherKey] = value;
-      return next;
-    });
   };
 
   const changeTab = (tab) => {
@@ -757,11 +750,13 @@ export default function Reports() {
 
   const clearFilters = () => {
     setFilters(EMPTY_FILTERS);
+    setDatePreset("all");
+    setDateFilterResetKey((current) => current + 1);
     setPage(1);
   };
 
   const metrics = config.metrics;
-  const hasFilters = Object.entries(filters).some(([, value]) => value !== "");
+  const hasFilters = Object.entries(filters).some(([key, value]) => key !== "datePreset" && value !== "");
   const currencyMetrics = metrics.filter(([, , type]) => type === "currency");
   const countMetrics = metrics.filter(([, , type]) => type === "count");
   const financialChartData = useMemo(
@@ -851,17 +846,21 @@ export default function Reports() {
           <Search aria-hidden="true" size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input value={filters.search} onChange={(event) => updateFilter("search", event.target.value)} placeholder={activeTab === "dealers" ? "Dealer, contact, phone or code" : "Customer, mobile, loan or bill ID"} className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100" />
         </label>
-        <div className="grid w-full gap-3 sm:grid-cols-2 xl:flex-1 xl:grid-cols-[repeat(4,minmax(130px,1fr))_auto]">
-          <label className="relative">
-            <span className="sr-only">Start date</span>
-            <CalendarDays aria-hidden="true" size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input type="date" value={filters.startDate} max={filters.endDate || undefined} onChange={(event) => updateDate("startDate", event.target.value)} className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-2 text-xs text-slate-700 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100" />
-          </label>
-          <label className="relative">
-            <span className="sr-only">End date</span>
-            <CalendarDays aria-hidden="true" size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input type="date" value={filters.endDate} min={filters.startDate || undefined} onChange={(event) => updateDate("endDate", event.target.value)} className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-2 text-xs text-slate-700 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100" />
-          </label>
+        <div className="grid w-full min-w-0 gap-3 sm:grid-cols-2 xl:flex-1 xl:flex xl:flex-wrap xl:items-center">
+          <DateRangeFilter
+            key={dateFilterResetKey}
+            initialValue={{ ...filters, preset: datePreset }}
+            onApply={(range) => {
+              setPage(1);
+              setDatePreset(range.preset);
+              setFilters((current) => ({
+                ...current,
+                startDate: range.startDate,
+                endDate: range.endDate
+              }));
+            }}
+            className="min-w-0 sm:col-span-2 xl:min-w-[360px] xl:flex-1"
+          />
           {activeTab !== "billing" && activeTab !== "dealers" && (
             <label>
               <span className="sr-only">Loan status</span>

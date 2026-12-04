@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useMemo } from "react";
 import { createPortal } from "react-dom";
 import api from "../../api";
 import {
@@ -23,8 +23,10 @@ import {
 import imageCompression from "browser-image-compression";
 import { toast, Toaster } from "react-hot-toast";
 import { useAuth } from "../../PrivateRouter/AuthContext";
-import useAdminCachedList from "../useAdminCachedList";
+import useAdminCachedList, { invalidateAdminListCache } from "../useAdminCachedList";
 import StatCardGrid from "../Components/StatCardGrid";
+import DateRangeFilter from "../Components/DateRangeFilter";
+import { resolveDatePreset } from "../Components/dateRange";
 import { resolveBackendImageUrl } from "../../Components/Home/productDisplay";
 
 const getCategoryImageUrl = (images) => {
@@ -43,14 +45,21 @@ const getCategoryImageUrl = (images) => {
 
 const Category = () => {
     const { user } = useAuth();
+    const [dateRange, setDateRange] = useState(() => resolveDatePreset("all"));
+    const categoryCacheKey = dateRange.startDate
+        ? `admin:categories:${dateRange.startDate}:${dateRange.endDate}`
+        : "admin:categories";
     // ---- Global State ----
     const {
         data: categories,
         setData: setCategories,
+        refresh: refreshCategories,
         loading,
         refreshing
-    } = useAdminCachedList("admin:categories", async () => {
-        const response = await api.get("/categories");
+    } = useAdminCachedList(categoryCacheKey, async () => {
+        const response = await api.get("/categories", {
+            params: { startDate: dateRange.startDate, endDate: dateRange.endDate }
+        });
         return response.data;
     }, []);
 
@@ -197,10 +206,21 @@ const Category = () => {
 
             if (isEditing) {
                 const response = await api.put(`/categories/${formData.catId}`, categoryData);
+                invalidateAdminListCache("admin:categories");
                 setCategories(categories.map(cat => cat.catId === formData.catId ? response.data : cat));
             } else {
                 const response = await api.post("/categories", categoryData);
-                setCategories([response.data, ...categories]);
+                invalidateAdminListCache("admin:categories");
+                if (dateRange.startDate) {
+                    try {
+                        await refreshCategories();
+                    } catch (refreshError) {
+                        console.error("Category was created, but the filtered list could not be refreshed:", refreshError);
+                        toast.error("Category was created, but the filtered list could not be refreshed.");
+                    }
+                } else {
+                    setCategories([response.data, ...categories]);
+                }
                 toast.success("Category created successfully!");
             }
             setIsModalOpen(false);
@@ -215,6 +235,7 @@ const Category = () => {
         if (window.confirm("Are you sure you want to delete this category?")) {
             try {
                 await api.delete(`/categories/${catIdToDelete}`);
+                invalidateAdminListCache("admin:categories");
                 setCategories(categories.filter(cat => cat.catId !== catIdToDelete));
 
                 if (currentCategories.length === 1 && currentPage > 1) {
@@ -233,10 +254,22 @@ const Category = () => {
         setIsEditing(false);
     };
 
-    const openAddModal = () => {
+    const openAddModal = async () => {
+        let allCategories = categories;
+        if (dateRange.startDate) {
+            try {
+                const response = await api.get("/categories");
+                if (!Array.isArray(response.data)) throw new TypeError("The server returned an invalid categories list.");
+                allCategories = response.data;
+            } catch (error) {
+                console.error("Could not load categories to determine the next category ID:", error);
+                toast.error(error.response?.data?.message || "Could not load categories to determine the next category ID.");
+                return;
+            }
+        }
         let nextId = "CAT001";
-        if (categories.length > 0) {
-            const existingIds = categories.map(c => {
+        if (allCategories.length > 0) {
+            const existingIds = allCategories.map(c => {
                 const match = c.catId.match(/\d+/);
                 return match ? parseInt(match[0], 10) : 0;
             });
@@ -357,6 +390,15 @@ const Category = () => {
                 </div>
                 
                 <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
+                    <DateRangeFilter
+                        initialValue={dateRange}
+                        onApply={(range) => {
+                            setDateRange(range);
+                            setCurrentPage(1);
+                        }}
+                        compact
+                        className="w-full sm:w-auto"
+                    />
                     <div className="relative min-w-0 flex-1 sm:flex-none">
                         <select
                             value={statusFilter}

@@ -1,4 +1,5 @@
 const { pool } = require('../config/db');
+const { addDateRangeCondition } = require('../utils/dateRange');
 
 function parseJsonArray(value) {
   let parsed = value;
@@ -36,12 +37,17 @@ async function initializeCategoryModule() {
   `);
 }
 
-async function listCategories() {
-  const [categories] = await pool.query(
-    `SELECT id, catId, name, description, subcategory, images, user_id, status, created_at, updated_at
-     FROM categories
-     ORDER BY created_at DESC, id DESC`
-  );
+async function listCategories(dateRange = {}) {
+  const conditions = [];
+  const values = [];
+  addDateRangeCondition(conditions, values, 'created_at', dateRange);
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const sql = `SELECT id, catId, name, description, subcategory, images, user_id, status, created_at, updated_at
+     FROM categories ${where}
+     ORDER BY created_at DESC, id DESC`;
+  const [categories] = conditions.length
+    ? await pool.execute(sql, values)
+    : await pool.query(sql);
   return categories.map(parseCategory);
 }
 

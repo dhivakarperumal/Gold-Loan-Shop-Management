@@ -354,7 +354,6 @@ export default function AllLoans() {
         
         <DateRangeFilter
           onApply={(range) => { setCurrentPage(1); setDateRange(range); }}
-          showActiveRangeDetails={false}
           className="w-full min-w-0 sm:w-auto"
           controlClassName="w-full min-w-0 sm:w-auto"
         />

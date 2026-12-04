@@ -9,6 +9,7 @@ const {
   isValidCategoryImage,
   removeCategoryImages
 } = require('../middleware/categoryImageUpload');
+const { parseDateRange } = require('../utils/dateRange');
 
 function parseImages(images) {
   if (Array.isArray(images)) return { images };
@@ -99,8 +100,10 @@ async function resolveUploadedImages(req, res) {
 }
 
 async function getCategories(req, res, next) {
+  const dateRange = parseDateRange(req.query);
+  if (dateRange.error) return res.status(400).json({ message: dateRange.error });
   try {
-    return res.json(await listCategories());
+    return res.json(await listCategories(dateRange));
   } catch (error) {
     return next(error);
   }

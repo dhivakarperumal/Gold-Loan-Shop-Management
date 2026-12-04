@@ -2,6 +2,7 @@ const { randomUUID } = require("node:crypto");
 const { pool } = require("../config/db");
 const { calculateProductPricing } = require("../services/productPricing");
 const { calculateTackOrderTotals } = require("../services/tackOrder");
+const { addDateRangeCondition } = require("../utils/dateRange");
 
 const ORDER_STATUSES = new Set(["Order Placed", "Confirmed", "Ready"]);
 
@@ -197,15 +198,25 @@ function toOrderRecord(order) {
   ];
 }
 
-async function getOrdersUsing(connection, orderId = null) {
-  const [orders] = orderId == null
-    ? await connection.query("SELECT * FROM tack_orders ORDER BY created_at DESC, id DESC")
-    : await connection.execute("SELECT * FROM tack_orders WHERE id = ?", [orderId]);
+async function getOrdersUsing(connection, orderId = null, dateRange = {}) {
+  let orders;
+  if (orderId == null) {
+    const conditions = [];
+    const values = [];
+    addDateRangeCondition(conditions, values, "created_at", dateRange);
+    const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+    const sql = `SELECT * FROM tack_orders ${where} ORDER BY created_at DESC, id DESC`;
+    [orders] = conditions.length
+      ? await connection.execute(sql, values)
+      : await connection.query(sql);
+  } else {
+    [orders] = await connection.execute("SELECT * FROM tack_orders WHERE id = ?", [orderId]);
+  }
   return parseOrders(orders, orderId);
 }
 
-async function getTackOrders() {
-  return getOrdersUsing(pool);
+async function getTackOrders(dateRange = {}) {
+  return getOrdersUsing(pool, null, dateRange);
 }
 
 async function getTackOrderById(id) {
