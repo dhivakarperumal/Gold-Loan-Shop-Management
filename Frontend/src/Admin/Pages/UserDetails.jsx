@@ -5,6 +5,7 @@ import {
   CircleCheck,
   CircleDollarSign,
   Clock3,
+  Eye,
   FileText,
   Gem,
   Mail,
@@ -234,7 +235,11 @@ export default function UserDetails() {
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const selected = activeTab === tab.key;
-            const count = tab.source ? customer.sources?.[tab.key]?.count || 0 : null;
+            const count = !tab.source
+              ? null
+              : tab.key === "loans"
+                ? loanLoading ? "…" : loanError ? "!" : loans.length
+                : customer.sources?.[tab.key]?.count || 0;
             return (
               <button
                 key={tab.key}
@@ -270,6 +275,12 @@ export default function UserDetails() {
         >
           {activeTab === "overview" ? (
             <Overview customer={customer} />
+          ) : activeTab === "loans" ? (
+            <CustomerLoanHistory loans={loans} loading={loanLoading} error={loanError} />
+          ) : activeTab === "orders" ? (
+            <CustomerTakeOrderHistory orders={customer.sources?.orders?.orders || []} />
+          ) : activeTab === "bills" ? (
+            <CustomerBillingHistory bills={customer.sources?.bills?.bills || []} />
           ) : (
             <SourceDetails source={activeTab} details={customer.sources?.[activeTab]} />
           )}
@@ -305,6 +316,207 @@ function SummaryCard({ label, value, detail, icon: Icon, color }) {
         <p className="mt-1 text-[11px] text-slate-600">{detail}</p>
       </div>
     </article>
+  );
+}
+
+function CustomerLoanHistory({ loans, loading, error }) {
+  return (
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#087768]">Loan history</p>
+          <h2 className="mt-1 text-xl font-black text-slate-900">All Customer Loans</h2>
+        </div>
+        <p className="text-sm font-semibold text-slate-500">
+          {loading ? "Loading loans..." : `${loans.length} loan${loans.length === 1 ? "" : "s"}`}
+        </p>
+      </header>
+
+      {error && (
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          Could not load this customer's loans: {error}
+        </p>
+      )}
+
+      {loading ? (
+        <p className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">Loading loan records...</p>
+      ) : !error && loans.length === 0 ? (
+        <p className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">No loans found for this customer.</p>
+      ) : !error && (
+        <div className="overflow-x-auto rounded-xl border border-slate-200">
+          <table className="w-full min-w-[920px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Loan</th>
+                <th className="px-4 py-3 text-right">Principal</th>
+                <th className="px-4 py-3 text-right">Paid</th>
+                <th className="px-4 py-3 text-right">Balance</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Maturity</th>
+                <th className="px-4 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loans.map((loan) => (
+                <tr key={loan.id} className="hover:bg-emerald-50/30">
+                  <td className="px-4 py-3">
+                    <p className="font-bold text-slate-800">{loan.loan_number || `Loan #${loan.id}`}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">{loan.manual_bill_no || loan.gold_pledge_number || "—"}</p>
+                  </td>
+                  <td className="px-4 py-3 text-right font-medium text-slate-700">{formatCurrency(loan.principal_amount || 0)}</td>
+                  <td className="px-4 py-3 text-right font-medium text-emerald-700">{formatCurrency(loan.amount_paid || 0)}</td>
+                  <td className="px-4 py-3 text-right font-medium text-rose-700">
+                    {formatCurrency(loan.outstanding_principal ?? loan.principal_amount ?? 0)}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                      {loan.release_status === "Released" ? "Completed" : loan.loan_status || "Unknown"}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-slate-600">{formatDate(loan.maturity_date)}</td>
+                  <td className="px-4 py-3 text-right">
+                    {loan.id ? (
+                      <Link
+                        to={`/admin/loans/details/${encodeURIComponent(String(loan.id))}`}
+                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-xs font-bold text-[#087768] hover:bg-emerald-50"
+                      >
+                        <Eye size={15} aria-hidden="true" /> View
+                      </Link>
+                    ) : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CustomerTakeOrderHistory({ orders }) {
+  return (
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#087768]">Take order history</p>
+          <h2 className="mt-1 text-xl font-black text-slate-900">All Customer Take Orders</h2>
+        </div>
+        <p className="text-sm font-semibold text-slate-500">
+          {orders.length} order{orders.length === 1 ? "" : "s"}
+        </p>
+      </header>
+
+      {orders.length === 0 ? (
+        <p className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
+          No take orders found for this customer.
+        </p>
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-slate-200">
+          <table className="w-full min-w-[820px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Order</th>
+                <th className="px-4 py-3">Date</th>
+                <th className="px-4 py-3 text-right">Total</th>
+                <th className="px-4 py-3 text-right">Paid</th>
+                <th className="px-4 py-3 text-right">Balance Due</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {orders.map((order, index) => (
+                <tr key={order.id ?? `${order.record}-${index}`} className="hover:bg-emerald-50/30">
+                  <td className="px-4 py-3 font-bold text-slate-800">{order.record || `Order #${order.id ?? "—"}`}</td>
+                  <td className="px-4 py-3 text-slate-600">{formatDate(order.date)}</td>
+                  <td className="px-4 py-3 text-right font-medium text-slate-700">{formatCurrency(order.totalAmount || 0)}</td>
+                  <td className="px-4 py-3 text-right font-medium text-emerald-700">{formatCurrency(order.paidAmount || 0)}</td>
+                  <td className="px-4 py-3 text-right font-medium text-rose-700">{formatCurrency(order.balanceDue || 0)}</td>
+                  <td className="px-4 py-3">
+                    <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                      {order.status || "Order Placed"}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <Link
+                      to={order.to || "/admin/tackAllOrders"}
+                      className="inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-xs font-bold text-[#087768] hover:bg-emerald-50"
+                    >
+                      <Eye size={15} aria-hidden="true" /> View
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CustomerBillingHistory({ bills }) {
+  return (
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#087768]">Billing history</p>
+          <h2 className="mt-1 text-xl font-black text-slate-900">All Customer Bills</h2>
+        </div>
+        <p className="text-sm font-semibold text-slate-500">
+          {bills.length} invoice{bills.length === 1 ? "" : "s"}
+        </p>
+      </header>
+
+      {bills.length === 0 ? (
+        <p className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
+          No bills found for this customer.
+        </p>
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-slate-200">
+          <table className="w-full min-w-[900px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Invoice</th>
+                <th className="px-4 py-3">Date</th>
+                <th className="px-4 py-3">Payment Type</th>
+                <th className="px-4 py-3 text-right">Total</th>
+                <th className="px-4 py-3 text-right">Paid</th>
+                <th className="px-4 py-3 text-right">Balance Due</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {bills.map((bill, index) => (
+                <tr key={bill.id ?? `${bill.record}-${index}`} className="hover:bg-emerald-50/30">
+                  <td className="px-4 py-3 font-bold text-slate-800">{bill.record || `Bill #${bill.id ?? "—"}`}</td>
+                  <td className="px-4 py-3 text-slate-600">{formatDate(bill.date)}</td>
+                  <td className="px-4 py-3 text-slate-600">{bill.paymentType || "Full Payment"}</td>
+                  <td className="px-4 py-3 text-right font-medium text-slate-700">{formatCurrency(bill.totalAmount || 0)}</td>
+                  <td className="px-4 py-3 text-right font-medium text-emerald-700">{formatCurrency(bill.paidAmount || 0)}</td>
+                  <td className="px-4 py-3 text-right font-medium text-rose-700">{formatCurrency(bill.balanceDue || 0)}</td>
+                  <td className="px-4 py-3">
+                    <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                      {bill.status || "Payment status unavailable"}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <Link
+                      to={bill.to || "/admin/billings"}
+                      className="inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-xs font-bold text-[#087768] hover:bg-emerald-50"
+                    >
+                      <Eye size={15} aria-hidden="true" /> View
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }
 

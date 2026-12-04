@@ -73,13 +73,15 @@ function getUniqueCustomers(lists) {
         count: 0,
         status: [],
         records: [],
+        orders: [],
+        bills: [],
         customerIds: [],
         totalAmount: 0,
         paidAmount: 0,
         balanceDue: 0,
         completedCount: 0,
         paidCount: 0,
-        to: record.to
+        to: source === "bills" ? "/admin/billings" : record.to
       });
       sourceRecords.count += 1;
       if (source === "loans" && record.id != null && !sourceRecords.customerIds.includes(record.id)) {
@@ -89,6 +91,31 @@ function getUniqueCustomers(lists) {
         sourceRecords.status.push(record.status);
       }
       if (record.record) sourceRecords.records.push(record.record);
+      if (source === "orders") {
+        sourceRecords.orders.push({
+          id: record.id,
+          record: record.record,
+          status: record.status,
+          date: record.date,
+          totalAmount: record.totalAmount,
+          paidAmount: record.paidAmount,
+          balanceDue: record.balanceDue,
+          to: record.to
+        });
+      }
+      if (source === "bills") {
+        sourceRecords.bills.push({
+          id: record.billId,
+          record: record.record,
+          status: record.status,
+          date: record.date,
+          totalAmount: record.totalAmount,
+          paidAmount: record.paidAmount,
+          balanceDue: record.balanceDue,
+          paymentType: record.paymentType,
+          to: record.to
+        });
+      }
       if (source === "orders" || source === "bills") {
         sourceRecords.totalAmount += Number(record.totalAmount) || 0;
         sourceRecords.paidAmount += Number(record.paidAmount) || 0;
@@ -213,6 +240,7 @@ function normalizeBills(data) {
 
     return billCustomers.map((customer, index) => ({
       id: `${bill.id ?? bill.invoice_no ?? "bill"}-${index}`,
+      billId: bill.id,
       name: customer.name || "Customer",
       phone: customer.phone || "",
       email: customer.email || "",
@@ -222,8 +250,11 @@ function normalizeBills(data) {
       paidAmount,
       balanceDue,
       isPaid: balanceDue <= 0,
+      paymentType: bill.payment_type === "EXCHANGE_GOLD" ? "Exchange Gold" : "Full Payment",
       date: bill.created_at,
-      to: "/admin/billings"
+      to: bill.id
+        ? `/admin/billings?billId=${encodeURIComponent(String(bill.id))}`
+        : "/admin/billings"
     }));
   });
 }
