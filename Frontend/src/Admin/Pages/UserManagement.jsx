@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowUpRight,
+  ChevronLeft,
   ChevronRight,
   FileText,
   Gem,
@@ -24,6 +24,7 @@ const CATEGORIES = [
 
 const ALL_CUSTOMERS = { key: "all", label: "All Customers", icon: UsersRound };
 const EMPTY_LISTS = { users: [], loans: [], orders: [], bills: [] };
+const PAGE_SIZE = 8;
 const CATEGORY_CARD_THEMES = {
   all: {
     card: { backgroundColor: "#123B32", borderColor: "#2C6A55" },
@@ -302,6 +303,7 @@ export default function UserManagement() {
   const [activeCategory, setActiveCategory] = useState("all");
   const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useState("table");
+  const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -360,6 +362,9 @@ export default function UserManagement() {
       return belongsToCategory && matchesSearch;
     });
   }, [activeCategory, search, uniqueCustomers]);
+  const totalPages = Math.ceil(filteredCustomers.length / PAGE_SIZE);
+  const safePage = Math.min(currentPage, Math.max(totalPages, 1));
+  const visibleCustomers = filteredCustomers.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
   const customerCount = (key) => uniqueCustomers.filter((customer) => customer.sources[key]).length;
 
   return (
@@ -392,6 +397,7 @@ export default function UserManagement() {
               onClick={() => {
                 setActiveCategory(category.key);
                 setSearch("");
+                setCurrentPage(1);
               }}
               aria-pressed={activeCategory === category.key}
               style={{ ...theme.card, borderColor: activeCategory === category.key ? "#A7F3D0" : theme.card.borderColor }}
@@ -424,56 +430,46 @@ export default function UserManagement() {
         })}
       </div>
 
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4 sm:p-5">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-[#087768]">
-              <currentCategory.icon size={20} aria-hidden="true" />
-            </span>
-            <div>
-              <h2 className="font-extrabold text-slate-900">{currentCategory.label}</h2>
-              <p className="text-xs text-slate-500">
-                {loading ? "Loading records..." : `${filteredCustomers.length} unique customer${filteredCustomers.length === 1 ? "" : "s"}`}
-              </p>
-            </div>
-          </div>
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
-            <label className="relative min-w-[220px] flex-1 sm:w-64 sm:flex-none">
-              <Search size={17} aria-hidden="true" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder={`Search ${currentCategory.label.toLowerCase()}...`}
-                aria-label={`Search ${currentCategory.label.toLowerCase()}`}
-                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-3 text-sm outline-none focus:border-[#087768] focus:ring-2 focus:ring-emerald-100"
-              />
-            </label>
-            <div className="flex h-11 shrink-0 items-center rounded-xl border border-slate-200 bg-slate-50 p-1" role="group" aria-label="Customer view options">
-              <button
-                type="button"
-                onClick={() => setViewMode("table")}
-                aria-label="Show customers in table view"
-                aria-pressed={viewMode === "table"}
-                title="Table view"
-                className={`flex h-9 w-9 items-center justify-center rounded-lg transition ${viewMode === "table" ? "bg-[#075348] text-white shadow-sm" : "text-slate-500 hover:bg-white"}`}
-              >
-                <List size={18} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("cards")}
-                aria-label="Show customers in card view"
-                aria-pressed={viewMode === "cards"}
-                title="Card view"
-                className={`flex h-9 w-9 items-center justify-center rounded-lg transition ${viewMode === "cards" ? "bg-[#075348] text-white shadow-sm" : "text-slate-500 hover:bg-white"}`}
-              >
-                <LayoutGrid size={17} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+        <label className="relative min-w-[220px] flex-1 sm:max-w-md">
+          <Search size={17} aria-hidden="true" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setCurrentPage(1);
+            }}
+            placeholder={`Search ${currentCategory.label.toLowerCase()}...`}
+            aria-label={`Search ${currentCategory.label.toLowerCase()}`}
+            className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-3 text-sm outline-none focus:border-[#087768] focus:ring-2 focus:ring-emerald-100"
+          />
+        </label>
+        <div className="flex h-11 shrink-0 items-center rounded-xl border border-slate-200 bg-slate-50 p-1" role="group" aria-label="Customer view options">
+          <button
+            type="button"
+            onClick={() => setViewMode("table")}
+            aria-label="Show customers in table view"
+            aria-pressed={viewMode === "table"}
+            title="Table view"
+            className={`flex h-9 w-9 items-center justify-center rounded-lg transition ${viewMode === "table" ? "bg-[#075348] text-white shadow-sm" : "text-slate-500 hover:bg-white"}`}
+          >
+            <List size={18} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("cards")}
+            aria-label="Show customers in card view"
+            aria-pressed={viewMode === "cards"}
+            title="Card view"
+            className={`flex h-9 w-9 items-center justify-center rounded-lg transition ${viewMode === "cards" ? "bg-[#075348] text-white shadow-sm" : "text-slate-500 hover:bg-white"}`}
+          >
+            <LayoutGrid size={17} aria-hidden="true" />
+          </button>
         </div>
+      </div>
 
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         {errors[activeCategory] && (
           <div role="alert" className="m-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
             Could not load {currentCategory.label.toLowerCase()}: {errors[activeCategory]}
@@ -482,34 +478,26 @@ export default function UserManagement() {
 
         {viewMode === "table" ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
+            <table className="w-full min-w-[680px] text-left text-sm">
+              <thead className="bg-gradient-to-r from-[#003B3B] to-[#008577] text-[10px] font-bold uppercase tracking-wide text-white">
                 <tr>
-                  <th className="px-5 py-3.5">Customer</th>
-                  <th className="px-5 py-3.5">Contact</th>
-                  <th className="px-5 py-3.5">Customer Type / Records</th>
-                  <th className="px-5 py-3.5">Status</th>
-                  <th className="px-5 py-3.5">Latest Activity</th>
-                  <th className="px-5 py-3.5 text-right">Open</th>
+                  <th className="rounded-tl-xl px-4 py-4">S No</th>
+                  <th className="px-4 py-4">Customer</th>
+                  <th className="px-4 py-4">Contact</th>
+                  <th className="px-4 py-4">Status</th>
+                  <th className="px-4 py-4">Latest Activity</th>
+                  <th className="rounded-tr-xl px-4 py-4 text-right">Open</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredCustomers.map((customer) => (
+                {visibleCustomers.map((customer, index) => (
                   <tr key={customer.id} className="transition hover:bg-emerald-50/30">
+                    <td className="px-5 py-4 font-semibold text-slate-500">{(safePage - 1) * PAGE_SIZE + index + 1}</td>
                     <td className="px-5 py-4">
                       <p className="font-bold text-slate-800">{customer.name}</p>
                       {customer.email && <p className="mt-0.5 text-xs text-slate-500">{customer.email}</p>}
                     </td>
                     <td className="px-5 py-4 text-slate-600">{customer.phone || "—"}</td>
-                    <td className="px-5 py-4">
-                      <div className="flex flex-wrap gap-1.5">
-                        {Object.entries(customer.sources).map(([source, details]) => (
-                          <span key={source} className="inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-[#087768]">
-                            {CATEGORIES.find((category) => category.key === source)?.label || source} · {details.count}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
                     <td className="px-5 py-4">
                       <div className="flex flex-wrap gap-1.5">
                         {Object.entries(customer.sources).flatMap(([source, details]) => (
@@ -539,7 +527,7 @@ export default function UserManagement() {
           </div>
         ) : (
           <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
-            {filteredCustomers.map((customer) => (
+            {visibleCustomers.map((customer) => (
               <article key={customer.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-emerald-200 hover:shadow-md">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -553,13 +541,6 @@ export default function UserManagement() {
                 {customer.phone && customer.email && (
                   <p className="mt-1 text-xs text-slate-500">{customer.phone}</p>
                 )}
-                <div className="mt-4 flex flex-wrap gap-1.5">
-                  {Object.entries(customer.sources).map(([source, details]) => (
-                    <span key={source} className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-[#087768]">
-                      {CATEGORIES.find((category) => category.key === source)?.label} · {details.count}
-                    </span>
-                  ))}
-                </div>
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {Object.entries(customer.sources).flatMap(([source, details]) => (
                     details.status.map((status) => (
@@ -581,6 +562,33 @@ export default function UserManagement() {
             )}
           </div>
         )}
+        <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-slate-500">
+            Showing {filteredCustomers.length ? (safePage - 1) * PAGE_SIZE + 1 : 0} to {Math.min(safePage * PAGE_SIZE, filteredCustomers.length)} of {filteredCustomers.length} customers
+          </p>
+          <div className="flex items-center justify-end gap-1">
+            <button
+              type="button"
+              onClick={() => setCurrentPage(Math.max(1, safePage - 1))}
+              disabled={safePage <= 1 || loading}
+              aria-label="Previous page"
+              className="rounded-md border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft size={16} aria-hidden="true" />
+            </button>
+            <span className="min-w-9 rounded-md bg-[#008577] px-2.5 py-2 text-center text-xs font-bold text-white">{safePage}</span>
+            <span className="px-1 text-xs text-slate-400">of {Math.max(totalPages, 1)}</span>
+            <button
+              type="button"
+              onClick={() => setCurrentPage(Math.min(Math.max(totalPages, 1), safePage + 1))}
+              disabled={safePage >= totalPages || loading}
+              aria-label="Next page"
+              className="rounded-md border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronRight size={16} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
       </section>
     </section>
   );
@@ -588,7 +596,7 @@ export default function UserManagement() {
 
 function CustomerLinks({ customer }) {
   return (
-    <div className="flex flex-wrap justify-end gap-1">
+    <div className="flex justify-end">
       <Link
         to="/admin/users/management/details"
         state={{ customer }}
@@ -599,18 +607,6 @@ function CustomerLinks({ customer }) {
         <Eye size={16} aria-hidden="true" />
         View
       </Link>
-      {Object.entries(customer.sources).map(([source, details]) => (
-        <Link
-          key={source}
-          to={details.to}
-          aria-label={`Open ${CATEGORIES.find((category) => category.key === source)?.label || source} records for ${customer.name}`}
-          title={`Open ${CATEGORIES.find((category) => category.key === source)?.label || source}`}
-          className="inline-flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-bold text-[#087768] transition hover:bg-emerald-50"
-        >
-          {CATEGORIES.find((category) => category.key === source)?.label.split(" ")[0] || "Open"}
-          <ArrowUpRight size={14} aria-hidden="true" />
-        </Link>
-      ))}
     </div>
   );
 }
