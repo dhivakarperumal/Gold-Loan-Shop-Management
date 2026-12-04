@@ -46,7 +46,7 @@ const AdminLayout = () => {
                 <Header onMenuClick={() => setSidebarOpen(true)} />
 
                 {/* Page Content */}
-                <main className="admin-main flex-1 overflow-y-auto">
+                <main className="admin-main flex-1 overflow-y-auto p-2 lg:p-4">
                     <div className="glass-container">
                         <Outlet />
                     </div>

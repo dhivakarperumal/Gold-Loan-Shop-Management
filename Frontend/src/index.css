@@ -48,7 +48,7 @@
 
   .admin-header {
     border-color: #e4e9e3;
-    background: rgb(255 255 255 / 94%);
+    background: #fff;
     box-shadow: 0 8px 28px rgb(23 47 40 / 6%);
     backdrop-filter: blur(14px);
   }

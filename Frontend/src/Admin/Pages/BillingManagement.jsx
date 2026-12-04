@@ -378,7 +378,7 @@ function ItemFields({ item, onChange, onCategorySelect, onMetalSelect, categorie
   );
 }
 
-function CatalogProductOption({ product, selected, onClick }) {
+function CatalogProductOption({ product, selected, onClick, onAdd, selectable = true }) {
   const image = getProductImage(product);
   const price = Number(product.final_selling_price) > 0
     ? Number(product.final_selling_price)
@@ -386,15 +386,91 @@ function CatalogProductOption({ product, selected, onClick }) {
       ? Number(product.offer_price)
       : Number(product.mrp || 0);
 
+  if (onAdd) {
+    const metalAndPurity = [product.metal_type, product.purity].filter(Boolean).join(" / ");
+    const imageContent = image ? (
+      <img
+        src={image}
+        alt={product.name || "Product"}
+        className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+        loading="lazy"
+        onError={(event) => { event.currentTarget.style.display = "none"; }}
+      />
+    ) : (
+      <span className="flex h-full items-center justify-center font-serif text-5xl text-[#b08d57]/50">
+        {(product.name || "P").charAt(0)}
+      </span>
+    );
+    const detailsContent = (
+      <span className="flex min-w-0 flex-1 items-start justify-between gap-2 text-left">
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-bold text-slate-800" title={product.name || "Unnamed product"}>
+            {product.name || "Unnamed product"}
+          </span>
+          <span className="mt-0.5 block truncate text-[10px] text-slate-500">
+            Product ID: {product.product_code || product.id}
+          </span>
+        </span>
+        <span className="min-w-0 shrink text-right">
+          <span className="block text-[9px] font-medium text-slate-500">Price</span>
+          <span className="block truncate text-[11px] font-extrabold text-[#14534a] sm:text-xs">{currency(price)}</span>
+        </span>
+      </span>
+    );
+    return (
+      <article className={`group flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-white bg-white shadow-[0_5px_16px_rgba(26,67,55,0.08)] ring-1 ring-slate-200/70 transition sm:flex-row sm:items-center sm:rounded-none sm:border-0 sm:border-b sm:shadow-none sm:ring-0 ${selected ? "ring-emerald-300" : ""}`}>
+        {selectable ? (
+          <button
+            type="button"
+            onClick={onClick}
+            aria-pressed={selected}
+            aria-label={`Select ${product.name}`}
+            className="relative block aspect-[4/3] w-full overflow-hidden bg-gradient-to-br from-amber-50 via-stone-100 to-teal-50 sm:aspect-auto sm:h-12 sm:w-12 sm:shrink-0 sm:rounded-lg"
+          >
+            {imageContent}
+          </button>
+        ) : (
+          <div className="relative block aspect-[4/3] w-full overflow-hidden bg-gradient-to-br from-amber-50 via-stone-100 to-teal-50 sm:aspect-auto sm:h-12 sm:w-12 sm:shrink-0 sm:rounded-lg">
+            {imageContent}
+          </div>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col p-2.5 sm:flex-row sm:items-center sm:gap-3">
+          {selectable ? (
+            <button type="button" onClick={onClick} aria-pressed={selected} className="min-w-0 flex-1">
+              {detailsContent}
+            </button>
+          ) : detailsContent}
+          <div className="mt-2 flex items-center justify-between gap-2 sm:mt-0">
+            <div className="min-w-0">
+              <p className="text-[9px] font-medium text-slate-500">Metal / Purity</p>
+              <p className="truncate text-[11px] font-semibold text-slate-700" title={metalAndPurity}>
+                {metalAndPurity || "Not specified"}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onAdd}
+              aria-label={`Add ${product.name || "product"} to bill`}
+              title="Add to bill"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#14534a] text-white shadow-sm transition hover:bg-[#0f4039] hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14534a]"
+            >
+              <FiPlus size={17} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </article>
+    );
+  }
+
   return (
     <button
       type="button"
       role="option"
       aria-selected={selected}
       onClick={onClick}
-      className={`flex w-full items-center gap-3 border-b border-slate-100 px-3 py-2.5 text-left last:border-b-0 hover:bg-emerald-50 ${selected ? "bg-emerald-50 text-[#00695C]" : "text-slate-700"}`}
+      className={`flex min-w-0 w-full flex-col items-stretch gap-2 rounded-lg border border-slate-100 p-2.5 text-left hover:bg-emerald-50 sm:flex-row sm:items-center sm:gap-3 sm:rounded-none sm:border-0 sm:border-b sm:px-3 sm:py-2.5 sm:last:border-b-0 ${selected ? "bg-emerald-50 text-[#00695C]" : "text-slate-700"}`}
     >
-      <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-slate-300">
+      <span className="relative flex h-20 w-full shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-slate-50 text-slate-300 sm:h-12 sm:w-12 sm:rounded-lg">
         <FiImage size={18} aria-hidden="true" />
         {image && (
           <img
@@ -416,157 +492,203 @@ function CatalogProductOption({ product, selected, onClick }) {
   );
 }
 
-function CatalogProductFields({ product, catalogProducts, loading, onSelect, selectionId }) {
+function CatalogProductFields({ product, catalogProducts, loading, onSelect, onAdd, selectionId }) {
   const [selectionMode, setSelectionMode] = useState("select");
   const [searchTerm, setSearchTerm] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [catalogOpen, setCatalogOpen] = useState(false);
   const selectedProduct = catalogProducts.find(
     (catalogProduct) => String(catalogProduct.id) === product.product_id
   );
+  const categories = [...new Set(catalogProducts
+    .map((catalogProduct) => String(catalogProduct.category || "").trim())
+    .filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b));
   const filteredProducts = catalogProducts.filter((catalogProduct) =>
-    [catalogProduct.name, catalogProduct.category, catalogProduct.purity, catalogProduct.product_code]
+    (categoryFilter === "ALL" || String(catalogProduct.category || "").trim() === categoryFilter)
+    && [catalogProduct.name, catalogProduct.category, catalogProduct.purity, catalogProduct.product_code]
       .some((value) => String(value || "").toLowerCase().includes(searchTerm.trim().toLowerCase()))
   );
 
   return (
     <div className="min-w-[280px] space-y-2">
-      <div>
-        <span className={labelClass}>
-          Choose Existing Product<span className="ml-1 text-rose-500">*</span>
-        </span>
-        <div className="mt-2 flex w-full rounded-lg border border-slate-200 bg-slate-50 p-1" role="group" aria-label="Product selection method">
-          {[
-            { value: "select", label: "Select" },
-            { value: "search", label: "Search" }
-          ].map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              onClick={() => setSelectionMode(option.value)}
-              aria-pressed={selectionMode === option.value}
-              className={`flex-1 rounded-md px-4 py-2 text-xs font-semibold transition ${selectionMode === option.value ? "bg-[#00695C] text-white shadow-sm" : "text-slate-600 hover:bg-white"}`}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-      </div>
-      {selectionMode === "select" ? (
+      <div className="hidden sm:block">
         <div>
-          <span className={labelClass}>Select from catalog</span>
-          <button
-            type="button"
-            className={`${inputClass} flex items-center gap-3 text-left`}
-            aria-haspopup="listbox"
-            aria-expanded={catalogOpen}
-            aria-controls={`catalog-options-${selectionId}`}
-            disabled={loading}
-            onClick={() => setCatalogOpen((open) => !open)}
-          >
-            {selectedProduct ? (
-              <>
-                <span className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-slate-50 text-slate-300">
-                  <FiImage size={16} aria-hidden="true" />
-                  {getProductImage(selectedProduct) && (
-                    <img
-                      src={getProductImage(selectedProduct)}
-                      alt=""
-                      className="absolute inset-0 h-full w-full object-cover"
-                      onError={(event) => { event.currentTarget.style.display = "none"; }}
-                    />
-                  )}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{selectedProduct.name}</span>
-                  <span className="block truncate text-xs font-normal text-slate-500">
-                    {selectedProduct.category || "Uncategorized"} · {selectedProduct.purity || "Purity not set"}
+          <span className={labelClass}>
+            Choose Existing Product<span className="ml-1 text-rose-500">*</span>
+          </span>
+          <div className="mt-2 flex w-full rounded-lg border border-slate-200 bg-slate-50 p-1" role="group" aria-label="Product selection method">
+            {[
+              { value: "select", label: "Select" },
+              { value: "search", label: "Search" }
+            ].map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => setSelectionMode(option.value)}
+                aria-pressed={selectionMode === option.value}
+                className={`flex-1 rounded-md px-4 py-2 text-xs font-semibold transition ${selectionMode === option.value ? "bg-[#00695C] text-white shadow-sm" : "text-slate-600 hover:bg-white"}`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {selectionMode === "select" ? (
+          <div>
+            <span className={labelClass}>Select from catalog</span>
+            <button
+              type="button"
+              className={`${inputClass} flex items-center gap-3 text-left`}
+              aria-expanded={catalogOpen}
+              aria-controls={`catalog-options-${selectionId}`}
+              disabled={loading}
+              onClick={() => setCatalogOpen((open) => !open)}
+            >
+              {selectedProduct ? (
+                <>
+                  <span className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-slate-50 text-slate-300">
+                    <FiImage size={16} aria-hidden="true" />
+                    {getProductImage(selectedProduct) && (
+                      <img
+                        src={getProductImage(selectedProduct)}
+                        alt=""
+                        className="absolute inset-0 h-full w-full object-cover"
+                        onError={(event) => { event.currentTarget.style.display = "none"; }}
+                      />
+                    )}
                   </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{selectedProduct.name}</span>
+                    <span className="block truncate text-xs font-normal text-slate-500">
+                      {selectedProduct.category || "Uncategorized"} · {selectedProduct.purity || "Purity not set"}
+                    </span>
+                  </span>
+                </>
+              ) : (
+                <span className="min-w-0 flex-1 font-normal text-slate-500">
+                  {loading ? "Loading products..." : "Choose a catalog product"}
                 </span>
-              </>
-            ) : (
-              <span className="min-w-0 flex-1 font-normal text-slate-500">
-                {loading ? "Loading products..." : "Choose a catalog product"}
-              </span>
+              )}
+              <FiChevronDown className={`shrink-0 transition-transform ${catalogOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+            </button>
+            {catalogOpen && (
+              <div className="mt-2 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
+                <label className="relative block border-b border-slate-100 p-2">
+                  <FiSearch className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                  <span className="sr-only">Search catalog products</span>
+                  <input
+                    className={`${inputClass} mt-0 pl-9`}
+                    type="search"
+                    value={searchTerm}
+                    onChange={(event) => setSearchTerm(event.target.value)}
+                    placeholder="Search products..."
+                    autoComplete="off"
+                  />
+                </label>
+                <div id={`catalog-options-${selectionId}`} className="grid max-h-64 grid-cols-2 gap-2 overflow-y-auto p-2 sm:grid-cols-1 sm:gap-0 sm:p-0" role="group" aria-label="Catalog products">
+                  {filteredProducts.length > 0 ? filteredProducts.map((catalogProduct) => (
+                    <CatalogProductOption
+                      key={catalogProduct.id}
+                      product={catalogProduct}
+                      selected={String(catalogProduct.id) === product.product_id}
+                      onClick={() => onSelect(String(catalogProduct.id))}
+                      onAdd={() => onAdd(String(catalogProduct.id))}
+                    />
+                  )) : (
+                    <p className="px-3 py-4 text-sm text-slate-500" role="status">
+                      {loading ? "Loading products..." : "No catalog products found."}
+                    </p>
+                  )}
+                </div>
+              </div>
             )}
-            <FiChevronDown className={`shrink-0 transition-transform ${catalogOpen ? "rotate-180" : ""}`} aria-hidden="true" />
-          </button>
-          {catalogOpen && (
-            <div className="mt-2 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
-              <label className="relative block border-b border-slate-100 p-2">
-                <FiSearch className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-                <span className="sr-only">Search catalog products</span>
+          </div>
+        ) : (
+          <div>
+            <label className={labelClass} htmlFor={`product-search-${selectionId}`}>
+              Search catalog
+              <span className="relative block">
+                <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
                 <input
-                  className={`${inputClass} mt-0 pl-9`}
+                  id={`product-search-${selectionId}`}
+                  className={`${inputClass} pl-9`}
                   type="search"
                   value={searchTerm}
                   onChange={(event) => setSearchTerm(event.target.value)}
-                  placeholder="Search products..."
+                  disabled={loading}
+                  placeholder={loading ? "Loading products..." : "Search by name, category, purity, or SKU"}
                   autoComplete="off"
                 />
-              </label>
-              <div id={`catalog-options-${selectionId}`} className="max-h-64 overflow-y-auto" role="listbox" aria-label="Catalog products">
+              </span>
+            </label>
+            {searchTerm.trim() && (
+              <div className="mt-2 grid max-h-56 grid-cols-2 gap-2 overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 shadow-sm sm:grid-cols-1 sm:gap-0 sm:p-0" role="group" aria-label="Matching catalog products">
                 {filteredProducts.length > 0 ? filteredProducts.map((catalogProduct) => (
                   <CatalogProductOption
                     key={catalogProduct.id}
                     product={catalogProduct}
                     selected={String(catalogProduct.id) === product.product_id}
-                    onClick={() => {
-                      onSelect(String(catalogProduct.id));
-                      setSearchTerm("");
-                      setCatalogOpen(false);
-                    }}
+                    onClick={() => onSelect(String(catalogProduct.id))}
+                    onAdd={() => onAdd(String(catalogProduct.id))}
                   />
                 )) : (
-                  <p className="px-3 py-4 text-sm text-slate-500" role="status">
-                    {loading ? "Loading products..." : "No catalog products found."}
-                  </p>
+                  <p className="px-3 py-3 text-sm text-slate-500" role="status">No matching catalog products.</p>
                 )}
               </div>
-            </div>
-          )}
-        </div>
-      ) : (
-        <div>
-          <label className={labelClass} htmlFor={`product-search-${selectionId}`}>
-            Search catalog
-            <span className="relative block">
-              <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
-              <input
-                id={`product-search-${selectionId}`}
-                className={`${inputClass} pl-9`}
-                type="search"
-                value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
-                disabled={loading}
-                placeholder={loading ? "Loading products..." : "Search by name, category, purity, or SKU"}
-                autoComplete="off"
-              />
-            </span>
-          </label>
-          {searchTerm.trim() && (
-            <div className="mt-2 max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-sm" role="listbox" aria-label="Matching catalog products">
-              {filteredProducts.length > 0 ? filteredProducts.map((catalogProduct) => (
-                <CatalogProductOption
-                  key={catalogProduct.id}
-                  product={catalogProduct}
-                  selected={String(catalogProduct.id) === product.product_id}
-                  onClick={() => {
-                    onSelect(String(catalogProduct.id));
-                    setSearchTerm("");
-                  }}
-                />
-              )) : (
-                <p className="px-3 py-3 text-sm text-slate-500" role="status">No matching catalog products.</p>
-              )}
-            </div>
-          )}
-          {!searchTerm.trim() && product.product_id && (
-            <p className="mt-2 text-xs text-slate-500">
-              Selected: {product.product_name}. Search above to choose a different product.
-            </p>
-          )}
-        </div>
-      )}
+            )}
+            {!searchTerm.trim() && product.product_id && (
+              <p className="mt-2 text-xs text-slate-500">
+                Selected: {product.product_name}. Search above to choose a different product.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+      <div className="space-y-3 sm:hidden">
+        <label className="relative block" htmlFor={`mobile-product-search-${selectionId}`}>
+          <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+          <span className="sr-only">Search products</span>
+          <input
+            id={`mobile-product-search-${selectionId}`}
+            className={`${inputClass} pl-9`}
+            type="search"
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+            disabled={loading}
+            placeholder={loading ? "Loading products..." : "Search products"}
+            autoComplete="off"
+          />
+        </label>
+        <label className="block text-xs font-semibold text-slate-600" htmlFor={`mobile-product-category-${selectionId}`}>
+          Category
+          <select
+            id={`mobile-product-category-${selectionId}`}
+            className={inputClass}
+            value={categoryFilter}
+            onChange={(event) => setCategoryFilter(event.target.value)}
+            disabled={loading}
+          >
+            <option value="ALL">All categories</option>
+            {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:hidden" role="group" aria-label="Catalog products">
+        {loading ? (
+          <p className="col-span-2 py-4 text-center text-sm text-slate-500" role="status">Loading products...</p>
+        ) : filteredProducts.length > 0 ? filteredProducts.map((catalogProduct) => (
+          <CatalogProductOption
+            key={catalogProduct.id}
+            product={catalogProduct}
+            selected={false}
+            selectable={false}
+            onAdd={() => onAdd(String(catalogProduct.id))}
+          />
+        )) : (
+          <p className="col-span-2 py-4 text-center text-sm text-slate-500" role="status">No products match your filters.</p>
+        )}
+      </div>
     </div>
   );
 }
@@ -1342,18 +1464,15 @@ export default function BillingManagement() {
     setter(rows.map((row, rowIndex) => rowIndex === index ? { ...row, [field]: value } : row));
   };
 
-  const selectCatalogProduct = (productId) => {
+  const getCatalogProductForBill = (productId) => {
     const selected = catalogProducts.find((item) => String(item.id) === productId);
-    if (!selected) {
-      setProductToAdd({ ...EMPTY_PRODUCT });
-      return;
-    }
+    if (!selected) return null;
     const price = Number(selected.final_selling_price) > 0
       ? Number(selected.final_selling_price)
       : Number(selected.offer_price) > 0
         ? Number(selected.offer_price)
         : Number(selected.mrp || 0);
-    setProductToAdd(resolveProductDetails({
+    return resolveProductDetails({
       product_id: String(selected.id),
       product_name: selected.name,
       category: selected.category,
@@ -1366,16 +1485,22 @@ export default function BillingManagement() {
       rate_per_gram: selected.gold_rate_per_gram ?? null,
       rate_unit: selected.rate_unit || "gram",
       price
-    }, metalRates, currentGoldRates));
+    }, metalRates, currentGoldRates);
   };
 
-  const addSelectedProduct = () => {
-    if (!productToAdd.product_id) {
-      toast.error("Choose a catalog product before adding it.");
+  const selectCatalogProduct = (productId) => {
+    setProductToAdd(getCatalogProductForBill(productId) || { ...EMPTY_PRODUCT });
+  };
+
+  const addCatalogProduct = (productId) => {
+    const selectedProduct = getCatalogProductForBill(productId);
+    if (!selectedProduct) {
+      toast.error("Selected catalog product is no longer available.");
       return;
     }
-    setProducts((rows) => [...rows, productToAdd]);
+    setProducts((rows) => [...rows, selectedProduct]);
     setProductToAdd({ ...EMPTY_PRODUCT });
+    toast.success(`${selectedProduct.product_name || "Product"} added to bill.`);
   };
 
   const saveBill = async (event) => {
@@ -1891,18 +2016,14 @@ export default function BillingManagement() {
                     loading={catalogLoading}
                     selectionId="new"
                     onSelect={selectCatalogProduct}
+                    onAdd={addCatalogProduct}
                   />
-                  <div className="mt-auto flex justify-end">
-                    <button type="button" onClick={addSelectedProduct} disabled={!productToAdd.product_id} className="inline-flex items-center gap-1.5 rounded-lg bg-[#00695C] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#008577] disabled:cursor-not-allowed disabled:opacity-50">
-                      <FiPlus /> Add Product
-                    </button>
-                  </div>
                 </section>
               </div>
             )}
           </div>
 
-          <section className={`${mobileStepVisibility("products")} order-2 w-full space-y-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm lg:order-none`}>
+          <section className={`${mobileStepVisibility("products")} order-2 mt-5 w-full space-y-4 rounded-xl border border-slate-100 bg-white p-5 shadow-sm lg:order-none`}>
             <div>
               <h2 className="font-bold text-slate-900">Products in Bill</h2>
               <p className="text-xs text-slate-500">{takeOrderBilling ? "Products, quantities, and prices from the selected take order." : "Products you add will appear in this table."}</p>
@@ -2171,7 +2292,7 @@ export default function BillingManagement() {
           <footer className="hidden justify-end lg:flex">
             <button type="submit" disabled={saving || !validGst || !validDiscount || !validCashCollected || (paymentType === "EXCHANGE_GOLD" && (exchangeCredit > subtotal || !exchanges.length || exchangeExceedsTakeOrderBalance))} className="inline-flex items-center gap-2 rounded-lg bg-[#00695C] px-5 py-3 text-sm font-bold text-white hover:bg-[#008577] disabled:cursor-not-allowed disabled:opacity-60"><FiSave />{saving ? (editingBillId ? "Updating Bill..." : "Saving Bill...") : (editingBillId ? "Update Bill" : "Save Bill")}</button>
           </footer>
-          <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 p-3 shadow-[0_-8px_24px_rgba(26,67,55,0.12)] backdrop-blur lg:hidden">
+          <div className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-200 bg-white/95 p-3 shadow-[0_-8px_24px_rgba(26,67,55,0.12)] backdrop-blur lg:hidden">
             <div className="mx-auto flex w-full max-w-2xl gap-2">
               {mobileBillStepIndex > 0 && (
                 <button
