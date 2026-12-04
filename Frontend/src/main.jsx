@@ -28,6 +28,7 @@ const Register = React.lazy(() => import("./Components/Auth/Register.jsx"));
 const AdminPanel = React.lazy(() => import("./Admin/AdminPanel.jsx"));
 const Dashboard = React.lazy(() => import("./Admin/Dashboard.jsx"));
 const Users = React.lazy(() => import("./Admin/Pages/Users.jsx"));
+const UserManagement = React.lazy(() => import("./Admin/Pages/UserManagement.jsx"));
 const Category = React.lazy(() => import("./Admin/Categery/Category.jsx"));
 const Metals = React.lazy(() => import("./Admin/Metal Type/Metals.jsx"));
 const AddProducts = React.lazy(() => import("./Admin/Products/AddProducts.jsx"));
@@ -119,6 +120,7 @@ const router = createHashRouter([
     errorElement: <ErrorPage />,
     children: [
       { index: true, element: <Dashboard /> },
+      { path: "users/management", element: <UserManagement /> },
       { path: "users/all", element: <Users /> },
       { path: "billings", element: <BillingManagement /> },
       { path: "billings/new", element: <BillingManagement /> },

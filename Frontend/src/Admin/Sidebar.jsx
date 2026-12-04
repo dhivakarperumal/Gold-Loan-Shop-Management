@@ -28,14 +28,15 @@ import {
   Wallet,
   MessageCircle,
   ShoppingBag,
-  Printer
+  Printer,
+  UsersRound
 } from "lucide-react";
 
 /* ================= NAV ITEMS ================= */
 const navItems = [
   { path: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
 
- 
+  { path: "/admin/users/management", label: "Users Management", icon: UsersRound },
 
    { path: "/admin/settings/daily-gold-rate", label: "Daily Gold Rate", icon: Coins },
    //  { path: "/admin/funds", label: "Fund Management", icon: Wallet },

@@ -1,0 +1,501 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  ArrowUpRight,
+  FileText,
+  Gem,
+  LayoutGrid,
+  List,
+  RefreshCw,
+  Search,
+  ShoppingBag,
+  UsersRound
+} from "lucide-react";
+import api from "../../api";
+
+const CATEGORIES = [
+  { key: "users", label: "Registered Users", icon: UsersRound },
+  { key: "loans", label: "Loan Customers", icon: Gem },
+  { key: "orders", label: "Take Order Customers", icon: ShoppingBag },
+  { key: "bills", label: "Billing Customers", icon: FileText }
+];
+
+const ALL_CUSTOMERS = { key: "all", label: "All Customers", icon: UsersRound };
+const EMPTY_LISTS = { users: [], loans: [], orders: [], bills: [] };
+
+function getIdentityKeys(customer) {
+  const phone = String(customer.phone || "").replace(/\D/g, "");
+  const normalizedPhone = phone.length === 12 && phone.startsWith("91")
+    ? phone.slice(2)
+    : phone.length === 11 && phone.startsWith("0")
+      ? phone.slice(1)
+      : phone;
+  const email = String(customer.email || "").trim().toLowerCase();
+  return [
+    normalizedPhone ? `phone:${normalizedPhone}` : "",
+    email ? `email:${email}` : ""
+  ].filter(Boolean);
+}
+
+function getUniqueCustomers(lists) {
+  const groups = new Map();
+  const identityIndex = new Map();
+  let unmatchedIndex = 0;
+
+  Object.entries(lists).forEach(([source, records]) => {
+    records.forEach((record) => {
+      const identityKeys = getIdentityKeys(record);
+      const group = identityKeys
+        .map((key) => identityIndex.get(key))
+        .find(Boolean);
+      const groupId = group?.id || identityKeys[0] || `unmatched:${source}:${unmatchedIndex++}`;
+      const customer = group || {
+        id: groupId,
+        name: "",
+        phone: "",
+        email: "",
+        date: "",
+        sources: {}
+      };
+
+      if (!group) groups.set(groupId, customer);
+      if (!customer.name || customer.name === "Customer" || customer.name === "Guest Customer") {
+        customer.name = record.name || customer.name;
+      }
+      customer.phone ||= record.phone;
+      customer.email ||= record.email;
+      if (record.date && (!customer.date || new Date(record.date) > new Date(customer.date))) {
+        customer.date = record.date;
+      }
+
+      const sourceRecords = customer.sources[source] || (customer.sources[source] = {
+        count: 0,
+        status: new Set(),
+        to: record.to
+      });
+      sourceRecords.count += 1;
+      if (record.status) sourceRecords.status.add(record.status);
+
+      identityKeys.forEach((key) => identityIndex.set(key, customer));
+    });
+  });
+
+  return [...groups.values()];
+}
+
+function getRecords(data, label) {
+  const records = Array.isArray(data)
+    ? data
+    : label === "Registered users" && Array.isArray(data?.users)
+      ? data.users
+      : label === "Registered users" && Array.isArray(data?.data)
+        ? data.data
+        : null;
+
+  if (!records) throw new Error(`The server returned an invalid ${label.toLowerCase()} list.`);
+  return records;
+}
+
+function parseObject(value, label) {
+  const parsed = typeof value === "string" ? JSON.parse(value) : value;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new TypeError(`${label} contains invalid customer details.`);
+  }
+  return parsed;
+}
+
+function parseCustomers(value) {
+  const customers = typeof value === "string" ? JSON.parse(value) : value;
+  if (customers == null || customers === "") return [];
+  if (!Array.isArray(customers)) throw new TypeError("A bill contains an invalid customers list.");
+  return customers;
+}
+
+function formatDate(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("en-IN");
+}
+
+function normalizeUsers(data) {
+  return getRecords(data, "Registered users").map((user) => ({
+    id: user.id ?? user.user_id,
+    name: user.name || user.username || "Customer",
+    phone: user.phone || "",
+    email: user.email || "",
+    record: `User #${user.id ?? user.user_id ?? "—"}`,
+    status: String(user.status || "Active").toLowerCase() === "inactive" ? "Inactive" : "Active",
+    date: user.created_at,
+    to: "/admin/users/all"
+  }));
+}
+
+function normalizeLoans(data) {
+  return getRecords(data, "Loan customers").map((customer) => ({
+    id: customer.id,
+    name: customer.full_name || "Customer",
+    phone: customer.mobile || "",
+    email: customer.email || "",
+    record: customer.customer_code || `Customer #${customer.id ?? "—"}`,
+    status: customer.kyc_status || "Pending KYC",
+    date: customer.created_at,
+    to: customer.id ? `/admin/loans/customers/${customer.id}` : "/admin/loans/customermanagement"
+  }));
+}
+
+function normalizeOrders(data) {
+  return getRecords(data, "Take orders").map((order) => {
+    const customer = parseObject(order.customer, `Take order ${order.order_no || `#${order.id}`}`);
+    return {
+      id: order.id,
+      name: customer.name || "Customer",
+      phone: customer.phone || "",
+      email: customer.email || "",
+      record: order.order_no || `Order #${order.id ?? "—"}`,
+      status: order.order_status || "Order Placed",
+      date: order.created_at,
+      to: order.id ? `/admin/tackAllOrders/${order.id}` : "/admin/tackAllOrders"
+    };
+  });
+}
+
+function normalizeBills(data) {
+  return getRecords(data, "Billing").flatMap((bill) => {
+    const customers = parseCustomers(bill.customers);
+    const billCustomers = customers.length ? customers : [{ name: "Guest Customer" }];
+    const total = Number(bill.total_amount);
+    const paid = Number(bill.paid_amount);
+    const balance = Number.isFinite(Number(bill.balance_due))
+      ? Number(bill.balance_due)
+      : Number.isFinite(total) && Number.isFinite(paid)
+        ? total - paid
+        : null;
+    const paymentStatus = bill.payment_status
+      || (balance == null ? "Payment status unavailable" : balance <= 0 ? "Paid" : paid > 0 ? "Partially Paid" : "Unpaid");
+
+    return billCustomers.map((customer, index) => ({
+      id: `${bill.id ?? bill.invoice_no ?? "bill"}-${index}`,
+      name: customer.name || "Customer",
+      phone: customer.phone || "",
+      email: customer.email || "",
+      record: bill.invoice_no || `Bill #${bill.id ?? "—"}`,
+      status: paymentStatus,
+      date: bill.created_at,
+      to: "/admin/billings"
+    }));
+  });
+}
+
+const LIST_LOADERS = [
+  ["users", "/auth/users", normalizeUsers, "Registered users"],
+  ["loans", "/loan-customers", normalizeLoans, "Loan customers"],
+  ["orders", "/tack-orders", normalizeOrders, "Take orders"],
+  ["bills", "/billings", normalizeBills, "Billing"]
+];
+
+export default function UserManagement() {
+  const [lists, setLists] = useState(EMPTY_LISTS);
+  const [errors, setErrors] = useState({});
+  const [activeCategory, setActiveCategory] = useState("all");
+  const [search, setSearch] = useState("");
+  const [viewMode, setViewMode] = useState("table");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadCustomers = useCallback(async () => {
+    await Promise.all(LIST_LOADERS.map(async ([key, path, normalize, label]) => {
+      try {
+        const { data } = await api.get(path);
+        const records = normalize(data);
+        setLists((current) => ({ ...current, [key]: records }));
+        setErrors((current) => {
+          if (!current[key]) return current;
+          const next = { ...current };
+          delete next[key];
+          return next;
+        });
+      } catch (error) {
+        console.error(`Failed to load ${label.toLowerCase()}:`, error);
+        setErrors((current) => ({
+          ...current,
+          [key]: error.response?.data?.message || error.message || `Could not load ${label.toLowerCase()}.`
+        }));
+      }
+    }));
+
+    setLoading(false);
+    setRefreshing(false);
+  }, []);
+
+  useEffect(() => {
+    void loadCustomers();
+  }, [loadCustomers]);
+
+  const refreshCustomers = () => {
+    setErrors({});
+    setRefreshing(true);
+    void loadCustomers();
+  };
+
+  const uniqueCustomers = useMemo(() => getUniqueCustomers(lists), [lists]);
+  const currentCategory = activeCategory === "all"
+    ? ALL_CUSTOMERS
+    : CATEGORIES.find((category) => category.key === activeCategory) || ALL_CUSTOMERS;
+  const filteredCustomers = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return uniqueCustomers.filter((customer) => {
+      const belongsToCategory = activeCategory === "all" || Boolean(customer.sources[activeCategory]);
+      const matchesSearch = !query || [
+        customer.name,
+        customer.phone,
+        customer.email,
+        ...Object.entries(customer.sources).flatMap(([source, details]) => [
+          CATEGORIES.find((category) => category.key === source)?.label,
+          ...details.status
+        ])
+      ].some((value) => String(value || "").toLowerCase().includes(query));
+      return belongsToCategory && matchesSearch;
+    });
+  }, [activeCategory, search, uniqueCustomers]);
+  const customerCount = (key) => uniqueCustomers.filter((customer) => customer.sources[key]).length;
+
+  return (
+    <section className="min-h-full space-y-5 bg-slate-50/70 p-3 sm:p-5">
+      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-[#063f36] via-[#075348] to-[#0b6b5b] px-5 py-6 text-white shadow-lg sm:px-7">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-200">Customer directory</p>
+          <h1 className="mt-1 text-2xl font-black sm:text-3xl">Users Management</h1>
+          <p className="mt-2 text-sm text-white/75">View registered users and customers from loans, take orders, and billing.</p>
+        </div>
+        <button
+          type="button"
+          onClick={refreshCustomers}
+          disabled={refreshing}
+          className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-bold text-[#075348] transition hover:bg-emerald-50 disabled:cursor-wait disabled:opacity-70"
+        >
+          <RefreshCw size={17} className={refreshing ? "animate-spin" : ""} aria-hidden="true" />
+          {refreshing ? "Refreshing..." : "Refresh"}
+        </button>
+      </header>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        {[ALL_CUSTOMERS, ...CATEGORIES].map((category) => {
+          const Icon = category.icon;
+          return (
+            <button
+              key={category.key}
+              type="button"
+              onClick={() => {
+                setActiveCategory(category.key);
+                setSearch("");
+              }}
+              aria-pressed={activeCategory === category.key}
+              className={`flex min-h-24 items-center gap-4 rounded-2xl border bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
+                activeCategory === category.key ? "border-[#087768] ring-2 ring-emerald-100" : "border-slate-200"
+              }`}
+            >
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-[#087768]">
+                <Icon size={22} aria-hidden="true" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-xs font-bold text-slate-500">{category.label}</span>
+                <span className="mt-1 block text-2xl font-black text-slate-900">
+                  {loading && uniqueCustomers.length === 0 ? "—" : category.key === "all" ? uniqueCustomers.length : customerCount(category.key)}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4 sm:p-5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-[#087768]">
+              <currentCategory.icon size={20} aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="font-extrabold text-slate-900">{currentCategory.label}</h2>
+              <p className="text-xs text-slate-500">
+                {loading ? "Loading records..." : `${filteredCustomers.length} unique customer${filteredCustomers.length === 1 ? "" : "s"}`}
+              </p>
+            </div>
+          </div>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
+            <label className="relative min-w-[220px] flex-1 sm:w-64 sm:flex-none">
+              <Search size={17} aria-hidden="true" className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={`Search ${currentCategory.label.toLowerCase()}...`}
+                aria-label={`Search ${currentCategory.label.toLowerCase()}`}
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-3 text-sm outline-none focus:border-[#087768] focus:ring-2 focus:ring-emerald-100"
+              />
+            </label>
+            <div className="flex h-11 shrink-0 items-center rounded-xl border border-slate-200 bg-slate-50 p-1" role="group" aria-label="Customer view options">
+              <button
+                type="button"
+                onClick={() => setViewMode("table")}
+                aria-label="Show customers in table view"
+                aria-pressed={viewMode === "table"}
+                title="Table view"
+                className={`flex h-9 w-9 items-center justify-center rounded-lg transition ${viewMode === "table" ? "bg-[#075348] text-white shadow-sm" : "text-slate-500 hover:bg-white"}`}
+              >
+                <List size={18} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("cards")}
+                aria-label="Show customers in card view"
+                aria-pressed={viewMode === "cards"}
+                title="Card view"
+                className={`flex h-9 w-9 items-center justify-center rounded-lg transition ${viewMode === "cards" ? "bg-[#075348] text-white shadow-sm" : "text-slate-500 hover:bg-white"}`}
+              >
+                <LayoutGrid size={17} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {errors[activeCategory] && (
+          <div role="alert" className="m-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+            Could not load {currentCategory.label.toLowerCase()}: {errors[activeCategory]}
+          </div>
+        )}
+
+        {viewMode === "table" ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-sm">
+              <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-5 py-3.5">Customer</th>
+                  <th className="px-5 py-3.5">Contact</th>
+                  <th className="px-5 py-3.5">Customer Type / Records</th>
+                  <th className="px-5 py-3.5">Status</th>
+                  <th className="px-5 py-3.5">Latest Activity</th>
+                  <th className="px-5 py-3.5 text-right">Open</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredCustomers.map((customer) => (
+                  <tr key={customer.id} className="transition hover:bg-emerald-50/30">
+                    <td className="px-5 py-4">
+                      <p className="font-bold text-slate-800">{customer.name}</p>
+                      {customer.email && <p className="mt-0.5 text-xs text-slate-500">{customer.email}</p>}
+                    </td>
+                    <td className="px-5 py-4 text-slate-600">{customer.phone || "—"}</td>
+                    <td className="px-5 py-4">
+                      <div className="flex flex-wrap gap-1.5">
+                        {Object.entries(customer.sources).map(([source, details]) => (
+                          <span key={source} className="inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-[#087768]">
+                            {CATEGORIES.find((category) => category.key === source)?.label || source} · {details.count}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="px-5 py-4">
+                      <div className="flex flex-wrap gap-1.5">
+                        {Object.entries(customer.sources).flatMap(([source, details]) => (
+                          [...details.status].map((status) => (
+                            <span key={`${source}-${status}`} className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                              {status}
+                            </span>
+                          ))
+                        ))}
+                      </div>
+                    </td>
+                    <td className="px-5 py-4 text-slate-600">{formatDate(customer.date)}</td>
+                    <td className="px-5 py-4 text-right">
+                      <CustomerLinks customer={customer} />
+                    </td>
+                  </tr>
+                ))}
+                {!loading && filteredCustomers.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="px-5 py-12 text-center">
+                      <EmptyState category={currentCategory.label} search={search} />
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
+            {filteredCustomers.map((customer) => (
+              <article key={customer.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-emerald-200 hover:shadow-md">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="truncate font-bold text-slate-800">{customer.name}</h3>
+                    <p className="mt-1 break-all text-xs text-slate-500">{customer.email || customer.phone || "No contact details"}</p>
+                  </div>
+                  <span className="shrink-0 rounded-lg bg-emerald-50 px-2 py-1 text-xs font-semibold text-[#087768]">
+                    {formatDate(customer.date)}
+                  </span>
+                </div>
+                {customer.phone && customer.email && (
+                  <p className="mt-1 text-xs text-slate-500">{customer.phone}</p>
+                )}
+                <div className="mt-4 flex flex-wrap gap-1.5">
+                  {Object.entries(customer.sources).map(([source, details]) => (
+                    <span key={source} className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-[#087768]">
+                      {CATEGORIES.find((category) => category.key === source)?.label} · {details.count}
+                    </span>
+                  ))}
+                </div>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {Object.entries(customer.sources).flatMap(([source, details]) => (
+                    [...details.status].map((status) => (
+                      <span key={`${source}-${status}`} className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                        {status}
+                      </span>
+                    ))
+                  ))}
+                </div>
+                <div className="mt-4 flex justify-end border-t border-slate-100 pt-2">
+                  <CustomerLinks customer={customer} />
+                </div>
+              </article>
+            ))}
+            {!loading && filteredCustomers.length === 0 && (
+              <div className="col-span-full py-8 text-center">
+                <EmptyState category={currentCategory.label} search={search} />
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    </section>
+  );
+}
+
+function CustomerLinks({ customer }) {
+  return (
+    <div className="flex flex-wrap justify-end gap-1">
+      {Object.entries(customer.sources).map(([source, details]) => (
+        <Link
+          key={source}
+          to={details.to}
+          aria-label={`Open ${CATEGORIES.find((category) => category.key === source)?.label || source} records for ${customer.name}`}
+          title={`Open ${CATEGORIES.find((category) => category.key === source)?.label || source}`}
+          className="inline-flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-bold text-[#087768] transition hover:bg-emerald-50"
+        >
+          {CATEGORIES.find((category) => category.key === source)?.label.split(" ")[0] || "Open"}
+          <ArrowUpRight size={14} aria-hidden="true" />
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+function EmptyState({ category, search }) {
+  return (
+    <>
+      <p className="font-semibold text-slate-700">No {category.toLowerCase()} found</p>
+      <p className="mt-1 text-xs text-slate-500">
+        {search ? "Try another search term." : "Records will appear here when they are available."}
+      </p>
+    </>
+  );
+}
