@@ -21,6 +21,7 @@ const fundRouter = require('./fundRouter');
 const enquiryRouter = require('./enquiryRouter');
 const reportsRouter = require('./reportsRouter');
 const tackOrderRouter = require('./tackOrderRouter');
+const productNameRouter = require('./productNameRouter');
 
 const router = express.Router();
 
@@ -35,6 +36,7 @@ router.use('/reports', reportsRouter);
 router.use('/tack-orders', tackOrderRouter);
 router.use('/auth', authRouter);
 router.use('/categories', categoryRouter);
+router.use('/product-names', productNameRouter);
 router.use('/metals', metalRouter);
 router.use('/products', productRouter);
 router.use('/cart', cartRouter);

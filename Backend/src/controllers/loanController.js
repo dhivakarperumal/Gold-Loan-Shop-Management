@@ -134,6 +134,11 @@ function normalizeLoan(body) {
   if (stone.error) return stone;
   const netWeight = Number(gross.value) - Number(stone.value);
   if (netWeight <= 0) return { error: 'Gross weight must be greater than stone weight' };
+  const goldRate = body.gold_rate_per_gram == null || body.gold_rate_per_gram === ''
+    ? { value: null }
+    : parseAmount(body.gold_rate_per_gram, 'Gold rate per gram', { min: 0.01 });
+  if (goldRate.error) return goldRate;
+  const normalizedGoldRate = goldRate.value == null ? null : Number(goldRate.value).toFixed(2);
   const fee = parseAmount(body.processing_fee || 0, 'Processing fee');
   if (fee.error) return fee;
   const charges = parseAmount(body.other_charges || 0, 'Other charges');
@@ -189,6 +194,7 @@ function normalizeLoan(body) {
       gross_weight: gross.value,
       stone_weight: stone.value,
       net_gold_weight: netWeight.toFixed(3),
+      gold_rate_per_gram: normalizedGoldRate,
       gold_valuation: '0.00',
       rate_unit: body.rate_unit === 'carat' ? 'carat' : 'gram',
       principal_amount: principal.value,
@@ -320,6 +326,19 @@ async function postLoanRenewal(req, res, next) {
   if (parsedAmount.error) return res.status(400).json({ message: parsedAmount.error });
   const paymentAmount = roundMoney(Number(parsedAmount.value));
   if (paymentAmount < 1) return res.status(400).json({ message: 'Payment amount must be at least ₹1' });
+  const rawDiscount = req.body?.interest_discount;
+  const parsedDiscount = rawDiscount == null || rawDiscount === ''
+    ? { value: 0 }
+    : parseAmount(rawDiscount, 'Interest discount', { min: 0 });
+  if (parsedDiscount.error) return res.status(400).json({ message: parsedDiscount.error });
+  const interestDiscount = roundMoney(Number(parsedDiscount.value));
+  const discountNotes = req.body?.discount_notes == null ? '' : String(req.body.discount_notes).trim();
+  if (discountNotes.length > 2000) {
+    return res.status(400).json({ message: 'Interest discount reason must be 2000 characters or fewer' });
+  }
+  if (interestDiscount > 0 && !discountNotes) {
+    return res.status(400).json({ message: 'Enter a reason for the interest discount' });
+  }
   const paymentDate = req.body?.payment_date == null ? null : String(req.body.payment_date).trim();
   if (paymentDate && !validDate(paymentDate)) {
     return res.status(400).json({ message: 'Payment date must be a valid date' });
@@ -343,6 +362,8 @@ async function postLoanRenewal(req, res, next) {
       payment_method: req.body.payment_method,
       payment_date: paymentDate,
       reference_number: referenceNumber,
+      interest_discount: interestDiscount,
+      discount_notes: discountNotes,
       idempotency_key: idempotencyKey
     }));
   } catch (error) {
@@ -360,6 +381,8 @@ async function postLoanRenewal(req, res, next) {
     if ([
       'INVALID_RENEWAL_PAYMENT',
       'INVALID_RENEWAL_DATE',
+      'INVALID_INTEREST_DISCOUNT',
+      'DISCOUNT_NOTES_REQUIRED',
       'RENEWAL_PAYMENT_BELOW_INTEREST',
       'RENEWAL_PAYMENT_EXCEEDS_DUE'
     ].includes(error.code)) {
@@ -456,9 +479,13 @@ async function postGoldRelease(req, res, next) {
   }
   const notes = typeof req.body.notes === 'string' ? req.body.notes : '';
   if (notes.length > 2000) return rejectUpload(400, 'Release notes must be 2000 characters or fewer');
+  const releaseWithBalance = req.body?.release_with_balance === true
+    || String(req.body?.release_with_balance || '').trim().toLowerCase() === 'true';
   const documentUrl = `/api/loans/gold-release-documents/${req.file.filename}`;
   try {
-    return res.json(await releaseGold(req.params.id, recipient, notes, documentUrl, req.adminUser.user_id));
+    return res.json(await releaseGold(
+      req.params.id, recipient, notes, documentUrl, req.adminUser.user_id, releaseWithBalance
+    ));
   } catch (error) {
     try {
       await removeLoanGoldReleaseDocument(documentUrl);
@@ -466,8 +493,15 @@ async function postGoldRelease(req, res, next) {
       return next(cleanupError);
     }
     if (error.code === 'LOAN_NOT_FOUND') return res.status(404).json({ message: error.message });
-    if (['GOLD_ALREADY_RELEASED', 'LOAN_BALANCE_REMAINING'].includes(error.code)) {
+    if ([
+      'GOLD_ALREADY_RELEASED',
+      'LOAN_BALANCE_REMAINING',
+      'LOAN_NOT_ACTIVE'
+    ].includes(error.code)) {
       return res.status(409).json({ message: error.message });
+    }
+    if (error.code === 'RELEASE_BALANCE_NOTES_REQUIRED') {
+      return res.status(400).json({ message: error.message });
     }
     if (error.code === 'INVALID_RELEASE_RECIPIENT') return res.status(400).json({ message: error.message });
     if (error.code === 'SIGNED_RELEASE_DOCUMENT_REQUIRED') return res.status(400).json({ message: error.message });
@@ -480,9 +514,9 @@ async function getGoldReleaseRecord(req, res, next) {
   try {
     const details = await getGoldReleaseDetails(req.params.id);
     if (!details) return res.status(404).json({ message: 'Loan not found' });
-    if (details.loan.release_status !== 'Released'
-      && Number(details.loan.outstanding_principal ?? details.loan.principal_amount) !== 0) {
-      return res.status(409).json({ message: 'This loan is not fully paid and is not ready for gold release' });
+    if (!details.release && Number(details.preview?.total_due) > 0
+      && details.loan.loan_status !== 'Active') {
+      return res.status(409).json({ message: 'Only active loans can be released with a balance remaining' });
     }
     return res.json(details);
   } catch (error) {
@@ -567,12 +601,13 @@ async function postLoan(req, res, next) {
       return;
     }
     const netGoldWeight = Number(loan.net_gold_weight);
-    const metalValuation = Number(calculateMetalValuation(netGoldWeight, activeRate.rate_per_gram));
+    const appliedRate = loan.gold_rate_per_gram ?? activeRate.rate_per_gram;
+    const metalValuation = Number(calculateMetalValuation(netGoldWeight, appliedRate));
     const createdLoan = await createLoan({
       ...loan,
       gold_valuation: metalValuation.toFixed(2),
       principal_amount: loanAmountMode === 'auto' ? calculateLoanAmount(metalValuation) : loan.principal_amount,
-      gold_rate_per_gram: activeRate.rate_per_gram,
+      gold_rate_per_gram: appliedRate,
       rate_unit: activeRate.rate_unit,
       gold_rate_date: activeRateSet.rate_date,
       gold_image_url: req.file ? `/api/loans/gold-images/${req.file.filename}` : null,
@@ -629,6 +664,7 @@ async function putLoan(req, res, next) {
     }
     if (
       existingLoan.release_status === 'Released'
+      || existingLoan.release_status === 'Released with Balance'
       || existingLoan.loan_status === 'Completed'
       || Number(existingLoan.outstanding_principal ?? existingLoan.principal_amount) === 0
     ) {
@@ -647,10 +683,16 @@ async function putLoan(req, res, next) {
       && existingMetalType === loan.metal_type
       && existingLoan.gold_purity === loan.gold_purity
     ) {
-      loan.gold_rate_per_gram = existingLoan.gold_rate_per_gram;
+      const appliedRate = loan.gold_rate_per_gram ?? existingLoan.gold_rate_per_gram;
+      loan.gold_rate_per_gram = appliedRate;
       loan.rate_unit = existingLoan.rate_unit || 'gram';
-      loan.gold_rate_date = existingLoan.gold_rate_date;
-      loan.gold_valuation = calculateMetalValuation(loan.net_gold_weight, existingLoan.gold_rate_per_gram);
+      if (Number(appliedRate) !== Number(existingLoan.gold_rate_per_gram)) {
+        const activeRateSet = await getCurrentGoldRates();
+        loan.gold_rate_date = activeRateSet?.rate_date || existingLoan.gold_rate_date;
+      } else {
+        loan.gold_rate_date = existingLoan.gold_rate_date;
+      }
+      loan.gold_valuation = calculateMetalValuation(loan.net_gold_weight, appliedRate);
     } else if (existingLoan.gold_rate_per_gram != null) {
       const activeRateSet = await getCurrentGoldRates();
       const activeRate = findGoldRateForPurity(activeRateSet, loan.gold_purity, loan.metal_type);
@@ -659,20 +701,27 @@ async function putLoan(req, res, next) {
         if (cleanupStatus) return res.status(cleanupStatus).json({ message: `No active ${loan.metal_type.toLowerCase()} rate matches the updated purity.` });
         return;
       }
-      loan.gold_rate_per_gram = activeRate.rate_per_gram;
+      const appliedRate = loan.gold_rate_per_gram ?? activeRate.rate_per_gram;
+      loan.gold_rate_per_gram = appliedRate;
       loan.rate_unit = activeRate.rate_unit;
       loan.gold_rate_date = activeRateSet.rate_date;
-      loan.gold_valuation = calculateMetalValuation(loan.net_gold_weight, activeRate.rate_per_gram);
+      loan.gold_valuation = calculateMetalValuation(loan.net_gold_weight, appliedRate);
     } else {
       if (existingMetalType !== loan.metal_type || existingLoan.gold_purity !== loan.gold_purity) {
         const cleanupStatus = await rejectUploadedImage(req, next, 409);
         if (cleanupStatus) return res.status(cleanupStatus).json({ message: 'This historical loan has no rate snapshot, so its metal and purity cannot be changed safely.' });
         return;
       }
-      loan.gold_rate_per_gram = null;
       loan.rate_unit = existingLoan.rate_unit || 'gram';
-      loan.gold_rate_date = null;
-      loan.gold_valuation = existingLoan.gold_valuation;
+      if (loan.gold_rate_per_gram != null) {
+        const activeRateSet = await getCurrentGoldRates();
+        loan.gold_rate_date = activeRateSet?.rate_date || null;
+        loan.gold_valuation = calculateMetalValuation(loan.net_gold_weight, loan.gold_rate_per_gram);
+      } else {
+        loan.gold_rate_per_gram = null;
+        loan.gold_rate_date = null;
+        loan.gold_valuation = existingLoan.gold_valuation;
+      }
     }
     if (loanAmountMode === 'auto') {
       loan.principal_amount = calculateLoanAmount(loan.gold_valuation);

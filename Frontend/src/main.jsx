@@ -65,6 +65,7 @@ const CustomerKyc = React.lazy(() => import("./Components/Account/CustomerKyc.js
 const UserProfile  = React.lazy(() => import("./Components/Account/UserProfile.jsx"));
 
 const BillingManagement = React.lazy(() => import("./Admin/Pages/BillingManagement.jsx"));
+const ProductNames = React.lazy(() => import("./Admin/Pages/ProductNames.jsx"));
 const CreateTakeOrderBill = React.lazy(() => import("./Admin/TackOrders/CreateTakeOrderBill.jsx"));
 const Reports = React.lazy(() => import("./Admin/Pages/Reports.jsx"));
 
@@ -151,6 +152,7 @@ const router = createHashRouter([
       { path: "loans/completeloan", element: <GoldRelease /> },
       { path: "loans/completeloan/:id", element: <GoldRelease /> },
       { path: "products/category", element: <Category /> },
+      { path: "products/names", element: <ProductNames /> },
       { path: "products/add", element: <AddProducts /> },
       { path: "products/all", element: <AllProducts /> },
       { path: "products/stock", element: <StockDetails /> },

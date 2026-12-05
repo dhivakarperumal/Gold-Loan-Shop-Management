@@ -78,7 +78,7 @@ const DEFAULT_DASHBOARD_DATA = {
       id: "today_collection",
       label: "Today's Collection",
       value: "—",
-      trend: "No loan payment data",
+      trend: "Billing + loan collections",
       trendUp: true,
       icon: "rupee",
       color: "emerald"
@@ -457,7 +457,11 @@ const Dashboard = () => {
               </div>
               <p style={{ color: "#CBD5E1" }} className="mt-0.5 text-[9px] font-medium">
                 {card.id === "today_collection"
-                  ? "Loan payment source unavailable"
+                  ? metricsLoading
+                    ? "Loading collection data…"
+                    : metricsError && !dashboardData?.stats
+                      ? "Collection data unavailable"
+                      : `Billing ${formatCurrency(Number(card.billing_collection) || 0)} · Loan ${formatCurrency(Number(card.loan_collection) || 0)}`
                   : metricsError && dashboardData?.stats
                     ? "Refresh failed · showing last data"
                     : metricsLoading

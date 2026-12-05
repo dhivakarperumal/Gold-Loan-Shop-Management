@@ -1,14 +1,18 @@
 const { randomUUID } = require('node:crypto');
 const {
   createBilling,
+  createBillingFollowUp,
   createBillingFromTackOrder,
   deleteBilling,
   getBillingById,
   getBillingProductsByIds,
+  listBillingFollowUps,
   listBillings,
   recordBillingPayment,
+  updateBillingFollowUpStatus,
   updateBilling
 } = require('../modules/billingModule');
+const { getProductNamesByIds } = require('../modules/productNameModule');
 const { findGoldRateForPurity, getCurrentGoldRates } = require('../modules/goldRateModule');
 const { parseDateRange } = require('../utils/dateRange');
 
@@ -54,6 +58,114 @@ function normalizeWeight(value, field, required = true) {
   return { value: Math.round((weight + Number.EPSILON) * 1000) / 1000 };
 }
 
+function normalizeManualProduct(item, index, productNamesById = new Map(), options = {}) {
+  const field = `Product ${index + 1}`;
+  const rawProductNameId = item.product_name_id;
+  const productNameId = rawProductNameId == null || rawProductNameId === ''
+    ? null
+    : Number(rawProductNameId);
+  if (productNameId !== null && (!Number.isSafeInteger(productNameId) || productNameId < 1)) {
+    return { error: `${field} name is invalid` };
+  }
+  if (options.requireProductNameId && productNameId === null) {
+    return { error: `${field} must select a product name from the bilingual product names list` };
+  }
+  const savedProductName = productNameId === null ? null : productNamesById.get(productNameId);
+  if (productNameId !== null && !savedProductName) {
+    return { error: `${field} name is no longer available` };
+  }
+  if (options.requireActiveProductNames && savedProductName?.status !== 'Active') {
+    return { error: `${field} name is inactive` };
+  }
+  const productName = normalizeText(
+    savedProductName?.name_en ?? item.product_name,
+    `${field} name`,
+    150,
+    true
+  );
+  const productNameTamil = normalizeText(
+    savedProductName?.name_ta ?? item.product_name_ta,
+    `${field} Tamil name`,
+    150
+  );
+  const category = normalizeText(item.category, `${field} category`, 100);
+  const metalType = normalizeText(item.metal_type, `${field} metal type`, 100, true);
+  const purity = normalizeText(item.purity, `${field} purity`, 50, true);
+  const makingChargeType = item.making_charge_type == null || item.making_charge_type === ''
+    ? 'Percentage'
+    : item.making_charge_type;
+  const wastageType = item.wastage_type == null || item.wastage_type === ''
+    ? 'Percentage'
+    : item.wastage_type;
+  if (productName.error || productNameTamil.error || category.error || metalType.error || purity.error) {
+    return { error: productName.error || productNameTamil.error || category.error || metalType.error || purity.error };
+  }
+  if (!['Percentage', 'Fixed Amount'].includes(makingChargeType)) {
+    return { error: `${field} making charge type must be Percentage or Fixed Amount` };
+  }
+  if (!['Percentage', 'Fixed Amount'].includes(wastageType)) {
+    return { error: `${field} wastage type must be Percentage or Fixed Amount` };
+  }
+
+  const grossWeight = normalizeWeight(item.gross_weight, `${field} gross weight`);
+  const stoneWeight = normalizeWeight(item.stone_weight, `${field} stone weight`, false);
+  const makingCharge = normalizeMoney(item.making_charge, `${field} making charge`);
+  const wastage = normalizeMoney(item.wastage, `${field} wastage`);
+  const rate = normalizeMoney(item.rate_per_gram, `${field} rate per gram`);
+  if (grossWeight.error || stoneWeight.error || makingCharge.error || wastage.error || rate.error) {
+    return {
+      error: grossWeight.error || stoneWeight.error || makingCharge.error || wastage.error || rate.error
+    };
+  }
+  if (grossWeight.value <= 0) return { error: `${field} gross weight must be greater than zero` };
+  if (stoneWeight.value > grossWeight.value) return { error: `${field} stone weight cannot exceed gross weight` };
+  if (rate.value <= 0) return { error: `${field} rate per gram must be greater than zero` };
+  if ((makingChargeType === 'Percentage' && makingCharge.value > 100)
+    || (wastageType === 'Percentage' && wastage.value > 100)) {
+    return { error: `${field} percentage charges must be between 0 and 100` };
+  }
+
+  const netWeight = Math.round((grossWeight.value - stoneWeight.value) * 1000) / 1000;
+  const enteredNetWeight = normalizeWeight(item.net_gold_weight, `${field} net weight`);
+  if (enteredNetWeight.error) return enteredNetWeight;
+  if (enteredNetWeight.value !== netWeight) {
+    return { error: `${field} net weight must equal gross weight minus stone weight` };
+  }
+  if (netWeight <= 0) return { error: `${field} net weight must be greater than zero` };
+
+  const goldValue = Math.round((netWeight * rate.value + Number.EPSILON) * 100) / 100;
+  const makingValue = makingChargeType === 'Percentage'
+    ? Math.round((goldValue * makingCharge.value / 100 + Number.EPSILON) * 100) / 100
+    : makingCharge.value;
+  const wastageValue = wastageType === 'Percentage'
+    ? Math.round((netWeight * wastage.value / 100 * rate.value + Number.EPSILON) * 100) / 100
+    : wastage.value;
+  const price = Math.round((goldValue + makingValue + wastageValue + Number.EPSILON) * 100) / 100;
+  if (price > 9999999999.99) return { error: `${field} price exceeds the supported limit` };
+
+  return {
+    product_id: null,
+    manual_entry: true,
+    product_name_id: productNameId,
+    product_name: productName.value,
+    product_name_ta: productNameTamil.value,
+    category: category.value,
+    metal_type: metalType.value,
+    purity: purity.value,
+    gross_weight: grossWeight.value,
+    stone_weight: stoneWeight.value,
+    net_gold_weight: netWeight,
+    making_charge_type: makingChargeType,
+    making_charge: makingCharge.value,
+    wastage_type: wastageType,
+    wastage: wastage.value,
+    rate_per_gram: rate.value,
+    rate_unit: 'gram',
+    gold_value: goldValue,
+    price
+  };
+}
+
 function normalizePeople(value, field) {
   if (!Array.isArray(value) || value.length < 1 || value.length > MAX_ITEMS) {
     return { error: `Add between 1 and ${MAX_ITEMS} ${field}` };
@@ -78,7 +190,7 @@ function normalizePeople(value, field) {
   return { value: entries };
 }
 
-function normalizeItems(value, field, withCredit = false) {
+function normalizeItems(value, field, withCredit = false, productNamesById = new Map()) {
   if (!Array.isArray(value) || value.length < 1 || value.length > MAX_ITEMS) {
     return { error: `Add between 1 and ${MAX_ITEMS} ${field}` };
   }
@@ -86,6 +198,12 @@ function normalizeItems(value, field, withCredit = false) {
   for (const [index, item] of value.entries()) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
       return { error: `${field} ${index + 1} is invalid` };
+    }
+    if (!withCredit && item.manual_entry === true) {
+      const manualProduct = normalizeManualProduct(item, index, productNamesById);
+      if (manualProduct.error) return manualProduct;
+      entries.push(manualProduct);
+      continue;
     }
     const defaultProductName = withCredit
       ? `${item.metal_type || 'Gold'} ${item.purity || ''} exchange item`.trim()
@@ -175,7 +293,7 @@ function normalizeExchangeItems(value, currentRateSet) {
   return { value: entries };
 }
 
-function normalizeBilling(body, currentRateSet = null) {
+function normalizeBilling(body, currentRateSet = null, productNamesById = new Map()) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return { error: 'Billing details are required' };
   }
@@ -187,7 +305,7 @@ function normalizeBilling(body, currentRateSet = null) {
   if (!PAYMENT_METHODS.has(paymentMethod)) return { error: 'Select a valid payment method' };
   const customers = normalizePeople(body.customers, 'customers');
   if (customers.error) return customers;
-  const products = normalizeItems(body.products, 'products');
+  const products = normalizeItems(body.products, 'products', false, productNamesById);
   if (products.error) return products;
 
   const rawExchanges = body.exchanges == null ? [] : body.exchanges;
@@ -210,9 +328,6 @@ function normalizeBilling(body, currentRateSet = null) {
   if (discount.error) return discount;
   if (discount.value > subTotal) return { error: 'Discount cannot exceed the products subtotal' };
   const exchangeCredit = Math.round(exchanges.reduce((sum, exchange) => sum + exchange.credit_amount, 0) * 100) / 100;
-  if (exchangeCredit > subTotal - discount.value) {
-    return { error: 'Discount and exchange credit cannot exceed the purchased products subtotal' };
-  }
   const rawGstRate = body.gst_rate == null || body.gst_rate === '' ? GST_RATE : Number(body.gst_rate);
   if (!Number.isFinite(rawGstRate) || rawGstRate < 0 || rawGstRate > 100) {
     return { error: 'GST rate must be a valid percentage between 0 and 100' };
@@ -220,16 +335,21 @@ function normalizeBilling(body, currentRateSet = null) {
   const taxMode = body.tax_mode == null ? 'exclusive' : body.tax_mode;
   if (!TAX_MODES.has(taxMode)) return { error: 'Select a valid tax mode' };
   const gstRate = Math.round(rawGstRate * 100) / 100;
-  const netSubtotal = subTotal - discount.value - exchangeCredit;
-  const gstAmount = Math.round(netSubtotal * (taxMode === 'inclusive' ? gstRate / (100 + gstRate) : gstRate / 100) * 100) / 100;
-  const totalAmount = Math.round((netSubtotal + (taxMode === 'inclusive' ? 0 : gstAmount)) * 100) / 100;
+  const taxableSubtotal = Math.max(0, subTotal - discount.value);
+  const gstAmount = Math.round(taxableSubtotal * (taxMode === 'inclusive' ? gstRate / (100 + gstRate) : gstRate / 100) * 100) / 100;
+  const totalBeforeExchange = Math.round((taxableSubtotal + (taxMode === 'inclusive' ? 0 : gstAmount)) * 100) / 100;
+  const cashRefundAmount = Math.round(Math.max(0, exchangeCredit - totalBeforeExchange) * 100) / 100;
+  if (cashRefundAmount > 9999999999.99) {
+    return { error: 'Cash refund exceeds the supported limit' };
+  }
+  const totalAmount = Math.round(Math.max(0, totalBeforeExchange - exchangeCredit) * 100) / 100;
   const paid = body.paid_amount == null || body.paid_amount === ''
     ? { value: totalAmount }
     : normalizeMoney(body.paid_amount, 'Cash collected', false);
   if (paid.error) return paid;
   if (paid.value > totalAmount) return { error: 'Cash collected cannot exceed the total bill' };
   const balanceDue = Math.round(Math.max(0, totalAmount - paid.value) * 100) / 100;
-  if (subTotal > 9999999999.99 || totalAmount > 9999999999.99) {
+  if (subTotal > 9999999999.99 || gstAmount > 9999999999.99 || totalBeforeExchange > 9999999999.99) {
     return { error: 'Bill total exceeds the supported limit' };
   }
 
@@ -247,26 +367,36 @@ function normalizeBilling(body, currentRateSet = null) {
       gst_amount: gstAmount,
       total_amount: totalAmount,
       paid_amount: paid.value,
-      balance_due: balanceDue
+      balance_due: balanceDue,
+      cash_refund_amount: cashRefundAmount
     }
   };
 }
 
-function mapSelectedProducts(rawProducts, catalogProducts) {
+function mapSelectedProducts(rawProducts, catalogProducts, productNamesById = new Map(), options = {}) {
   if (!Array.isArray(rawProducts) || rawProducts.length < 1 || rawProducts.length > MAX_ITEMS) {
     return { error: `Add between 1 and ${MAX_ITEMS} products` };
   }
   const productIds = rawProducts.map((product, index) => {
     if (!product || typeof product !== 'object' || Array.isArray(product)) return null;
+    if (product.manual_entry === true) return null;
     const id = Number(product.product_id);
     return Number.isSafeInteger(id) && id > 0 ? id : null;
   });
-  const invalidIndex = productIds.findIndex((id) => id == null);
+  const invalidIndex = productIds.findIndex((id, index) => (
+    id == null && rawProducts[index]?.manual_entry !== true
+  ));
   if (invalidIndex !== -1) return { error: `Product ${invalidIndex + 1} must be selected from the catalog` };
 
   const byId = new Map(catalogProducts.map((product) => [Number(product.id), product]));
   const products = [];
   for (const [index, productId] of productIds.entries()) {
+    if (rawProducts[index]?.manual_entry === true) {
+      const manualProduct = normalizeManualProduct(rawProducts[index], index, productNamesById, options);
+      if (manualProduct.error) return manualProduct;
+      products.push(manualProduct);
+      continue;
+    }
     const catalogProduct = byId.get(productId);
     if (!catalogProduct || catalogProduct.status !== 'Active') {
       return { error: `Product ${index + 1} is no longer active in the catalog` };
@@ -298,17 +428,40 @@ function mapSelectedProducts(rawProducts, catalogProducts) {
   return { products };
 }
 
-async function resolveSelectedProducts(rawProducts) {
+async function resolveSelectedProducts(rawProducts, options = {}) {
   if (!Array.isArray(rawProducts) || rawProducts.length < 1 || rawProducts.length > MAX_ITEMS) {
     return { error: `Add between 1 and ${MAX_ITEMS} products` };
   }
   const productIds = rawProducts.map((product) => {
+    if (product?.manual_entry === true) return null;
     const id = Number(product?.product_id);
     return Number.isSafeInteger(id) && id > 0 ? id : null;
   });
-  if (productIds.some((id) => id == null)) return mapSelectedProducts(rawProducts, []);
-  const catalogProducts = await getBillingProductsByIds([...new Set(productIds)]);
-  return mapSelectedProducts(rawProducts, catalogProducts);
+  if (productIds.some((id, index) => id == null && rawProducts[index]?.manual_entry !== true)) {
+    return mapSelectedProducts(rawProducts, []);
+  }
+  const selectedIds = [...new Set(productIds.filter((id) => id != null))];
+  const manualNameIds = [];
+  for (const [index, product] of rawProducts.entries()) {
+    if (product?.manual_entry !== true) continue;
+    if (product.product_name_id == null || product.product_name_id === '') {
+      if (options.requireProductNameId) {
+        return { error: `Product ${index + 1} must select a product name from the bilingual product names list` };
+      }
+      continue;
+    }
+    const id = Number(product.product_name_id);
+    if (!Number.isSafeInteger(id) || id < 1) return { error: `Product ${index + 1} name is invalid` };
+    manualNameIds.push(id);
+  }
+  const uniqueNameIds = [...new Set(manualNameIds)];
+  const [catalogProducts, productNames] = await Promise.all([
+    selectedIds.length ? getBillingProductsByIds(selectedIds) : [],
+    uniqueNameIds.length ? getProductNamesByIds(uniqueNameIds) : []
+  ]);
+  const productNamesById = new Map(productNames.map((productName) => [Number(productName.id), productName]));
+  const mappedProducts = mapSelectedProducts(rawProducts, catalogProducts, productNamesById, options);
+  return mappedProducts.error ? mappedProducts : { ...mappedProducts, productNamesById };
 }
 
 async function getBillings(req, res, next) {
@@ -323,10 +476,13 @@ async function getBillings(req, res, next) {
 
 async function postBilling(req, res, next) {
   try {
-    const { products, error: productsError } = await resolveSelectedProducts(req.body?.products);
+    const { products, productNamesById, error: productsError } = await resolveSelectedProducts(req.body?.products, {
+      requireProductNameId: true,
+      requireActiveProductNames: true
+    });
     if (productsError) return res.status(400).json({ message: productsError });
     const currentRateSet = req.body?.payment_type === 'EXCHANGE_GOLD' ? await getCurrentGoldRates() : null;
-    const { billing, error } = normalizeBilling({ ...req.body, products }, currentRateSet);
+    const { billing, error } = normalizeBilling({ ...req.body, products }, currentRateSet, productNamesById);
     if (error) return res.status(400).json({ message: error });
     return res.status(201).json(await createBilling(billing));
   } catch (error) {
@@ -337,6 +493,34 @@ async function postBilling(req, res, next) {
 function validBillingId(value) {
   const id = Number(value);
   return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+function normalizeBillingFollowUp(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { error: 'Follow-up details are required' };
+  }
+  const date = body.follow_up_date;
+  const parsedDate = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)
+    ? new Date(`${date}T00:00:00.000Z`)
+    : null;
+  if (!parsedDate || Number.isNaN(parsedDate.valueOf()) || parsedDate.toISOString().slice(0, 10) !== date) {
+    return { error: 'Enter a valid follow-up date' };
+  }
+  const time = body.follow_up_time == null || body.follow_up_time === '' ? null : body.follow_up_time;
+  if (time !== null && (typeof time !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time))) {
+    return { error: 'Enter a valid follow-up time' };
+  }
+  const note = body.note == null ? '' : body.note;
+  if (typeof note !== 'string' || note.length > 1000) {
+    return { error: 'Follow-up note must be 1000 characters or fewer' };
+  }
+  return {
+    followUp: {
+      follow_up_date: date,
+      follow_up_time: time,
+      note: note.trim()
+    }
+  };
 }
 
 async function postOrderBill(req, res, next) {
@@ -412,10 +596,10 @@ async function putBilling(req, res, next) {
     if (Number(existing.paid_amount) > 0) {
       return res.status(409).json({ message: 'A bill with recorded payments cannot be edited.' });
     }
-    const { products, error: productsError } = await resolveSelectedProducts(req.body?.products);
+    const { products, productNamesById, error: productsError } = await resolveSelectedProducts(req.body?.products);
     if (productsError) return res.status(400).json({ message: productsError });
     const currentRateSet = req.body?.payment_type === 'EXCHANGE_GOLD' ? await getCurrentGoldRates() : null;
-    const { billing, error } = normalizeBilling({ ...req.body, products }, currentRateSet);
+    const { billing, error } = normalizeBilling({ ...req.body, products }, currentRateSet, productNamesById);
     if (error) return res.status(400).json({ message: error });
     billing.invoice_no = existing.invoice_no;
     const updated = await updateBilling(id, billing);
@@ -488,13 +672,65 @@ async function postBillingPayment(req, res, next) {
   }
 }
 
+async function getBillingFollowUps(req, res, next) {
+  const id = validBillingId(req.params.id);
+  if (!id) return res.status(400).json({ message: 'Invalid bill ID' });
+  try {
+    if (!await getBillingById(id)) return res.status(404).json({ message: 'Bill not found' });
+    return res.json(await listBillingFollowUps(id));
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function postBillingFollowUp(req, res, next) {
+  const id = validBillingId(req.params.id);
+  if (!id) return res.status(400).json({ message: 'Invalid bill ID' });
+  const { followUp, error } = normalizeBillingFollowUp(req.body);
+  if (error) return res.status(400).json({ message: error });
+  try {
+    const bill = await getBillingById(id);
+    if (!bill) return res.status(404).json({ message: 'Bill not found' });
+    if (Number(bill.balance_due) <= 0) {
+      return res.status(409).json({ message: 'A follow-up can only be scheduled for a bill with an amount due' });
+    }
+    return res.status(201).json(await createBillingFollowUp(id, {
+      ...followUp,
+      created_by: req.adminUser.user_id
+    }));
+  } catch (requestError) {
+    return next(requestError);
+  }
+}
+
+async function patchBillingFollowUp(req, res, next) {
+  const id = validBillingId(req.params.id);
+  const followUpId = validBillingId(req.params.followUpId);
+  if (!id || !followUpId) return res.status(400).json({ message: 'Bill or follow-up ID is invalid' });
+  const status = req.body?.status;
+  if (!['Pending', 'Completed', 'Cancelled'].includes(status)) {
+    return res.status(400).json({ message: 'Select a valid follow-up status' });
+  }
+  try {
+    const followUp = await updateBillingFollowUpStatus(id, followUpId, status);
+    if (!followUp) return res.status(404).json({ message: 'Follow-up not found' });
+    return res.json(followUp);
+  } catch (error) {
+    return next(error);
+  }
+}
+
 module.exports = {
   getBillings,
+  getBillingFollowUps,
   mapSelectedProducts,
   normalizeExchangeItems,
   normalizeBilling,
+  normalizeBillingFollowUp,
   postOrderBill,
+  postBillingFollowUp,
   postBillingPayment,
+  patchBillingFollowUp,
   putBilling,
   postBilling,
   removeBilling,

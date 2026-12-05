@@ -128,6 +128,7 @@ async function initializeLoanModule() {
       new_maturity_date DATE NULL,
       payment_amount DECIMAL(14,2) NOT NULL,
       interest_paid DECIMAL(14,2) NOT NULL,
+      interest_discount DECIMAL(14,2) NOT NULL DEFAULT 0,
       late_payment_fee DECIMAL(14,2) NOT NULL DEFAULT 0,
       principal_paid DECIMAL(14,2) NOT NULL,
       principal_before DECIMAL(14,2) NOT NULL,
@@ -136,6 +137,7 @@ async function initializeLoanModule() {
       fund_account_id BIGINT UNSIGNED NULL,
       payment_method VARCHAR(40) NULL,
       reference_number VARCHAR(100) NULL,
+      discount_notes TEXT NULL,
       idempotency_key VARCHAR(150) NULL,
       created_by BIGINT UNSIGNED NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -149,9 +151,11 @@ async function initializeLoanModule() {
   const renewalColumnMigrations = {
     new_maturity_date: 'DATE NULL AFTER previous_maturity_date',
     late_payment_fee: 'DECIMAL(14,2) NOT NULL DEFAULT 0 AFTER interest_paid',
+    interest_discount: 'DECIMAL(14,2) NOT NULL DEFAULT 0 AFTER interest_paid',
     fund_account_id: 'BIGINT UNSIGNED NULL AFTER accrued_interest',
     payment_method: 'VARCHAR(40) NULL AFTER fund_account_id',
     reference_number: 'VARCHAR(100) NULL AFTER payment_method',
+    discount_notes: 'TEXT NULL AFTER reference_number',
     idempotency_key: 'VARCHAR(150) NULL AFTER reference_number'
   };
   for (const [column, definition] of Object.entries(renewalColumnMigrations)) {
@@ -182,6 +186,9 @@ async function initializeLoanModule() {
       released_to VARCHAR(150) NOT NULL,
       confirmed_customer_signature BOOLEAN NOT NULL,
       signed_document_url VARCHAR(255) NOT NULL,
+      outstanding_principal_at_release DECIMAL(14,2) NOT NULL DEFAULT 0,
+      accrued_interest_at_release DECIMAL(14,2) NOT NULL DEFAULT 0,
+      total_due_at_release DECIMAL(14,2) NOT NULL DEFAULT 0,
       notes TEXT NULL,
       released_by BIGINT UNSIGNED NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -190,8 +197,17 @@ async function initializeLoanModule() {
     )
   `);
   const [releaseColumns] = await pool.query('SHOW COLUMNS FROM loan_gold_releases');
-  if (!releaseColumns.some((column) => column.Field === 'signed_document_url')) {
-    await pool.query('ALTER TABLE loan_gold_releases ADD COLUMN signed_document_url VARCHAR(255) NULL AFTER confirmed_customer_signature');
+  const existingReleaseColumns = new Set(releaseColumns.map((column) => column.Field));
+  const releaseColumnMigrations = {
+    signed_document_url: 'VARCHAR(255) NULL AFTER confirmed_customer_signature',
+    outstanding_principal_at_release: 'DECIMAL(14,2) NOT NULL DEFAULT 0 AFTER signed_document_url',
+    accrued_interest_at_release: 'DECIMAL(14,2) NOT NULL DEFAULT 0 AFTER outstanding_principal_at_release',
+    total_due_at_release: 'DECIMAL(14,2) NOT NULL DEFAULT 0 AFTER accrued_interest_at_release'
+  };
+  for (const [column, definition] of Object.entries(releaseColumnMigrations)) {
+    if (!existingReleaseColumns.has(column)) {
+      await pool.query(`ALTER TABLE loan_gold_releases ADD COLUMN \`${column}\` ${definition}`);
+    }
   }
   await pool.query(`
     UPDATE loans l
@@ -254,15 +270,23 @@ async function listGoldReleaseEligible() {
 async function getGoldReleaseDetails(id) {
   const loan = await getLoanById(id);
   if (!loan) return null;
+  const [[dateRow]] = await pool.query(
+    "SELECT DATE_FORMAT(CURRENT_DATE(), '%Y-%m-%d') AS release_date"
+  );
   const [releases] = await pool.execute(
-    `SELECT id, released_at, released_to, confirmed_customer_signature, signed_document_url, notes, released_by
+    `SELECT id, released_at, released_to, confirmed_customer_signature, signed_document_url,
+       outstanding_principal_at_release, accrued_interest_at_release, total_due_at_release, notes, released_by
      FROM loan_gold_releases WHERE loan_id = ?`,
     [id]
   );
-  return { loan, release: releases[0] || null };
+  return {
+    loan,
+    release: releases[0] || null,
+    preview: makeRenewalPreview(loan, dateRow.release_date)
+  };
 }
 
-async function releaseGold(id, releasedTo, notes, signedDocumentUrl, releasedBy) {
+async function releaseGold(id, releasedTo, notes, signedDocumentUrl, releasedBy, releaseWithBalance = false) {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
@@ -276,14 +300,33 @@ async function releaseGold(id, releasedTo, notes, signedDocumentUrl, releasedBy)
       throw error;
     }
     const loan = loans[0];
-    if (loan.release_status === 'Released') {
+    const [existingReleases] = await connection.execute(
+      'SELECT id FROM loan_gold_releases WHERE loan_id = ? FOR UPDATE',
+      [id]
+    );
+    if (loan.release_status === 'Released' || existingReleases.length) {
       const error = new Error('Gold has already been released for this loan');
       error.code = 'GOLD_ALREADY_RELEASED';
       throw error;
     }
-    if (Number(loan.outstanding_principal ?? loan.principal_amount) !== 0) {
+    const [[dateRow]] = await connection.query(
+      "SELECT DATE_FORMAT(CURRENT_DATE(), '%Y-%m-%d') AS release_date, CURRENT_TIMESTAMP() AS released_at"
+    );
+    const releasePreview = makeRenewalPreview(loan, dateRow.release_date);
+    const hasBalance = releasePreview.total_due > 0;
+    if (hasBalance && !releaseWithBalance) {
       const error = new Error('The loan must be fully paid before gold can be released');
       error.code = 'LOAN_BALANCE_REMAINING';
+      throw error;
+    }
+    if (hasBalance && loan.loan_status !== 'Active') {
+      const error = new Error('Only active loans can be released with a balance remaining');
+      error.code = 'LOAN_NOT_ACTIVE';
+      throw error;
+    }
+    if (hasBalance && !String(notes || '').trim()) {
+      const error = new Error('Enter a reason for releasing the gold while a balance remains due');
+      error.code = 'RELEASE_BALANCE_NOTES_REQUIRED';
       throw error;
     }
     const recipient = String(releasedTo || '').trim();
@@ -297,19 +340,26 @@ async function releaseGold(id, releasedTo, notes, signedDocumentUrl, releasedBy)
       error.code = 'SIGNED_RELEASE_DOCUMENT_REQUIRED';
       throw error;
     }
-    const [[timeRow]] = await connection.query(
-      'SELECT CURRENT_TIMESTAMP() AS released_at'
-    );
     await connection.execute(
       `INSERT INTO loan_gold_releases
-        (loan_id, released_at, released_to, confirmed_customer_signature, signed_document_url, notes, released_by)
-       VALUES (?, ?, ?, TRUE, ?, ?, ?)`,
-      [id, timeRow.released_at, recipient, signedDocumentUrl, notes ? String(notes).trim().slice(0, 2000) : null, releasedBy || null]
+        (loan_id, released_at, released_to, confirmed_customer_signature, signed_document_url,
+         outstanding_principal_at_release, accrued_interest_at_release, total_due_at_release, notes, released_by)
+       VALUES (?, ?, ?, TRUE, ?, ?, ?, ?, ?, ?)`,
+      [
+        id, dateRow.released_at, recipient, signedDocumentUrl,
+        releasePreview.current_principal.toFixed(2), releasePreview.accrued_interest.toFixed(2),
+        releasePreview.total_due.toFixed(2), notes ? String(notes).trim().slice(0, 2000) : null,
+        releasedBy || null
+      ]
     );
     await connection.execute(
-      `UPDATE loans SET loan_status = 'Completed', release_status = 'Released',
+      `UPDATE loans SET loan_status = ?, release_status = ?,
         gold_released_at = ?, gold_released_to = ? WHERE id = ?`,
-      [timeRow.released_at, recipient, id]
+      [
+        hasBalance ? 'Active' : 'Completed',
+        hasBalance ? 'Released with Balance' : 'Released',
+        dateRow.released_at, recipient, id
+      ]
     );
     const details = await getGoldReleaseDetailsFrom(connection, id);
     await connection.commit();
@@ -325,12 +375,20 @@ async function releaseGold(id, releasedTo, notes, signedDocumentUrl, releasedBy)
 async function getGoldReleaseDetailsFrom(connection, id) {
   const loan = await getLoanByIdFrom(connection, id);
   if (!loan) return null;
+  const [[dateRow]] = await connection.query(
+    "SELECT DATE_FORMAT(CURRENT_DATE(), '%Y-%m-%d') AS release_date"
+  );
   const [releases] = await connection.execute(
-    `SELECT id, released_at, released_to, confirmed_customer_signature, signed_document_url, notes, released_by
+    `SELECT id, released_at, released_to, confirmed_customer_signature, signed_document_url,
+       outstanding_principal_at_release, accrued_interest_at_release, total_due_at_release, notes, released_by
      FROM loan_gold_releases WHERE loan_id = ?`,
     [id]
   );
-  return { loan, release: releases[0] || null };
+  return {
+    loan,
+    release: releases[0] || null,
+    preview: makeRenewalPreview(loan, dateRow.release_date)
+  };
 }
 
 async function listInterestTypes() {
@@ -626,9 +684,21 @@ function makeRenewalPreview(loan, renewalDate) {
   };
 }
 
-function allocateRenewalPayment(preview, paymentAmount) {
+function allocateRenewalPayment(preview, paymentAmount, interestDiscount = 0) {
   const amount = roundMoney(paymentAmount);
-  const interestPaid = Math.min(amount, preview.accrued_interest);
+  interestDiscount = roundMoney(interestDiscount);
+  const discountableInterest = roundMoney(preview.regular_interest ?? preview.accrued_interest);
+  if (
+    !Number.isFinite(interestDiscount)
+    || interestDiscount < 0
+    || interestDiscount > discountableInterest
+  ) {
+    const error = new Error('Interest discount cannot exceed regular interest accrued');
+    error.code = 'INVALID_INTEREST_DISCOUNT';
+    throw error;
+  }
+  const remainingInterest = roundMoney(preview.accrued_interest - interestDiscount);
+  const interestPaid = Math.min(amount, remainingInterest);
   const principalPaid = Math.min(
     preview.current_principal,
     Math.max(0, roundMoney(amount - interestPaid))
@@ -636,6 +706,7 @@ function allocateRenewalPayment(preview, paymentAmount) {
   return {
     paymentAmount: amount,
     interestPaid,
+    interestDiscount,
     principalPaid,
     principalAfter: roundMoney(preview.current_principal - principalPaid)
   };
@@ -665,7 +736,17 @@ function replayRenewals(loan, existingRenewals, renewalsToReplay) {
     const date = asDateString(event.renewal_date);
     const preview = makeRenewalPreview(state, date);
     const amount = roundMoney(event.payment_amount);
-    if (!(amount > 0) || amount < preview.minimum_payment || amount > preview.total_due) {
+    const interestDiscount = roundMoney(event.interest_discount || 0);
+    const minimumPayment = Math.max(0, roundMoney(preview.minimum_payment - interestDiscount));
+    const totalDue = Math.max(0, roundMoney(preview.total_due - interestDiscount));
+    if (
+      !Number.isFinite(interestDiscount)
+      || interestDiscount < 0
+      || interestDiscount > roundMoney(preview.regular_interest ?? preview.accrued_interest)
+      || !(amount > 0)
+      || amount < minimumPayment
+      || amount > totalDue
+    ) {
       const error = new Error(
         `Recorded payment on ${date} cannot be reconciled after recalculating earlier payments. No changes were made.`
       );
@@ -673,7 +754,7 @@ function replayRenewals(loan, existingRenewals, renewalsToReplay) {
       throw error;
     }
 
-    const allocation = allocateRenewalPayment(preview, amount);
+    const allocation = allocateRenewalPayment(preview, amount, interestDiscount);
     const fullyRepaid = allocation.principalAfter === 0;
     const previousMaturityDate = asDateString(state.maturity_date);
     const newMaturityDate = fullyRepaid ? null : preview.next_maturity_date;
@@ -685,6 +766,7 @@ function replayRenewals(loan, existingRenewals, renewalsToReplay) {
       new_maturity_date: newMaturityDate,
       payment_amount: amount.toFixed(2),
       interest_paid: allocation.interestPaid.toFixed(2),
+      interest_discount: allocation.interestDiscount.toFixed(2),
       late_payment_fee: preview.late_payment_fee.toFixed(2),
       principal_paid: allocation.principalPaid.toFixed(2),
       principal_before: preview.current_principal.toFixed(2),
@@ -834,7 +916,8 @@ async function getLoanRenewal(id, requestedDate = null) {
     }
     const [history] = await connection.execute(
       `SELECT id, renewal_date, period_start_date, previous_maturity_date, new_maturity_date,
-        payment_amount, interest_paid, late_payment_fee, principal_paid, principal_before, principal_after,
+        payment_amount, interest_paid, interest_discount, discount_notes, late_payment_fee,
+        principal_paid, principal_before, principal_after,
         accrued_interest, created_at
        FROM loan_renewals WHERE loan_id = ? ORDER BY renewal_date DESC, id DESC`,
       [id]
@@ -976,8 +1059,25 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
     payment_method: paymentDetails?.payment_method || 'Cash',
     payment_date: paymentDetails?.payment_date || null,
     reference_number: paymentDetails?.reference_number || null,
-    idempotency_key: paymentDetails?.idempotency_key || crypto.randomUUID()
+    idempotency_key: paymentDetails?.idempotency_key || crypto.randomUUID(),
+    interest_discount: roundMoney(paymentDetails?.interest_discount || 0),
+    discount_notes: String(paymentDetails?.discount_notes || '').trim()
   };
+  if (!Number.isFinite(renewalDetails.interest_discount) || renewalDetails.interest_discount < 0) {
+    const error = new Error('Enter a valid interest discount amount');
+    error.code = 'INVALID_INTEREST_DISCOUNT';
+    throw error;
+  }
+  if (renewalDetails.interest_discount > 0 && !renewalDetails.discount_notes) {
+    const error = new Error('Enter a reason for the interest discount');
+    error.code = 'DISCOUNT_NOTES_REQUIRED';
+    throw error;
+  }
+  if (renewalDetails.discount_notes.length > 2000) {
+    const error = new Error('Interest discount reason must be 2000 characters or fewer');
+    error.code = 'INVALID_INTEREST_DISCOUNT';
+    throw error;
+  }
   if (renewalDetails.account_id != null && !Number.isInteger(renewalDetails.account_id)) {
     const error = new Error('Select a valid fund account');
     error.code = 'INVALID_RENEWAL_PAYMENT';
@@ -1038,8 +1138,14 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
     const loanAtPaymentDate = replayRenewals(loan, existingRenewals, renewalsThroughDate).loan;
     const preview = makeRenewalPreview(loanAtPaymentDate, renewalDate);
     const amount = roundMoney(paymentAmount);
-    const minimumPayment = roundMoney(preview.minimum_payment);
-    const totalDue = roundMoney(preview.total_due);
+    const interestDiscount = renewalDetails.interest_discount;
+    if (interestDiscount > roundMoney(preview.regular_interest)) {
+      const error = new Error('Interest discount cannot exceed regular interest accrued');
+      error.code = 'INVALID_INTEREST_DISCOUNT';
+      throw error;
+    }
+    const minimumPayment = Math.max(0, roundMoney(preview.minimum_payment - interestDiscount));
+    const totalDue = Math.max(0, roundMoney(preview.total_due - interestDiscount));
     if (loan.release_status === 'Released') {
       const error = new Error('Gold has already been released and this loan is completed');
       error.code = 'LOAN_NOT_ACTIVE';
@@ -1070,7 +1176,7 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
       error.code = 'RENEWAL_PAYMENT_EXCEEDS_DUE';
       throw error;
     }
-    const allocation = allocateRenewalPayment(preview, amount);
+    const allocation = allocateRenewalPayment(preview, amount, interestDiscount);
     const newRenewal = {
       loan_id: id,
       renewal_date: preview.renewal_date,
@@ -1078,6 +1184,8 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
       previous_maturity_date: asDateString(loanAtPaymentDate.maturity_date),
       payment_amount: amount.toFixed(2),
       interest_paid: allocation.interestPaid.toFixed(2),
+      interest_discount: allocation.interestDiscount.toFixed(2),
+      discount_notes: renewalDetails.discount_notes || null,
       late_payment_fee: preview.late_payment_fee.toFixed(2),
       principal_paid: allocation.principalPaid.toFixed(2),
       principal_before: preview.current_principal.toFixed(2),
@@ -1092,16 +1200,18 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
     const [insertResult] = await connection.execute(
       `INSERT INTO loan_renewals (
         loan_id, renewal_date, period_start_date, previous_maturity_date, new_maturity_date,
-        payment_amount, interest_paid, late_payment_fee, principal_paid, principal_before,
-        principal_after, accrued_interest, fund_account_id, payment_method, reference_number,
+        payment_amount, interest_paid, interest_discount, late_payment_fee, principal_paid, principal_before,
+        principal_after, accrued_interest, fund_account_id, payment_method, reference_number, discount_notes,
         idempotency_key, created_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? )`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? )`,
       [
         id, preview.renewal_date, preview.period_start_date, newRenewal.previous_maturity_date, null,
-        newRenewal.payment_amount, newRenewal.interest_paid, newRenewal.late_payment_fee, newRenewal.principal_paid,
+        newRenewal.payment_amount, newRenewal.interest_paid, newRenewal.interest_discount,
+        newRenewal.late_payment_fee, newRenewal.principal_paid,
         newRenewal.principal_before, newRenewal.principal_after,
         newRenewal.accrued_interest, renewalDetails.account_id, renewalDetails.payment_method,
-        renewalDetails.reference_number || null, renewalDetails.idempotency_key, adminUserId || null
+        renewalDetails.reference_number || null, newRenewal.discount_notes,
+        renewalDetails.idempotency_key, adminUserId || null
       ]
     );
     newRenewal.id = insertResult.insertId;
@@ -1112,11 +1222,14 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
       const recalculated = replayedById.get(Number(oldRenewal.id));
       const changed = [
         'period_start_date', 'previous_maturity_date', 'new_maturity_date',
-        'payment_amount', 'interest_paid', 'late_payment_fee', 'principal_paid',
+        'payment_amount', 'interest_paid', 'interest_discount', 'discount_notes',
+        'late_payment_fee', 'principal_paid',
         'principal_before', 'principal_after', 'accrued_interest'
       ].some((field) => (
         dateFields.has(field)
           ? asDateString(oldRenewal[field]) !== asDateString(recalculated[field])
+          : field === 'discount_notes'
+            ? String(oldRenewal[field] || '') !== String(recalculated[field] || '')
           : Number(oldRenewal[field]) !== Number(recalculated[field])
       ));
       const fundEntriesChanged = ['interest_paid', 'principal_paid'].some(
@@ -1125,11 +1238,13 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
       if (changed) {
         await connection.execute(
           `UPDATE loan_renewals SET period_start_date = ?, previous_maturity_date = ?, new_maturity_date = ?,
-            payment_amount = ?, interest_paid = ?, late_payment_fee = ?, principal_paid = ?,
+            payment_amount = ?, interest_paid = ?, interest_discount = ?, discount_notes = ?,
+            late_payment_fee = ?, principal_paid = ?,
             principal_before = ?, principal_after = ?, accrued_interest = ? WHERE id = ?`,
           [
             recalculated.period_start_date, recalculated.previous_maturity_date, recalculated.new_maturity_date,
-            recalculated.payment_amount, recalculated.interest_paid, recalculated.late_payment_fee,
+            recalculated.payment_amount, recalculated.interest_paid, recalculated.interest_discount,
+            recalculated.discount_notes, recalculated.late_payment_fee,
             recalculated.principal_paid, recalculated.principal_before, recalculated.principal_after,
             recalculated.accrued_interest, oldRenewal.id
           ]
@@ -1142,6 +1257,10 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
     const newRecalculated = replayedById.get(Number(newRenewal.id));
     await syncRenewalFundTransactions(connection, loan, newRecalculated);
     const finalLoan = replay.loan;
+    if (loan.release_status === 'Released with Balance') {
+      finalLoan.release_status = Number(finalLoan.outstanding_principal) === 0 ? 'Released' : 'Released with Balance';
+      finalLoan.loan_status = Number(finalLoan.outstanding_principal) === 0 ? 'Completed' : 'Active';
+    }
     const remainingPrincipal = Number(finalLoan.outstanding_principal);
     const calculatedInterest = calculateEstimatedInterest({
       ...loan,
@@ -1166,7 +1285,8 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
     const updatedLoan = await getLoanByIdFrom(connection, id);
     const [history] = await connection.execute(
       `SELECT id, renewal_date, period_start_date, previous_maturity_date, new_maturity_date,
-        payment_amount, interest_paid, late_payment_fee, principal_paid, principal_before, principal_after,
+        payment_amount, interest_paid, interest_discount, discount_notes, late_payment_fee,
+        principal_paid, principal_before, principal_after,
         accrued_interest, created_at
        FROM loan_renewals WHERE loan_id = ? ORDER BY renewal_date DESC, id DESC`,
       [id]
@@ -1176,6 +1296,7 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
       renewal_id: newRenewal.id,
       payment_amount: amount,
       interest_paid: Number(newRecalculated.interest_paid),
+      interest_discount: Number(newRecalculated.interest_discount),
       principal_paid: Number(newRecalculated.principal_paid),
       principal_after: Number(newRecalculated.principal_after),
       renewal_date: preview.renewal_date,
@@ -1197,7 +1318,8 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
 async function getLoanRenewalHistory(id) {
   const [rows] = await pool.execute(
     `SELECT id, renewal_date, period_start_date, previous_maturity_date, new_maturity_date,
-      payment_amount, interest_paid, late_payment_fee, principal_paid, principal_before, principal_after,
+      payment_amount, interest_paid, interest_discount, discount_notes, late_payment_fee,
+      principal_paid, principal_before, principal_after,
       accrued_interest, created_at
      FROM loan_renewals WHERE loan_id = ? ORDER BY renewal_date DESC, id DESC`,
     [id]

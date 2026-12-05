@@ -8,6 +8,7 @@ const {
   isLoanReviewDue,
   makeRenewalPreview,
   replayRenewals,
+  releaseGold,
   renewLoan
 } = require('../src/modules/loanModule');
 
@@ -110,9 +111,33 @@ test('allocates payment to accrued interest first and reduces principal with the
   assert.deepEqual(allocation, {
     paymentAmount: 41000,
     interestPaid: 11000,
+    interestDiscount: 0,
     principalPaid: 30000,
     principalAfter: 20000
   });
+});
+
+test('discounts regular interest only and keeps late-payment fees payable', () => {
+  const preview = {
+    current_principal: 50000,
+    regular_interest: 11000,
+    late_payment_fee: 1500,
+    accrued_interest: 12500,
+    minimum_payment: 12500,
+    total_due: 62500
+  };
+
+  assert.deepEqual(allocateRenewalPayment(preview, 7500, 5000), {
+    paymentAmount: 7500,
+    interestPaid: 7500,
+    interestDiscount: 5000,
+    principalPaid: 0,
+    principalAfter: 50000
+  });
+  assert.throws(
+    () => allocateRenewalPayment(preview, 1500, 11001),
+    { code: 'INVALID_INTEREST_DISCOUNT' }
+  );
 });
 
 test('allows renewal at the interest-and-fee minimum and fully settles at total due', () => {
@@ -126,12 +151,14 @@ test('allows renewal at the interest-and-fee minimum and fully settles at total 
   assert.deepEqual(allocateRenewalPayment(preview, preview.minimum_payment), {
     paymentAmount: 32095,
     interestPaid: 32095,
+    interestDiscount: 0,
     principalPaid: 0,
     principalAfter: 134100
   });
   assert.deepEqual(allocateRenewalPayment(preview, preview.total_due), {
     paymentAmount: 166195,
     interestPaid: 32095,
+    interestDiscount: 0,
     principalPaid: 134100,
     principalAfter: 0
   });
@@ -156,6 +183,7 @@ test('rounds a legacy fractional balance so the displayed whole-rupee payoff is 
   assert.deepEqual(allocateRenewalPayment(preview, 66), {
     paymentAmount: 66,
     interestPaid: 0,
+    interestDiscount: 0,
     principalPaid: 66,
     principalAfter: 0
   });
@@ -182,6 +210,7 @@ test('accepts and fully settles the displayed rounded total when the stored due 
   assert.deepEqual(allocateRenewalPayment(preview, 162928), {
     paymentAmount: 162928,
     interestPaid: 27228,
+    interestDiscount: 0,
     principalPaid: 135700,
     principalAfter: 0
   });
@@ -208,9 +237,37 @@ test('allows accrued interest to be paid when a legacy sub-rupee principal round
   assert.deepEqual(allocateRenewalPayment(preview, 10), {
     paymentAmount: 10,
     interestPaid: 10,
+    interestDiscount: 0,
     principalPaid: 0,
     principalAfter: 0
   });
+});
+
+test('replays an interest discount without changing the principal balance', () => {
+  const loan = {
+    principal_amount: '1000.00',
+    outstanding_principal: '1000.00',
+    interest_calculation_start_date: '2026-01-01',
+    maturity_date: '2026-12-01',
+    interest_type: 'simple',
+    interest_rate: '10.0000',
+    interest_frequency: 'monthly',
+    grace_period_days: 0,
+    interest_free_days: 0,
+    loan_date: '2026-01-01'
+  };
+  const renewal = {
+    renewal_date: '2026-02-01',
+    payment_amount: '50.00',
+    interest_discount: '50.00',
+    discount_notes: 'Approved interest discount'
+  };
+  const replay = replayRenewals(loan, [], [renewal]);
+
+  assert.equal(replay.renewals[0].interest_discount, '50.00');
+  assert.equal(replay.renewals[0].interest_paid, '50.00');
+  assert.equal(replay.renewals[0].principal_after, '1000.00');
+  assert.equal(replay.loan.outstanding_principal, '1000.00');
 });
 
 test('does not charge minimum interest for a period with no elapsed time', () => {
@@ -320,6 +377,88 @@ test('rejects a historical replay that would make a later recorded payment excee
   );
 });
 
+test('records release with balance and keeps the loan active', async () => {
+  const loan = {
+    id: 21,
+    customer_id: 1,
+    principal_amount: '50000.00',
+    outstanding_principal: '50000.00',
+    interest_calculation_start_date: '2026-01-01',
+    maturity_date: '2026-12-01',
+    interest_type: 'simple',
+    interest_rate: '2.0000',
+    interest_frequency: 'monthly',
+    grace_period_days: 0,
+    interest_free_days: 0,
+    loan_status: 'Active',
+    release_status: 'Not Ready'
+  };
+  let releaseInsert;
+  let loanUpdate;
+  const connection = {
+    async beginTransaction() {},
+    async commit() {},
+    async rollback() {},
+    release() {},
+    async query(sql) {
+      if (sql.includes('AS release_date, CURRENT_TIMESTAMP()')) {
+        return [[{ release_date: '2026-12-04', released_at: '2026-12-04 12:00:00' }], []];
+      }
+      if (sql.includes('AS release_date')) return [[{ release_date: '2026-12-04' }], []];
+      throw new Error(`Unexpected release query: ${sql}`);
+    },
+    async execute(sql, params) {
+      if (sql.includes('SELECT * FROM loans WHERE id = ? FOR UPDATE')) return [[loan], []];
+      if (sql.includes('SELECT id FROM loan_gold_releases')) return [[], []];
+      if (sql.includes('INSERT INTO loan_gold_releases')) {
+        releaseInsert = { sql, params };
+        return [{ insertId: 51 }, []];
+      }
+      if (sql.includes('UPDATE loans SET loan_status')) {
+        loanUpdate = { sql, params };
+        [loan.loan_status, loan.release_status, loan.gold_released_at, loan.gold_released_to] = params;
+        return [{ affectedRows: 1 }, []];
+      }
+      if (sql.includes('FROM loans l JOIN loan_customers c')) return [[loan], []];
+      if (sql.includes('FROM loan_gold_releases WHERE loan_id')) {
+        return [[{
+          id: 51,
+          outstanding_principal_at_release: releaseInsert.params[4],
+          accrued_interest_at_release: releaseInsert.params[5],
+          total_due_at_release: releaseInsert.params[6]
+        }], []];
+      }
+      throw new Error(`Unexpected release query: ${sql}`);
+    }
+  };
+  const originalGetConnection = pool.getConnection;
+  pool.getConnection = async () => connection;
+
+  try {
+    const result = await releaseGold(
+      21,
+      'Test Customer',
+      'Customer requested release with an approved balance',
+      '/uploads/release.pdf',
+      1,
+      true
+    );
+
+    assert.ok(releaseInsert);
+    assert.equal((releaseInsert.sql.match(/\?/g) || []).length, releaseInsert.params.length);
+    assert.equal(releaseInsert.params.length, 9);
+    assert.ok(loanUpdate);
+    assert.equal((loanUpdate.sql.match(/\?/g) || []).length, loanUpdate.params.length);
+    assert.equal(result.preview.current_principal, 50000);
+    assert.equal(result.loan.loan_status, 'Active');
+    assert.equal(result.loan.release_status, 'Released with Balance');
+    assert.equal(result.release.outstanding_principal_at_release, '50000.00');
+    assert.equal(result.release.total_due_at_release, result.preview.total_due.toFixed(2));
+  } finally {
+    pool.getConnection = originalGetConnection;
+  }
+});
+
 test('returns a validation response when renewal payment account details are missing', async () => {
   const response = {
     statusCode: 200,
@@ -342,6 +481,35 @@ test('returns a validation response when renewal payment account details are mis
 
   assert.equal(response.statusCode, 400);
   assert.equal(response.body.message, 'Select a valid fund account and payment method');
+});
+
+test('requires a reason when an interest discount is submitted', async () => {
+  const response = {
+    statusCode: 200,
+    body: null,
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    }
+  };
+
+  await postLoanRenewal({
+    params: { id: '5' },
+    body: {
+      payment_amount: '100',
+      interest_discount: '10',
+      account_id: '1',
+      payment_method: 'Cash'
+    },
+    adminUser: { user_id: 1 }
+  }, response, () => assert.fail('Unexpected error handler call'));
+
+  assert.equal(response.statusCode, 400);
+  assert.equal(response.body.message, 'Enter a reason for the interest discount');
 });
 
 test('rejects invalid payment dates when loading a renewal preview', async () => {
@@ -414,8 +582,9 @@ test('records a renewal and updates the loan using the final replayed balance', 
     grace_period_days: 0,
     interest_free_days: 0,
     loan_status: 'Active',
-    release_status: 'Not Ready'
+    release_status: 'Released with Balance'
   };
+  loan.loan_status = 'Active';
   const preview = makeRenewalPreview(loan, renewalDate);
   let loanUpdate;
   const connection = {
@@ -469,12 +638,13 @@ test('records a renewal and updates the loan using the final replayed balance', 
       '0.00',
       renewalDate,
       '2026-12-01',
-      'Active',
-      'Pending Release',
+      'Completed',
+      'Released',
       20
     ]);
     assert.equal(result.loan.outstanding_principal, '0.00');
-    assert.equal(result.loan.release_status, 'Pending Release');
+    assert.equal(result.loan.loan_status, 'Completed');
+    assert.equal(result.loan.release_status, 'Released');
   } finally {
     pool.getConnection = originalGetConnection;
   }

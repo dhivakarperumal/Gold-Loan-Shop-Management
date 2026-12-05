@@ -19,7 +19,7 @@ test('billing startup adds the missing take-order link column and index', async 
     queries.push(query);
     if (query.startsWith('SHOW COLUMNS FROM billings LIKE')) {
       const [, column] = query.match(/LIKE '([^']+)'/);
-      return [column === 'tack_order_id' ? [] : [{ Field: column }]];
+      return [['tack_order_id', 'cash_refund_amount'].includes(column) ? [] : [{ Field: column }]];
     }
     if (query.startsWith('SHOW INDEX FROM billings')) return [[]];
     return [[]];
@@ -35,6 +35,7 @@ test('billing startup adds the missing take-order link column and index', async 
   try {
     await initializeBillingModule();
     assert.ok(queries.some((query) => query.includes('tack_order_id BIGINT UNSIGNED NULL')));
+    assert.ok(queries.some((query) => query.includes('cash_refund_amount DECIMAL(12,2)')));
     assert.ok(queries.some((query) => query.includes('CREATE INDEX idx_billings_tack_order_id')));
   } finally {
     pool.query = originalQuery;
@@ -52,7 +53,7 @@ test('new bills are saved as fully collected without creating payment entries', 
       return [{ insertId: 42 }];
     }
     if (query.includes('FROM billings b') && query.includes('WHERE b.id = ?')) {
-      return [[{ id: 42, user_id: insertedValues[13], payment_method: 'UPI', total_amount: 250, paid_amount: 250, balance_due: 0 }]];
+      return [[{ id: 42, user_id: insertedValues[14], payment_method: 'UPI', total_amount: 250, paid_amount: 250, balance_due: 0, cash_refund_amount: insertedValues[13] }]];
     }
     throw new Error(`Unexpected billing query: ${query}`);
   };
@@ -76,11 +77,13 @@ test('new bills are saved as fully collected without creating payment entries', 
     assert.equal(insertedValues[10], 250);
     assert.equal(insertedValues[11], 250);
     assert.equal(insertedValues[12], 0);
-    assert.equal(insertedValues[13], 17);
+    assert.equal(insertedValues[13], 0);
+    assert.equal(insertedValues[14], 17);
     assert.equal(bill.user_id, 17);
     assert.equal(bill.payment_method, 'UPI');
     assert.equal(bill.paid_amount, 250);
     assert.equal(bill.balance_due, 0);
+    assert.equal(bill.cash_refund_amount, 0);
   } finally {
     pool.execute = originalExecute;
   }
@@ -112,10 +115,12 @@ test('bill edits persist the selected payment method', async () => {
       sub_total: 250,
       discount_amount: 0,
       gst_amount: 0,
-      total_amount: 250
+      total_amount: 250,
+      cash_refund_amount: 100
     });
     assert.equal(updateValues[4], 'Card');
     assert.equal(updateValues[5], 'inclusive');
+    assert.equal(updateValues[12], 100);
     assert.equal(bill.payment_method, 'Card');
   } finally {
     pool.execute = originalExecute;

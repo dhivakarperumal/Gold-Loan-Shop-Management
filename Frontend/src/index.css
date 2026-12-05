@@ -191,7 +191,7 @@ textarea {
   outline-offset: 2px;
 }
 
-.payment-amount-input:focus-visible {
+input.border-0:focus-visible {
   outline: none;
 }
 

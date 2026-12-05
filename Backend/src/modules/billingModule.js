@@ -21,6 +21,7 @@ async function initializeBillingModule() {
       discount_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
       gst_amount DECIMAL(12,2) NOT NULL,
       total_amount DECIMAL(12,2) NOT NULL,
+      cash_refund_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
       tack_order_id BIGINT UNSIGNED NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       INDEX idx_billings_tack_order_id (tack_order_id)
@@ -53,6 +54,10 @@ async function initializeBillingModule() {
   if (balanceColumns.length === 0) {
     await pool.query('ALTER TABLE billings ADD COLUMN balance_due DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER paid_amount');
     await pool.query('UPDATE billings SET balance_due = total_amount');
+  }
+  const [cashRefundColumns] = await pool.query("SHOW COLUMNS FROM billings LIKE 'cash_refund_amount'");
+  if (cashRefundColumns.length === 0) {
+    await pool.query('ALTER TABLE billings ADD COLUMN cash_refund_amount DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER balance_due');
   }
   const [tackOrderIdColumns] = await pool.query("SHOW COLUMNS FROM billings LIKE 'tack_order_id'");
   if (tackOrderIdColumns.length === 0) {
@@ -89,6 +94,22 @@ async function initializeBillingModule() {
         REFERENCES fund_accounts(id) ON DELETE RESTRICT,
       UNIQUE KEY uq_billing_payment_idempotency (idempotency_key),
       INDEX idx_billing_payments_bill (billing_id, payment_date, id)
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS billing_follow_ups (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      billing_id BIGINT UNSIGNED NOT NULL,
+      follow_up_date DATE NOT NULL,
+      follow_up_time TIME NULL,
+      note VARCHAR(1000) NULL,
+      status ENUM('Pending', 'Completed', 'Cancelled') NOT NULL DEFAULT 'Pending',
+      created_by BIGINT UNSIGNED NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      CONSTRAINT fk_billing_follow_ups_bill FOREIGN KEY (billing_id)
+        REFERENCES billings(id) ON DELETE CASCADE,
+      INDEX idx_billing_follow_ups_bill_date (billing_id, status, follow_up_date)
     )
   `);
   await pool.query(`
@@ -178,7 +199,8 @@ function normalizeBillingAmounts(row) {
     ...row,
     total_amount: totalAmount,
     paid_amount: paidAmount,
-    balance_due: balanceDue
+    balance_due: balanceDue,
+    cash_refund_amount: Math.max(0, Math.round((Number(row.cash_refund_amount) || 0) * 100) / 100)
   };
 }
 
@@ -190,7 +212,7 @@ async function listBillings(dateRange = {}) {
   const [rows] = await pool.execute(`
     SELECT b.id, b.user_id, b.invoice_no, b.customers, b.products, b.exchanges, b.payment_type,
       b.payment_method, b.tax_mode, b.sub_total, b.discount_amount, b.gst_amount,
-      b.total_amount, b.paid_amount, b.balance_due, b.created_at, b.tack_order_id,
+      b.total_amount, b.paid_amount, b.balance_due, b.cash_refund_amount, b.created_at, b.tack_order_id,
       t.order_no AS tack_order_no
     FROM billings b
     LEFT JOIN tack_orders t ON t.id = b.tack_order_id
@@ -204,7 +226,7 @@ async function getBillingById(id) {
   const [rows] = await pool.execute(
     `SELECT b.id, b.user_id, b.invoice_no, b.customers, b.products, b.exchanges, b.payment_type,
       b.payment_method, b.tax_mode, b.sub_total, b.discount_amount, b.gst_amount,
-      b.total_amount, b.paid_amount, b.balance_due, b.created_at, b.tack_order_id,
+      b.total_amount, b.paid_amount, b.balance_due, b.cash_refund_amount, b.created_at, b.tack_order_id,
       t.order_no AS tack_order_no
      FROM billings b
      LEFT JOIN tack_orders t ON t.id = b.tack_order_id
@@ -212,6 +234,45 @@ async function getBillingById(id) {
     [id]
   );
   return rows[0] ? normalizeBillingAmounts(rows[0]) : null;
+}
+
+async function listBillingFollowUps(billingId) {
+  const [rows] = await pool.execute(
+    `SELECT id, billing_id, follow_up_date, follow_up_time, note, status, created_at, updated_at
+     FROM billing_follow_ups
+     WHERE billing_id = ?
+     ORDER BY CASE status WHEN 'Pending' THEN 0 ELSE 1 END, follow_up_date ASC, id DESC`,
+    [billingId]
+  );
+  return rows;
+}
+
+async function createBillingFollowUp(billingId, followUp) {
+  const [result] = await pool.execute(
+    `INSERT INTO billing_follow_ups
+      (billing_id, follow_up_date, follow_up_time, note, created_by)
+     VALUES (?, ?, ?, ?, ?)`,
+    [billingId, followUp.follow_up_date, followUp.follow_up_time, followUp.note, followUp.created_by]
+  );
+  const [rows] = await pool.execute(
+    `SELECT id, billing_id, follow_up_date, follow_up_time, note, status, created_at, updated_at
+     FROM billing_follow_ups WHERE id = ?`,
+    [result.insertId]
+  );
+  return rows[0];
+}
+
+async function updateBillingFollowUpStatus(billingId, followUpId, status) {
+  await pool.execute(
+    'UPDATE billing_follow_ups SET status = ? WHERE billing_id = ? AND id = ?',
+    [status, billingId, followUpId]
+  );
+  const [rows] = await pool.execute(
+    `SELECT id, billing_id, follow_up_date, follow_up_time, note, status, created_at, updated_at
+     FROM billing_follow_ups WHERE billing_id = ? AND id = ?`,
+    [billingId, followUpId]
+  );
+  return rows[0] || null;
 }
 
 async function findBillingUserId(connection, customers) {
@@ -244,8 +305,8 @@ async function createBilling(billing) {
   const userId = await findBillingUserId(pool, billing.customers);
   const [result] = await pool.execute(
     `INSERT INTO billings
-      (invoice_no, customers, products, exchanges, payment_type, payment_method, tax_mode, sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due, user_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (invoice_no, customers, products, exchanges, payment_type, payment_method, tax_mode, sub_total, discount_amount, gst_amount, total_amount, paid_amount, balance_due, cash_refund_amount, user_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       billing.invoice_no,
       JSON.stringify(billing.customers),
@@ -260,6 +321,7 @@ async function createBilling(billing) {
       billing.total_amount,
       billing.paid_amount == null ? billing.total_amount : billing.paid_amount,
       billing.balance_due == null ? 0 : billing.balance_due,
+      billing.cash_refund_amount || 0,
       userId
     ]
   );
@@ -485,7 +547,7 @@ async function updateBilling(id, billing) {
     `UPDATE billings
      SET customers = ?, products = ?, exchanges = ?, payment_type = ?, payment_method = ?,
        tax_mode = ?, sub_total = ?, discount_amount = ?, gst_amount = ?, total_amount = ?,
-         paid_amount = ?, balance_due = ?, user_id = ?
+         paid_amount = ?, balance_due = ?, cash_refund_amount = ?, user_id = ?
      WHERE id = ?`,
     [
       JSON.stringify(billing.customers),
@@ -500,6 +562,7 @@ async function updateBilling(id, billing) {
       billing.total_amount,
       billing.paid_amount,
       billing.balance_due,
+      billing.cash_refund_amount || 0,
       userId,
       id
     ]
@@ -628,10 +691,13 @@ module.exports = {
   deleteBilling,
   getBillingById,
   getBillingProductsByIds,
+  createBillingFollowUp,
   initializeBillingModule,
+  listBillingFollowUps,
   listBillings,
   markExistingBillsCollectedOnce,
   repairTakeOrderAdvanceBalancesOnce,
   recordBillingPayment,
+  updateBillingFollowUpStatus,
   updateBilling
 };

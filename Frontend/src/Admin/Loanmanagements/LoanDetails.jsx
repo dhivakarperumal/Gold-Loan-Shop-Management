@@ -71,6 +71,8 @@ export default function LoanDetails() {
     && Number(loan.outstanding_principal ?? loan.principal_amount) === 0;
   const displayLoanStatus = loan.release_status === "Released"
     ? "Completed · Gold Released"
+    : loan.release_status === "Released with Balance"
+      ? "Active · Gold Released · Balance Due"
     : isAwaitingGoldRelease
       ? "Paid · Awaiting Gold Release"
       : loan.loan_status;
@@ -208,7 +210,9 @@ export default function LoanDetails() {
         {loan.notes && <div className="mt-3"><Detail label="Notes" value={loan.notes} /></div>}
         {isAwaitingGoldRelease
           ? <Link to={`/admin/loans/completeloan/${loan.id}`} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900 hover:bg-amber-100"><FiCalendar /> Complete loan and release gold</Link>
-          : loan.release_status !== "Released" && <Link to={`/admin/loans/loanreniwel/${loan.id}`} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800 hover:bg-emerald-100"><FiCalendar /> Review payment and renew loan</Link>}
+          : loan.release_status === "Released with Balance"
+            ? <Link to={`/admin/loans/completeloan/${loan.id}`} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900 hover:bg-amber-100"><FiCalendar /> View gold release and collect balance</Link>
+            : loan.release_status !== "Released" && <Link to={`/admin/loans/loanreniwel/${loan.id}`} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800 hover:bg-emerald-100"><FiCalendar /> Review payment and renew loan</Link>}
       </section>
       )}
       </div>

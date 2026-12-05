@@ -76,6 +76,7 @@ const pageTitles = {
   "/admin/loans/goldrelease": "Gold Release",
   "/admin/loans/completeloan": "Complete Loan",
   "/admin/products/category": "Categories",
+  "/admin/products/names": "Product Names",
   "/admin/orders/billing": "Billing",
   "/admin/orders/shop-create": "Create Billing",
  

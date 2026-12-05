@@ -5,6 +5,7 @@ const path = require('node:path');
 const { initializeDatabase } = require('./src/config/db');
 const { initializeAuthModule } = require('./src/modules/authModule');
 const { initializeCategoryModule } = require('./src/modules/categoryModule');
+const { initializeProductNameModule } = require('./src/modules/productNameModule');
 const { initializeMetalModule } = require('./src/modules/metalModule');
 const { initializeProductModule } = require('./src/modules/productModule');
 const { initializeLoanCustomerModule } = require('./src/modules/loanCustomerModule');
@@ -87,6 +88,7 @@ async function startServer() {
   await initializeFundModule();
   await initializeEnquiryModule();
   await initializeCategoryModule();
+  await initializeProductNameModule();
   await initializeMetalModule();
   await initializeProductModule();
   await initializeLoanCustomerModule();

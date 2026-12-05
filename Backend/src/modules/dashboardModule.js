@@ -90,6 +90,36 @@ async function getDashboardData(range = 'month', dateRange = null) {
       WHERE status = 'Active'
       ORDER BY metal_type ASC, purity DESC
     `);
+    const [[todayCollectionRows]] = await pool.query(`
+      SELECT
+        COALESCE((
+          SELECT SUM(payment_amount)
+          FROM loan_renewals
+          WHERE renewal_date = CURDATE()
+        ), 0) AS loan_collection,
+        COALESCE((
+          SELECT SUM(
+            b.paid_amount - COALESCE(bp.payment_total, 0) + COALESCE(bp.refund_total, 0)
+              - COALESCE(t.advance_amount, 0) - COALESCE(b.cash_refund_amount, 0)
+          )
+          FROM billings b
+          LEFT JOIN tack_orders t ON t.id = b.tack_order_id
+          LEFT JOIN (
+            SELECT billing_id,
+              SUM(CASE WHEN payment_kind = 'PAYMENT' THEN amount ELSE 0 END) AS payment_total,
+              SUM(CASE WHEN payment_kind = 'REFUND' THEN amount ELSE 0 END) AS refund_total
+            FROM billing_payments
+            GROUP BY billing_id
+          ) bp ON bp.billing_id = b.id
+          WHERE b.created_at >= CURDATE()
+            AND b.created_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY)
+        ), 0) + COALESCE((
+          SELECT SUM(CASE WHEN payment_kind = 'REFUND' THEN -amount ELSE amount END)
+          FROM billing_payments
+          WHERE payment_date >= CURDATE()
+            AND payment_date < DATE_ADD(CURDATE(), INTERVAL 1 DAY)
+        ), 0) AS billing_collection
+    `);
 
     // Build dashboard metrics exclusively from current database values.
     const realLoansCount = Number(loanCounts.total_loans) || 0;
@@ -97,6 +127,9 @@ async function getDashboardData(range = 'month', dateRange = null) {
     const totalProducts = Number(productCounts.total_products) || 0;
     const lowStockProducts = Number(productCounts.low_stock_products) || 0;
     const totalCategories = Number(total_categories) || 0;
+    const todayLoanCollection = Number(todayCollectionRows.loan_collection) || 0;
+    const todayBillingCollection = Number(todayCollectionRows.billing_collection) || 0;
+    const todayCollection = todayLoanCollection + todayBillingCollection;
 
     // Status distribution
     const statusMap = {
@@ -258,8 +291,10 @@ async function getDashboardData(range = 'month', dateRange = null) {
         {
           id: "today_collection",
           label: "Today's Collection",
-          value: "—",
-          trend: "No loan payment data",
+          value: `₹ ${todayCollection.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`,
+          trend: "Billing + loan collections",
+          billing_collection: todayBillingCollection,
+          loan_collection: todayLoanCollection,
           trendUp: true,
           icon: "rupee",
           color: "emerald"
