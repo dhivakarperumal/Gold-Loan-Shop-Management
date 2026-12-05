@@ -1068,11 +1068,6 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
     error.code = 'INVALID_INTEREST_DISCOUNT';
     throw error;
   }
-  if (renewalDetails.interest_discount > 0 && !renewalDetails.discount_notes) {
-    const error = new Error('Enter a reason for the interest discount');
-    error.code = 'DISCOUNT_NOTES_REQUIRED';
-    throw error;
-  }
   if (renewalDetails.discount_notes.length > 2000) {
     const error = new Error('Interest discount reason must be 2000 characters or fewer');
     error.code = 'INVALID_INTEREST_DISCOUNT';

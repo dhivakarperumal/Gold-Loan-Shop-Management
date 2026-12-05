@@ -336,9 +336,6 @@ async function postLoanRenewal(req, res, next) {
   if (discountNotes.length > 2000) {
     return res.status(400).json({ message: 'Interest discount reason must be 2000 characters or fewer' });
   }
-  if (interestDiscount > 0 && !discountNotes) {
-    return res.status(400).json({ message: 'Enter a reason for the interest discount' });
-  }
   const paymentDate = req.body?.payment_date == null ? null : String(req.body.payment_date).trim();
   if (paymentDate && !validDate(paymentDate)) {
     return res.status(400).json({ message: 'Payment date must be a valid date' });
@@ -382,7 +379,6 @@ async function postLoanRenewal(req, res, next) {
       'INVALID_RENEWAL_PAYMENT',
       'INVALID_RENEWAL_DATE',
       'INVALID_INTEREST_DISCOUNT',
-      'DISCOUNT_NOTES_REQUIRED',
       'RENEWAL_PAYMENT_BELOW_INTEREST',
       'RENEWAL_PAYMENT_EXCEEDS_DUE'
     ].includes(error.code)) {

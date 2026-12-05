@@ -182,7 +182,6 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
     && Number.isFinite(amount)
     && amountInRupees > 0
     && discountIsValid
-    && (discountAmount === 0 || discountNotes.trim())
     && amountInRupees >= minimumPaymentInRupees
     && amountInRupees <= totalDueInRupees
   );
@@ -214,7 +213,7 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
         ? updatedData.loan?.release_status === "Released"
           ? "Loan balance fully settled. Gold was already released."
           : "Loan paid in full. Complete and record the gold release."
-        : `Payment recorded. Loan renewed through ${dateText(updatedData.loan.maturity_date)}.`);
+        : `Payment recorded. ${money(updatedData.loan?.outstanding_principal ?? updatedData.preview?.current_principal)} principal remains due. You can now release the gold and keep the balance open.`);
     } catch (error) {
       console.error("Failed to record loan payment:", error);
       toast.error(error.response?.data?.message || "Could not record this payment.");
@@ -301,8 +300,8 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
                         <input type="number" inputMode="decimal" min="0" max={preview.regular_interest} step="1" value={interestDiscount} onChange={(event) => { setInterestDiscount(event.target.value); setPaymentRecorded(false); }} onBlur={(event) => setInterestDiscount(wholeRupeeInput(event.currentTarget.value))} disabled={saving || previewLoading} placeholder="Enter approved interest discount" className="w-full border-0 bg-transparent text-sm font-bold text-slate-800 outline-none" />
                       </span>
                     </label>
-                    {discountAmount > 0 && <label className="block text-xs font-bold text-slate-700">Discount reason
-                      <textarea required={discountAmount > 0} maxLength={2000} rows={2} value={discountNotes} onChange={(event) => { setDiscountNotes(event.target.value); setPaymentRecorded(false); }} disabled={saving || previewLoading} placeholder="Record the reason for this interest discount" className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-700 outline-none focus:border-[#008577]" />
+                    {discountAmount > 0 && <label className="block text-xs font-bold text-slate-700">Discount reason <span className="font-normal text-slate-400">(optional)</span>
+                      <textarea maxLength={2000} rows={2} value={discountNotes} onChange={(event) => { setDiscountNotes(event.target.value); setPaymentRecorded(false); }} disabled={saving || previewLoading} placeholder="Add a reason for this discount (optional)" className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-700 outline-none focus:border-[#008577]" />
                     </label>}
                     <label className="block text-xs font-bold text-slate-700">Payment method
                       <select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} disabled={saving} className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 outline-none focus:border-[#008577]">
@@ -325,10 +324,15 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
                     {paymentAmount && Number.isFinite(amount) && amount > 0 && <div className="space-y-1 rounded-xl border border-emerald-100 bg-emerald-50/70 p-3 text-xs">
                       <p className="flex justify-between gap-2 text-slate-600"><span>Interest covered</span><strong>{money(Math.min(amount, discountedInterestDue))}</strong></p>
                       <p className="flex justify-between gap-2 text-slate-600"><span>Principal reduction</span><strong>{money(principalReduction)}</strong></p>
-                      <p className="flex justify-between gap-2 font-bold text-[#064A41]"><span>Principal after payment</span><strong>{money(preview.current_principal - principalReduction)}</strong></p>
+                      <p className="flex justify-between gap-2 font-bold text-[#064A41]"><span>Principal balance after payment</span><strong>{money(preview.current_principal - principalReduction)}</strong></p>
                     </div>}
+                    {amountInRupees > 0 && amountInRupees < totalDueInRupees && amountInRupees >= minimumPaymentInRupees && (
+                      <p className="rounded-lg border border-emerald-100 bg-emerald-50/70 p-3 text-xs leading-relaxed text-emerald-900">
+                        After this payment, {money(Math.max(0, preview.current_principal - principalReduction))} principal remains due. Record the payment first, then use “Release gold and keep remaining balance due” to record the manual gold handover.
+                      </p>
+                    )}
                     <button type="submit" disabled={!canPay || saving} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#064A41] px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#087263] disabled:cursor-not-allowed disabled:opacity-50">
-                      {saving ? "Saving payment..." : <><FiRefreshCw /> Record Payment &amp; Renew</>}
+                      {saving ? "Saving payment..." : <><FiRefreshCw /> {amountInRupees > 0 && amountInRupees < totalDueInRupees ? "Record Partial Payment" : "Record Payment & Renew"}</>}
                     </button>
                     {paymentAmount && amountInRupees < minimumPaymentInRupees && <p className="text-xs text-rose-600">Payment must cover remaining interest of {money(minimumPaymentInRupees)} after discount.</p>}
                     {paymentAmount && amountInRupees > totalDueInRupees && <p className="text-xs text-rose-600">Payment cannot exceed the due after discount of {money(totalDueInRupees)}.</p>}
@@ -565,7 +569,6 @@ export default function LoanRenewal() {
     && Number.isFinite(amount)
     && amountInRupees > 0
     && discountIsValid
-    && (discountAmount === 0 || discountNotes.trim())
     && amountInRupees >= minimumPaymentInRupees
     && amountInRupees <= totalDueInRupees
   );
@@ -585,7 +588,7 @@ export default function LoanRenewal() {
         idempotency_key: crypto.randomUUID()
       });
       setRenewalData(data);
-      setPaymentAmount(payableAmountFor(data?.preview));
+      setPaymentAmount("");
       setInterestDiscount("");
       setDiscountNotes("");
       setPaymentRecorded(true);
@@ -594,7 +597,7 @@ export default function LoanRenewal() {
         toast.success("Loan paid in full. Record the gold handover.");
         navigate(`/admin/loans/goldrelease/${id}`);
       } else {
-        toast.success(`Payment recorded. Loan renewed through ${dateText(data.loan.maturity_date)}.`);
+        toast.success(`${money(data.loan?.outstanding_principal ?? data.preview?.current_principal)} principal remains due. You can now release the gold and keep the balance open.`);
       }
     } catch (error) {
       console.error("Failed to renew loan:", error);
@@ -944,9 +947,9 @@ export default function LoanRenewal() {
                     placeholder="Enter approved interest discount" className="w-full border-0 bg-transparent text-sm font-bold text-slate-800 outline-none" />
                 </span>
               </label>
-              {discountAmount > 0 && <label className="block text-sm font-semibold text-slate-700">Discount reason
-                <textarea required={discountAmount > 0} maxLength={2000} rows={2} value={discountNotes} onChange={(event) => { setDiscountNotes(event.target.value); setPaymentRecorded(false); }} disabled={!active || saving}
-                  placeholder="Record the reason for this interest discount" className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal text-slate-700 outline-none" />
+              {discountAmount > 0 && <label className="block text-sm font-semibold text-slate-700">Discount reason <span className="font-normal text-slate-400">(optional)</span>
+                <textarea maxLength={2000} rows={2} value={discountNotes} onChange={(event) => { setDiscountNotes(event.target.value); setPaymentRecorded(false); }} disabled={!active || saving}
+                  placeholder="Add a reason for this discount (optional)" className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-normal text-slate-700 outline-none" />
               </label>}
               <label className="block text-sm font-semibold text-slate-700">Payment method
                 <select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} disabled={saving}
@@ -972,11 +975,16 @@ export default function LoanRenewal() {
                 <div className="space-y-1 rounded-xl border border-emerald-100 bg-emerald-50/70 p-3 text-xs">
                   <p className="flex justify-between gap-2 text-slate-600"><span>Interest covered</span><strong>{money(Math.min(amount, discountedInterestDue))}</strong></p>
                   <p className="flex justify-between gap-2 text-slate-600"><span>Principal reduction</span><strong>{money(principalReduction)}</strong></p>
-                  <p className="flex justify-between gap-2 font-bold text-[#064A41]"><span>Principal after payment</span><strong>{money(preview.current_principal - principalReduction)}</strong></p>
+                  <p className="flex justify-between gap-2 font-bold text-[#064A41]"><span>Principal balance after payment</span><strong>{money(preview.current_principal - principalReduction)}</strong></p>
                 </div>
               )}
+              {amountInRupees > 0 && amountInRupees < totalDueInRupees && amountInRupees >= minimumPaymentInRupees && (
+                <p className="rounded-lg border border-emerald-100 bg-emerald-50/70 p-3 text-xs leading-relaxed text-emerald-900">
+                  After this payment, {money(Math.max(0, preview.current_principal - principalReduction))} principal remains due. Record the payment first, then release the gold while keeping this balance open.
+                </p>
+              )}
               <button type="submit" disabled={!canRenew || saving} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#064A41] px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#087263] disabled:cursor-not-allowed disabled:opacity-50">
-                {saving ? "Saving payment..." : <><FiRefreshCw /> {preview.total_due <= 0 ? "Continue to Gold Release" : "Record Payment & Renew"}</>}
+                {saving ? "Saving payment..." : <><FiRefreshCw /> {preview.total_due <= 0 ? "Continue to Gold Release" : amountInRupees > 0 && amountInRupees < totalDueInRupees ? "Record Partial Payment" : "Record Payment & Renew"}</>}
               </button>
               {!active && <p className="text-center text-xs font-semibold text-slate-500">This loan is not active and cannot be renewed.</p>}
               {!discountIsValid && <p role="alert" className="text-xs text-rose-600">Discount cannot exceed regular interest accrued of {money(preview.regular_interest)}.</p>}

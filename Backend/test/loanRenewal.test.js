@@ -140,6 +140,24 @@ test('discounts regular interest only and keeps late-payment fees payable', () =
   );
 });
 
+test('a 50000 partial payment on a 60129 due leaves 10129 principal outstanding', () => {
+  const preview = {
+    current_principal: 50000,
+    regular_interest: 10129,
+    accrued_interest: 10129,
+    minimum_payment: 10129,
+    total_due: 60129
+  };
+
+  assert.deepEqual(allocateRenewalPayment(preview, 50000), {
+    paymentAmount: 50000,
+    interestPaid: 10129,
+    interestDiscount: 0,
+    principalPaid: 39871,
+    principalAfter: 10129
+  });
+});
+
 test('allows renewal at the interest-and-fee minimum and fully settles at total due', () => {
   const preview = {
     current_principal: 134100,
@@ -483,7 +501,7 @@ test('returns a validation response when renewal payment account details are mis
   assert.equal(response.body.message, 'Select a valid fund account and payment method');
 });
 
-test('requires a reason when an interest discount is submitted', async () => {
+test('does not require a reason when an interest discount is submitted', async () => {
   const response = {
     statusCode: 200,
     body: null,
@@ -502,6 +520,7 @@ test('requires a reason when an interest discount is submitted', async () => {
     body: {
       payment_amount: '100',
       interest_discount: '10',
+      payment_date: '2026-02-31',
       account_id: '1',
       payment_method: 'Cash'
     },
@@ -509,7 +528,7 @@ test('requires a reason when an interest discount is submitted', async () => {
   }, response, () => assert.fail('Unexpected error handler call'));
 
   assert.equal(response.statusCode, 400);
-  assert.equal(response.body.message, 'Enter a reason for the interest discount');
+  assert.equal(response.body.message, 'Payment date must be a valid date');
 });
 
 test('rejects invalid payment dates when loading a renewal preview', async () => {
@@ -587,6 +606,7 @@ test('records a renewal and updates the loan using the final replayed balance', 
   loan.loan_status = 'Active';
   const preview = makeRenewalPreview(loan, renewalDate);
   let loanUpdate;
+  let renewalInsert;
   const connection = {
     async beginTransaction() {},
     async commit() {},
@@ -601,7 +621,10 @@ test('records a renewal and updates the loan using the final replayed balance', 
       if (sql.includes('SELECT * FROM loan_renewals WHERE idempotency_key')) return [[], []];
       if (sql.includes('FROM fund_accounts WHERE id = ?')) return [[{ id: 3, is_active: 1 }], []];
       if (sql.includes('SELECT * FROM loan_renewals WHERE loan_id')) return [[], []];
-      if (sql.includes('INSERT INTO loan_renewals')) return [{ insertId: 31 }, []];
+      if (sql.includes('INSERT INTO loan_renewals')) {
+        renewalInsert = { sql, params };
+        return [{ insertId: 31 }, []];
+      }
       if (sql.includes('SELECT id FROM fund_transactions')) return [[], []];
       if (sql.includes('INSERT INTO fund_transactions')) return [{ insertId: 41 }, []];
       if (sql.includes('UPDATE loans SET outstanding_principal')) {
@@ -624,13 +647,18 @@ test('records a renewal and updates the loan using the final replayed balance', 
   pool.getConnection = async () => connection;
 
   try {
-    const result = await renewLoan(20, preview.total_due, 1, {
+    const result = await renewLoan(20, preview.total_due - 1000, 1, {
       account_id: 3,
       payment_method: 'Cash',
       payment_date: renewalDate,
+      interest_discount: 1000,
       idempotency_key: 'renewal-test-20'
     });
 
+    assert.ok(renewalInsert);
+    assert.equal((renewalInsert.sql.match(/\?/g) || []).length, renewalInsert.params.length);
+    assert.equal(renewalInsert.params[7], '1000.00');
+    assert.equal(renewalInsert.params[16], null);
     assert.ok(loanUpdate);
     assert.equal((loanUpdate.sql.match(/\?/g) || []).length, loanUpdate.params.length);
     assert.deepEqual(loanUpdate.params, [
