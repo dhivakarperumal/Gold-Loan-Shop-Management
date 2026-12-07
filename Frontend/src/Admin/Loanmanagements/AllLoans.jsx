@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { FiAlertCircle, FiCheck, FiCheckCircle, FiChevronLeft, FiChevronRight, FiCreditCard, FiEdit2, FiEye, FiGrid, FiLayers, FiList, FiPauseCircle, FiPlus, FiPrinter, FiRefreshCw, FiSearch, FiTrash2, FiX } from "react-icons/fi";
+import { FiAlertCircle, FiCheck, FiCheckCircle, FiChevronLeft, FiChevronRight, FiCreditCard, FiEdit2, FiEye, FiGrid, FiLayers, FiList, FiPlus, FiPrinter, FiRefreshCw, FiSearch, FiTrash2, FiX } from "react-icons/fi";
 import { toast } from "react-hot-toast";
 import api from "../../api";
 import { printLoanAgreement } from "./loanPrint";
@@ -29,10 +29,23 @@ const dateText = (value) => {
 
 function displayStatus(loan) {
   if (loan.release_status === "Released") return "Completed";
-  if (loan.release_status === "Released with Balance") return "Active · Gold Released";
   if (loan.release_status === "Pending Release"
     && Number(loan.outstanding_principal ?? loan.principal_amount) === 0) return "Awaiting Gold Release";
+  if (isIncompleteLoan(loan)) return "Incomplete Loan";
   return loan.loan_status || "Unknown";
+}
+
+function isIncompleteLoan(loan) {
+  const principal = Number(loan.outstanding_principal ?? loan.principal_amount);
+  const originalPrincipal = Number(loan.principal_amount);
+  if (!(principal > 0) || loan.loan_status === "Completed" || loan.release_status === "Released") return false;
+  return loan.release_status === "Released with Balance"
+    || (Number.isFinite(originalPrincipal) && principal < originalPrincipal - 0.01);
+}
+
+function incompletePaymentDue(loan) {
+  return Math.max(0, Number(loan.outstanding_principal ?? loan.principal_amount) || 0)
+    + Math.max(0, Number(loan.interest_due) || 0);
 }
 
 function customerKey(loan) {
@@ -42,7 +55,7 @@ function customerKey(loan) {
 export default function AllLoans() {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState("Active");
+  const [statusFilter, setStatusFilter] = useState("All");
   const [viewMode, setViewMode] = useState("table");
   const [currentPage, setCurrentPage] = useState(1);
   const [stickerPrintOpen, setStickerPrintOpen] = useState(false);
@@ -135,11 +148,14 @@ export default function AllLoans() {
     const released = loan.release_status === "Released";
     const awaitingGoldRelease = loan.release_status === "Pending Release"
       && Number(loan.outstanding_principal ?? loan.principal_amount) === 0;
-    if (status === "active" && !awaitingGoldRelease) counts.active += 1;
-    if (status === "inactive") counts.inactive += 1;
+    if (isIncompleteLoan(loan)) counts.incomplete += 1;
+    else if (status === "active" && !awaitingGoldRelease) counts.active += 1;
     if (status === "completed" || released) counts.completed += 1;
     return counts;
-  }, { active: 0, inactive: 0, completed: 0 });
+  }, { active: 0, incomplete: 0, completed: 0 });
+  const incompletePaymentTotal = loans
+    .filter(isIncompleteLoan)
+    .reduce((total, loan) => total + incompletePaymentDue(loan), 0);
   const overdueLoansCount = loans.filter((loan) => isOverdueActiveLoan(loan, todayUtc)).length;
   const reviewRequiredCount = loans.filter((loan) => isLoanReviewDue(loan, todayUtc)).length;
   const summaryCards = [
@@ -180,20 +196,20 @@ export default function AllLoans() {
       }
     },
     {
-      id: "inactive_loans",
-      label: "Inactive Loans",
-      value: loading ? "—" : loanCounts.inactive.toLocaleString("en-IN"),
-      trend: "Paused accounts",
-      sub: "Inactive records",
-      icon: <FiPauseCircle />,
+      id: "incomplete_loans",
+      label: "Incomplete Loans",
+      value: loading ? "—" : loanCounts.incomplete.toLocaleString("en-IN"),
+      trend: loading ? "—" : `${formatCurrency(incompletePaymentTotal)} total due`,
+      sub: "Total incomplete payment due",
+      icon: <FiCreditCard />,
       iconStyle: { backgroundColor: "#006D50", color: "#FFFFFF" },
       cardStyle: { backgroundColor: "#14324A", borderColor: "#35719A" },
       trendColor: "#FCD34D",
       pulse: false,
       chartColor: "#7DD3FC",
-      actionLabel: "Filter inactive loans",
+      actionLabel: "Filter incomplete loans",
       onAction: () => {
-        setStatusFilter((prev) => (prev === "Inactive" ? "All" : "Inactive"));
+        setStatusFilter((prev) => (prev === "Incomplete Loan" ? "All" : "Incomplete Loan"));
         setCurrentPage(1);
       }
     },
@@ -272,6 +288,7 @@ export default function AllLoans() {
   const getStatusStyle = (status) => {
     switch (String(status || "").trim().toLowerCase()) {
       case "active": return "bg-emerald-50 text-emerald-700";
+      case "incomplete loan": return "bg-amber-50 text-amber-800";
       case "inactive": return "bg-amber-50 text-amber-700";
       case "suspended": return "bg-rose-50 text-rose-700";
       case "completed": return "bg-slate-100 text-slate-600";
@@ -361,7 +378,7 @@ export default function AllLoans() {
           <select aria-label="Filter loans by status" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setCurrentPage(1); }}
             className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-3 text-sm font-semibold text-slate-600 outline-none transition hover:border-slate-300 focus:border-[#008577] focus:ring-4 focus:ring-emerald-700/10 sm:w-[190px] sm:min-w-[142px] sm:shrink-0 sm:px-4">
             <option value="All">All Statuses</option>
-            {["Active", "Suspended", "Awaiting Gold Release", "Inactive", "Completed", "Pending"].map((status) => <option key={status} value={status}>{status}</option>)}
+            {["Active", "Incomplete Loan", "Suspended", "Awaiting Gold Release", "Inactive", "Completed", "Pending"].map((status) => <option key={status} value={status}>{status}</option>)}
           </select>
         <div className="col-span-2 flex justify-end sm:ml-auto sm:col-span-1">
           <div className="flex rounded-xl border border-slate-200 bg-slate-100/80 p-1">

@@ -787,9 +787,12 @@ export default function CreateLoan() {
           toast.error("Loan created, but the displayed fund balance could not be refreshed.");
         }
       }
+      const refinance = response.data.refinance;
       toast.success(loanRecord
         ? `Loan ${response.data.loan_number} updated successfully.`
-        : `Loan ${response.data.loan_number} created successfully.`);
+        : refinance
+          ? `Loan ${response.data.loan_number} created. ${refinance.loan_number} settled for ${formatCurrency(refinance.settled_amount)}; ${formatCurrency(refinance.net_disbursed_amount)} disbursed.`
+          : `Loan ${response.data.loan_number} created successfully.`);
       navigate(`/admin/loans/details/${response.data.id}`);
     } catch (error) {
       console.error(loanRecord ? "Failed to update loan:" : "Failed to create loan:", error);
@@ -1360,7 +1363,7 @@ export default function CreateLoan() {
           >
             <h2 id="active-loan-confirmation-title" className="text-lg font-bold text-slate-900">Customer already has an active loan</h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">
-              {pendingActiveLoanCustomer.full_name} already has an active loan. Do you want to continue and create another loan for this customer?
+              {pendingActiveLoanCustomer.full_name} already has an active loan. If one incomplete loan exists, its current due will be settled from the new loan, reducing the cash disbursed. Other loan balances will remain unchanged. Do you want to continue?
             </p>
             <div className="mt-6 flex justify-end gap-3">
               <button

@@ -214,6 +214,12 @@ export function LoanPaymentModal({ loan: loanRow, onClose, onLoanUpdated }) {
           ? "Loan balance fully settled. Gold was already released."
           : "Loan paid in full. Complete and record the gold release."
         : `Payment recorded. ${money(updatedData.loan?.outstanding_principal ?? updatedData.preview?.current_principal)} principal remains due. You can now release the gold and keep the balance open.`);
+      if (
+        Number(updatedData.loan?.outstanding_principal ?? updatedData.preview?.current_principal) > 0
+        && !["Released", "Released with Balance"].includes(updatedData.loan?.release_status)
+      ) {
+        navigate(`/admin/loans/goldrelease/${loanRow.id}`);
+      }
     } catch (error) {
       console.error("Failed to record loan payment:", error);
       toast.error(error.response?.data?.message || "Could not record this payment.");
@@ -598,6 +604,9 @@ export default function LoanRenewal() {
         navigate(`/admin/loans/goldrelease/${id}`);
       } else {
         toast.success(`${money(data.loan?.outstanding_principal ?? data.preview?.current_principal)} principal remains due. You can now release the gold and keep the balance open.`);
+        if (!["Released", "Released with Balance"].includes(data.loan?.release_status)) {
+          navigate(`/admin/loans/goldrelease/${id}`);
+        }
       }
     } catch (error) {
       console.error("Failed to renew loan:", error);

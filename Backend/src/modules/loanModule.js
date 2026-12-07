@@ -802,7 +802,28 @@ function assertRenewalHistoryMatchesLoan(loan, renewals) {
 }
 
 async function syncRenewalFundTransactions(connection, loan, renewal) {
-  if (!renewal.idempotency_key || !renewal.fund_account_id) {
+  if (!renewal.idempotency_key) {
+    const error = new Error(
+      `Recorded payment on ${asDateString(renewal.renewal_date)} has no retry key and cannot be safely recalculated.`
+    );
+    error.code = 'RENEWAL_REPLAY_CONFLICT';
+    throw error;
+  }
+
+  if (renewal.payment_method === 'Refinance' && !renewal.fund_account_id) {
+    const [transactions] = await connection.execute(
+      'SELECT id FROM fund_transactions WHERE idempotency_key IN (?, ?) FOR UPDATE',
+      [`${renewal.idempotency_key}:principal`, `${renewal.idempotency_key}:interest`]
+    );
+    if (transactions.length) {
+      const error = new Error('A refinance settlement is unexpectedly linked to cash transactions.');
+      error.code = 'RENEWAL_REPLAY_CONFLICT';
+      throw error;
+    }
+    return;
+  }
+
+  if (!renewal.fund_account_id) {
     const error = new Error(
       `Recorded payment on ${asDateString(renewal.renewal_date)} has no linked fund-account details and cannot be safely recalculated.`
     );
@@ -873,6 +894,95 @@ async function syncRenewalFundTransactions(connection, loan, renewal) {
   }
 }
 
+async function settleIncompleteLoanFromRefinance(
+  connection, loan, settlementLoan, newLoan, existingRenewals, preview, requestKey
+) {
+  const allocation = allocateRenewalPayment(preview, preview.total_due);
+  const idempotencyKey = `loan-refinance:${requestKey}:${newLoan.id}:${loan.id}`;
+  const [insertResult] = await connection.execute(
+    `INSERT INTO loan_renewals (
+      loan_id, renewal_date, period_start_date, previous_maturity_date, new_maturity_date,
+      payment_amount, interest_paid, interest_discount, late_payment_fee, principal_paid, principal_before,
+      principal_after, accrued_interest, fund_account_id, payment_method, reference_number, discount_notes,
+      idempotency_key, created_by
+    ) VALUES (?, ?, ?, ?, NULL, ?, ?, 0, ?, ?, ?, ?, ?, NULL, 'Refinance', ?, ?, ?, ? )`,
+    [
+      loan.id, preview.renewal_date, preview.period_start_date, asDateString(settlementLoan.maturity_date),
+      allocation.paymentAmount.toFixed(2), allocation.interestPaid.toFixed(2),
+      preview.late_payment_fee.toFixed(2), allocation.principalPaid.toFixed(2),
+      preview.current_principal.toFixed(2), allocation.principalAfter.toFixed(2),
+      preview.accrued_interest.toFixed(2), newLoan.loan_number,
+      null, idempotencyKey, newLoan.created_by || null
+    ]
+  );
+  const newRenewal = {
+    id: insertResult.insertId,
+    loan_id: loan.id,
+    renewal_date: preview.renewal_date,
+    period_start_date: preview.period_start_date,
+    previous_maturity_date: asDateString(settlementLoan.maturity_date),
+    new_maturity_date: null,
+    payment_amount: allocation.paymentAmount.toFixed(2),
+    interest_paid: allocation.interestPaid.toFixed(2),
+    interest_discount: '0.00',
+    late_payment_fee: preview.late_payment_fee.toFixed(2),
+    principal_paid: allocation.principalPaid.toFixed(2),
+    principal_before: preview.current_principal.toFixed(2),
+    principal_after: allocation.principalAfter.toFixed(2),
+    accrued_interest: preview.accrued_interest.toFixed(2),
+    fund_account_id: null,
+    payment_method: 'Refinance',
+    reference_number: newLoan.loan_number,
+    discount_notes: null,
+    idempotency_key: idempotencyKey,
+    created_by: newLoan.created_by || null
+  };
+  const replay = replayRenewals(loan, existingRenewals, [...existingRenewals, newRenewal]);
+  const replayedById = new Map(replay.renewals.map((renewal) => [Number(renewal.id), renewal]));
+  const newRecalculated = replayedById.get(Number(newRenewal.id));
+  await syncRenewalFundTransactions(connection, loan, newRecalculated);
+
+  const finalLoan = replay.loan;
+  if (loan.release_status === 'Released with Balance') {
+    finalLoan.release_status = Number(finalLoan.outstanding_principal) === 0 ? 'Released' : 'Released with Balance';
+    finalLoan.loan_status = Number(finalLoan.outstanding_principal) === 0 ? 'Completed' : 'Active';
+  }
+  const remainingPrincipal = Number(finalLoan.outstanding_principal);
+  const fixedInterestAmount = loan.interest_type === 'simple'
+    ? calculateEstimatedInterest({
+      ...loan,
+      principal_amount: remainingPrincipal,
+      outstanding_principal: remainingPrincipal,
+      interest_calculation_start_date: finalLoan.interest_calculation_start_date,
+      maturity_date: finalLoan.maturity_date
+    })
+    : loan.fixed_interest_amount;
+  await connection.execute(
+    `UPDATE loans SET outstanding_principal = ?, fixed_interest_amount = ?,
+      interest_calculation_start_date = ?, maturity_date = ?, loan_status = ?, release_status = ?
+     WHERE id = ?`,
+    [
+      finalLoan.outstanding_principal, fixedInterestAmount,
+      finalLoan.interest_calculation_start_date, finalLoan.maturity_date,
+      finalLoan.loan_status, finalLoan.release_status, loan.id
+    ]
+  );
+  return {
+    loan_id: Number(loan.id),
+    loan_number: loan.loan_number,
+    settled_amount: allocation.paymentAmount.toFixed(2)
+  };
+}
+
+function isIncompleteLoanRecord(loan) {
+  const outstandingPrincipal = Number(loan.outstanding_principal ?? loan.principal_amount);
+  const originalPrincipal = Number(loan.principal_amount);
+  return loan.loan_status === 'Active'
+    && outstandingPrincipal > 0
+    && (loan.release_status === 'Released with Balance'
+      || (Number.isFinite(originalPrincipal) && outstandingPrincipal < originalPrincipal - 0.01));
+}
+
 async function getLoanRenewal(id, requestedDate = null) {
   const connection = await pool.getConnection();
   try {
@@ -917,7 +1027,7 @@ async function getLoanRenewal(id, requestedDate = null) {
     const [history] = await connection.execute(
       `SELECT id, renewal_date, period_start_date, previous_maturity_date, new_maturity_date,
         payment_amount, interest_paid, interest_discount, discount_notes, late_payment_fee,
-        principal_paid, principal_before, principal_after,
+        principal_paid, principal_before, principal_after, payment_method, reference_number,
         accrued_interest, created_at
        FROM loan_renewals WHERE loan_id = ? ORDER BY renewal_date DESC, id DESC`,
       [id]
@@ -1281,7 +1391,7 @@ async function renewLoan(id, paymentAmount, adminUserId, paymentDetails) {
     const [history] = await connection.execute(
       `SELECT id, renewal_date, period_start_date, previous_maturity_date, new_maturity_date,
         payment_amount, interest_paid, interest_discount, discount_notes, late_payment_fee,
-        principal_paid, principal_before, principal_after,
+        principal_paid, principal_before, principal_after, payment_method, reference_number,
         accrued_interest, created_at
        FROM loan_renewals WHERE loan_id = ? ORDER BY renewal_date DESC, id DESC`,
       [id]
@@ -1314,7 +1424,7 @@ async function getLoanRenewalHistory(id) {
   const [rows] = await pool.execute(
     `SELECT id, renewal_date, period_start_date, previous_maturity_date, new_maturity_date,
       payment_amount, interest_paid, interest_discount, discount_notes, late_payment_fee,
-      principal_paid, principal_before, principal_after,
+      principal_paid, principal_before, principal_after, payment_method, reference_number,
       accrued_interest, created_at
      FROM loan_renewals WHERE loan_id = ? ORDER BY renewal_date DESC, id DESC`,
     [id]
@@ -1433,9 +1543,6 @@ async function createLoan(loan, { idempotencyKey = crypto.randomUUID(), allowAct
       error.code = 'INTEREST_TYPE_UNAVAILABLE';
       throw error;
     }
-    const [fundAccounts] = await connection.execute(
-      'SELECT id FROM fund_accounts ORDER BY id FOR UPDATE'
-    );
     const [existingDisbursements] = await connection.execute(
       `SELECT related_reference FROM fund_transactions
        WHERE idempotency_key LIKE ? AND status = 'POSTED'
@@ -1445,14 +1552,61 @@ async function createLoan(loan, { idempotencyKey = crypto.randomUUID(), allowAct
     if (existingDisbursements.length) {
       const existingLoan = await getLoanByIdFrom(connection, existingDisbursements[0].related_reference);
       if (existingLoan) {
+        const [refinanceSettlements] = await connection.execute(
+          `SELECT previous_loan.id AS loan_id, previous_loan.loan_number,
+            renewal.payment_amount AS settled_amount
+           FROM loan_renewals renewal
+           JOIN loans previous_loan ON previous_loan.id = renewal.loan_id
+           WHERE renewal.reference_number = ? AND renewal.payment_method = 'Refinance'
+           ORDER BY renewal.id DESC LIMIT 1`,
+          [existingLoan.loan_number]
+        );
         await connection.commit();
-        return existingLoan;
+        if (!refinanceSettlements.length) return existingLoan;
+        return {
+          ...existingLoan,
+          refinance: {
+            ...refinanceSettlements[0],
+            net_disbursed_amount: (
+              Number(existingLoan.principal_amount) - Number(refinanceSettlements[0].settled_amount)
+            ).toFixed(2)
+          }
+        };
+      }
+    }
+    if (!existingDisbursements.length) {
+      const [existingRefinances] = await connection.execute(
+        `SELECT new_loan.id AS related_reference, previous_loan.id AS loan_id,
+          previous_loan.loan_number, renewal.payment_amount AS settled_amount
+         FROM loan_renewals renewal
+         JOIN loans new_loan ON new_loan.loan_number = renewal.reference_number
+         JOIN loans previous_loan ON previous_loan.id = renewal.loan_id
+         WHERE renewal.idempotency_key LIKE ? AND renewal.payment_method = 'Refinance'
+         ORDER BY renewal.id DESC LIMIT 1`,
+        [`loan-refinance:${idempotencyKey}:%`]
+      );
+      if (existingRefinances.length) {
+        const existingLoan = await getLoanByIdFrom(connection, existingRefinances[0].related_reference);
+        if (existingLoan) {
+          await connection.commit();
+          return {
+            ...existingLoan,
+            refinance: {
+              loan_id: existingRefinances[0].loan_id,
+              loan_number: existingRefinances[0].loan_number,
+              settled_amount: existingRefinances[0].settled_amount,
+              net_disbursed_amount: (
+                Number(existingLoan.principal_amount) - Number(existingRefinances[0].settled_amount)
+              ).toFixed(2)
+            }
+          };
+        }
       }
     }
     const [activeLoans] = await connection.execute(
-      `SELECT id FROM loans
+      `SELECT * FROM loans
        WHERE customer_id = ? AND loan_status = 'Active'
-       LIMIT 1`,
+       ORDER BY id FOR UPDATE`,
       [loan.customer_id]
     );
     if (activeLoans.length && !allowActiveLoan) {
@@ -1460,6 +1614,47 @@ async function createLoan(loan, { idempotencyKey = crypto.randomUUID(), allowAct
       error.code = 'CUSTOMER_HAS_ACTIVE_LOAN';
       throw error;
     }
+    const incompleteLoans = activeLoans.filter(isIncompleteLoanRecord);
+    if (incompleteLoans.length > 1) {
+      const error = new Error('This customer has multiple incomplete loans. Settle them individually before creating another loan.');
+      error.code = 'CUSTOMER_HAS_MULTIPLE_INCOMPLETE_LOANS';
+      throw error;
+    }
+
+    let refinanceLoan = null;
+    let refinanceRenewals = null;
+    let refinancePreview = null;
+    let netDisbursementAmount = Number(loan.principal_amount);
+    let settlementLoan = null;
+    if (incompleteLoans.length === 1) {
+      refinanceLoan = incompleteLoans[0];
+      const [[dateRow]] = await connection.query(
+        "SELECT DATE_FORMAT(CURRENT_DATE(), '%Y-%m-%d') AS settlement_date"
+      );
+      [refinanceRenewals] = await connection.execute(
+        'SELECT * FROM loan_renewals WHERE loan_id = ? ORDER BY renewal_date, id FOR UPDATE',
+        [refinanceLoan.id]
+      );
+      assertRenewalHistoryMatchesLoan(refinanceLoan, refinanceRenewals);
+      const renewalsThroughDate = refinanceRenewals.filter(
+        (renewal) => asDateString(renewal.renewal_date) <= dateRow.settlement_date
+      );
+      settlementLoan = replayRenewals(refinanceLoan, refinanceRenewals, renewalsThroughDate).loan;
+      refinancePreview = makeRenewalPreview(settlementLoan, dateRow.settlement_date);
+      const settlementAmount = Number(refinancePreview.total_due);
+      netDisbursementAmount = Number((netDisbursementAmount - settlementAmount).toFixed(2));
+      if (netDisbursementAmount < 0) {
+        const error = new Error(
+          `The new loan amount must cover the incomplete loan due of ${settlementAmount.toFixed(2)}.`
+        );
+        error.code = 'REFINANCE_AMOUNT_TOO_LOW';
+        throw error;
+      }
+    }
+
+    const [fundAccounts] = await connection.execute(
+      'SELECT id FROM fund_accounts ORDER BY id FOR UPDATE'
+    );
     const fundBalances = [];
     for (const account of fundAccounts) {
       fundBalances.push({
@@ -1467,7 +1662,9 @@ async function createLoan(loan, { idempotencyKey = crypto.randomUUID(), allowAct
         balance: await getAccountBalance(connection, account.id)
       });
     }
-    const allocations = allocateLoanDisbursement(loan.principal_amount, fundBalances);
+    const allocations = netDisbursementAmount > 0
+      ? allocateLoanDisbursement(netDisbursementAmount, fundBalances)
+      : [];
     const loanToInsert = {
       ...loan,
       fixed_interest_amount: loan.interest_type === 'simple'
@@ -1494,6 +1691,17 @@ async function createLoan(loan, { idempotencyKey = crypto.randomUUID(), allowAct
       'UPDATE loans SET loan_number = ?, gold_pledge_number = ? WHERE id = ?',
       [loanNumber, pledgeNumber, loanId]
     );
+    const newLoan = {
+      id: loanId,
+      loan_number: loanNumber,
+      created_by: loan.created_by
+    };
+    const refinance = refinanceLoan
+      ? await settleIncompleteLoanFromRefinance(
+        connection, refinanceLoan, settlementLoan, newLoan,
+        refinanceRenewals, refinancePreview, idempotencyKey
+      )
+      : null;
     const [[timestamp]] = await connection.query('SELECT CURRENT_TIMESTAMP() AS transaction_date');
     for (const [index, allocation] of allocations.entries()) {
       await insertTransaction(connection, {
@@ -1506,14 +1714,24 @@ async function createLoan(loan, { idempotencyKey = crypto.randomUUID(), allowAct
         related_reference: String(loanId),
         payment_method: 'Other',
         reference_number: loanNumber,
-        description: 'Loan amount disbursed to customer',
+        description: refinance
+          ? `Loan amount disbursed after settling ${refinance.loan_number} for ${refinance.settled_amount}`
+          : 'Loan amount disbursed to customer',
         idempotency_key: `loan-disbursement:${idempotencyKey}:${index}`,
         created_by: loan.created_by
       });
     }
     const createdLoan = await getLoanByIdFrom(connection, loanId);
     await connection.commit();
-    return createdLoan;
+    return refinance
+      ? {
+        ...createdLoan,
+        refinance: {
+          ...refinance,
+          net_disbursed_amount: netDisbursementAmount.toFixed(2)
+        }
+      }
+      : createdLoan;
   } catch (error) {
     await connection.rollback();
     throw error;
