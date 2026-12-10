@@ -1,11 +1,16 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity, Bell, CalendarDays, Camera, Check, ChevronRight, Eye, EyeOff,
+  Activity, Bell, Building2, CalendarDays, Camera, Check, Eye, EyeOff,
   Info, LockKeyhole, Mail, MapPin, Phone, Save, ShieldCheck, Trash2, Upload, UserRound
 } from "lucide-react";
 import { toast } from "react-hot-toast";
 import { AuthContext } from "../../PrivateRouter/AuthContext";
 import api from "../../api";
+import {
+  DEFAULT_RECEIPT_SETTINGS,
+  getReceiptSettings,
+  saveReceiptSettings
+} from "./receiptSettings";
 
 const EMPTY_PROFILE = {
   user_id: "",
@@ -45,10 +50,16 @@ const Profile = () => {
   const [changingPassword, setChangingPassword] = useState(false);
   const [savingPreferences, setSavingPreferences] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [shopSettings, setShopSettings] = useState({ ...DEFAULT_RECEIPT_SETTINGS });
+  const [shopLoading, setShopLoading] = useState(true);
+  const [shopLoadError, setShopLoadError] = useState("");
+  const [savingShop, setSavingShop] = useState(false);
+  const [uploadingShopLogo, setUploadingShopLogo] = useState(false);
   const [activeSection, setActiveSection] = useState("personal-information");
   const [passwords, setPasswords] = useState({ current: "", next: "", confirm: "" });
   const [visiblePasswords, setVisiblePasswords] = useState({});
   const imageInputRef = useRef(null);
+  const shopLogoInputRef = useRef(null);
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -73,6 +84,23 @@ const Profile = () => {
   useEffect(() => {
     void loadProfile();
   }, [loadProfile]);
+
+  const loadShopSettings = useCallback(async () => {
+    setShopLoading(true);
+    setShopLoadError("");
+    try {
+      setShopSettings(await getReceiptSettings());
+    } catch (error) {
+      console.error("Failed to load shop information:", error);
+      setShopLoadError(error.response?.data?.message || "Unable to load shop information.");
+    } finally {
+      setShopLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadShopSettings();
+  }, [loadShopSettings]);
 
   const initials = useMemo(() => (profile.name || profile.username || "A")
     .trim()
@@ -204,6 +232,71 @@ const Profile = () => {
     }
   };
 
+  const updateShopField = (field, value) => {
+    setShopSettings((current) => ({ ...current, [field]: value }));
+  };
+
+  const uploadShopLogo = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      toast.error("Choose a PNG, JPG, or WebP logo image.");
+      return;
+    }
+    if (file.size > 1024 * 1024) {
+      toast.error("Logo image must be 1 MB or smaller.");
+      return;
+    }
+
+    setUploadingShopLogo(true);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") {
+        toast.error("Could not read the selected logo image.");
+        setUploadingShopLogo(false);
+        return;
+      }
+      updateShopField("logoUrl", reader.result);
+      toast.success("Logo uploaded. Save shop information to apply it.");
+      setUploadingShopLogo(false);
+    };
+    reader.onerror = () => {
+      console.error("Failed to read shop logo file:", reader.error);
+      toast.error("Could not read the selected logo image.");
+      setUploadingShopLogo(false);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const saveShopInformation = async (event) => {
+    event.preventDefault();
+    if (savingShop) return;
+    if (!shopSettings.shopName.trim()) {
+      toast.error("Shop name is required.");
+      return;
+    }
+    setSavingShop(true);
+    try {
+      const savedSettings = await saveReceiptSettings({
+        ...shopSettings,
+        shopName: shopSettings.shopName.trim(),
+        logoUrl: shopSettings.logoUrl.trim(),
+        address: shopSettings.address.trim(),
+        gstNumber: shopSettings.gstNumber.trim(),
+        phone: shopSettings.phone.trim(),
+        email: shopSettings.email.trim(),
+        footerMessage: shopSettings.footerMessage.trim()
+      });
+      setShopSettings(savedSettings);
+      toast.success("Shop information saved.");
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Unable to save shop information.");
+    } finally {
+      setSavingShop(false);
+    }
+  };
+
   const inputClass = "mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#008577] focus:ring-2 focus:ring-emerald-800/10";
   const labelClass = "block text-xs font-semibold text-slate-700";
 
@@ -225,7 +318,7 @@ const Profile = () => {
     <header className="flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1 className="text-2xl font-black tracking-tight text-slate-900">Profile</h1>
-        <p className="mt-1 text-sm text-slate-500">Manage your account details, security and preferences.</p>
+        <p className="mt-1 text-sm text-slate-500">Manage your account, shop information, security and preferences.</p>
       </div>
       
     </header>
@@ -264,6 +357,7 @@ const Profile = () => {
     <nav role="tablist" aria-label="Profile sections" className="flex flex-wrap gap-2 rounded-xl border border-slate-100 bg-white p-1.5 shadow-sm">
       {[
         ["personal-information", UserRound, "Personal Information"],
+        ["shop-information", Building2, "Shop Information"],
         ["change-password", LockKeyhole, "Change Password"],
         ["notification-preferences", Bell, "Notifications"],
         ["activity-log", Activity, "Activity Log"]
@@ -347,6 +441,49 @@ const Profile = () => {
         </section>}
       </div>
     </div>
+
+    {activeSection === "shop-information" && <section id="profile-panel-shop-information" role="tabpanel" aria-labelledby="profile-tab-shop-information" className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-5">
+      <div className="mb-4">
+        <h2 className="text-sm font-extrabold text-slate-900">Shop Information</h2>
+        <p className="mt-1 text-xs text-slate-500">These details are shared with printed receipts and other shop documents.</p>
+      </div>
+      {shopLoading ? (
+        <div className="flex min-h-40 items-center justify-center text-sm font-semibold text-slate-500" role="status">Loading shop information…</div>
+      ) : shopLoadError ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4" role="alert">
+          <p className="text-sm font-bold text-rose-800">{shopLoadError}</p>
+          <button type="button" onClick={() => void loadShopSettings()} className="mt-3 rounded-lg bg-[#00695C] px-4 py-2 text-xs font-bold text-white">Retry</button>
+        </div>
+      ) : <form onSubmit={saveShopInformation} className="space-y-4">
+        <div>
+          <p className={labelClass}>Shop Logo</p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 px-3 py-2.5">
+            {shopSettings.logoUrl
+              ? <img src={shopSettings.logoUrl} alt="Shop logo" className="h-14 w-20 rounded-md border border-slate-200 bg-white object-contain p-1" />
+              : <span className="flex h-14 w-20 items-center justify-center rounded-md border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-400">No logo</span>}
+            <input ref={shopLogoInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={uploadShopLogo} />
+            <button type="button" disabled={savingShop || uploadingShopLogo} onClick={() => shopLogoInputRef.current?.click()} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#00695C] px-3 py-2 text-[11px] font-bold text-white disabled:opacity-60">
+              <Upload size={14} />{uploadingShopLogo ? "Reading…" : "Change Logo"}
+            </button>
+            {shopSettings.logoUrl && <button type="button" disabled={savingShop || uploadingShopLogo} onClick={() => updateShopField("logoUrl", "")} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-rose-50 px-3 py-2 text-[11px] font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-60"><Trash2 size={14} />Remove</button>}
+            <span className="text-[10px] text-slate-500">PNG, JPG or WebP; max 1 MB</span>
+          </div>
+        </div>
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          <label className={labelClass}>Shop Name *<input className={inputClass} value={shopSettings.shopName} onChange={(event) => updateShopField("shopName", event.target.value)} maxLength={120} required /></label>
+          <label className={labelClass}>GST Number<input className={inputClass} value={shopSettings.gstNumber} onChange={(event) => updateShopField("gstNumber", event.target.value)} maxLength={100} /></label>
+          <label className={labelClass}>Contact Phone<input className={inputClass} type="tel" value={shopSettings.phone} onChange={(event) => updateShopField("phone", event.target.value)} maxLength={50} /></label>
+          <label className={labelClass}>Contact Email<input className={inputClass} type="email" value={shopSettings.email} onChange={(event) => updateShopField("email", event.target.value)} maxLength={254} /></label>
+          <label className={`${labelClass} sm:col-span-2`}>Shop Address<textarea className={`${inputClass} min-h-[84px] resize-y`} value={shopSettings.address} onChange={(event) => updateShopField("address", event.target.value)} maxLength={2000} /></label>
+          <label className={`${labelClass} sm:col-span-2`}>Receipt Footer Message<textarea className={`${inputClass} min-h-[68px] resize-y`} value={shopSettings.footerMessage} onChange={(event) => updateShopField("footerMessage", event.target.value)} maxLength={1000} /></label>
+        </div>
+        <div className="flex justify-end border-t border-slate-100 pt-4">
+          <button type="submit" disabled={savingShop || uploadingShopLogo} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#00695C] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#00574d] disabled:cursor-wait disabled:opacity-60">
+            <Save size={15} />{savingShop ? "Saving…" : "Save Shop Information"}
+          </button>
+        </div>
+      </form>}
+    </section>}
 
     {activeSection === "activity-log" && <section id="profile-panel-activity-log" role="tabpanel" aria-labelledby="profile-tab-activity-log" className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
       <div className="flex items-center gap-2.5">
