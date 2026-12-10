@@ -122,6 +122,25 @@ test('normalizes each active API metal and comma-separated purity as a separate 
   assert.equal(result.batch.rates[2].rate_unit, 'carat');
 });
 
+test('uses configured purity options while retaining legacy purity fallback', () => {
+  const specs = getRateSpecsFromMetals([
+    {
+      name: 'Gold',
+      purity: '916',
+      purity_options: JSON.stringify([{ purity: '916', price: 8500 }, { purity: '999', price: 9200 }]),
+      status: 'Active'
+    },
+    { name: 'Copper', purity: '99, 95', purity_options: null, status: 'Active' }
+  ]);
+
+  assert.deepEqual(specs.map(({ metal_type, purity }) => [metal_type, purity]), [
+    ['Gold', '916'],
+    ['Gold', '999'],
+    ['Copper', '99'],
+    ['Copper', '95']
+  ]);
+});
+
 test('rejects duplicate and unconfigured dynamic rate entries', () => {
   const specs = [{ metal_type: 'Copper', purity: '99', rate_unit: 'gram' }];
   const request = validRequest();

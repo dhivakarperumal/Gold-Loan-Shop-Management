@@ -15,14 +15,42 @@ const VALID_STATUSES = new Set(['Active', 'Inactive']);
 
 function normalizeMetal(body) {
   const name = String(body.name || '').trim();
-  const purity = String(body.purity || '').trim();
+  const rawPurityOptions = Array.isArray(body.purityOptions)
+    ? body.purityOptions
+    : String(body.purity || '')
+      .split(',')
+      .map((purity) => ({ purity: purity.trim(), price: '' }));
+  const purityOptions = [];
   const description = String(body.description || '').trim();
   const image = body.image == null || body.image === '' ? null : String(body.image);
   const status = body.status == null || body.status === '' ? 'Active' : String(body.status).trim();
 
   if (!name) return { error: 'Metal name is required' };
-  if (name.length > 100 || purity.length > 50) {
-    return { error: 'Metal name or purity is too long' };
+  if (name.length > 100 || rawPurityOptions.length > 50) {
+    return { error: 'Metal name is too long or there are too many purity options' };
+  }
+  const seenPurities = new Set();
+  for (const option of rawPurityOptions) {
+    const purity = String(option?.purity || '').trim();
+    const rawPrice = option?.price == null ? '' : String(option.price).trim();
+    if (!purity && !rawPrice) continue;
+    if (!purity) return { error: 'Enter a purity for each price' };
+    if (purity.length > 50) return { error: 'Purity must be 50 characters or fewer' };
+    if (rawPrice && (
+      (typeof option.price !== 'number' && typeof option.price !== 'string')
+      || !Number.isFinite(Number(rawPrice))
+      || Number(rawPrice) < 0
+    )) {
+      return { error: 'Purity price must be a non-negative number' };
+    }
+    const normalizedPurity = purity.toLowerCase();
+    if (seenPurities.has(normalizedPurity)) return { error: `Purity ${purity} has already been added` };
+    seenPurities.add(normalizedPurity);
+    purityOptions.push({ purity, price: rawPrice ? Number(rawPrice) : null });
+  }
+  const purity = purityOptions.map((option) => option.purity).join(', ');
+  if (purity.length > 50) {
+    return { error: 'Combined purity values must be 50 characters or fewer' };
   }
   if (image && !(
     /^\/uploads\/metals\/[0-9a-f-]{36}\.(?:png|jpg)$/i.test(image)
@@ -33,7 +61,7 @@ function normalizeMetal(body) {
   if (!VALID_STATUSES.has(status)) {
     return { error: 'Status must be Active or Inactive' };
   }
-  return { metal: { name, purity, description, image, status } };
+  return { metal: { name, purity, purityOptions, description, image, status } };
 }
 
 async function getMetals(req, res, next) {
@@ -111,4 +139,4 @@ async function removeMetal(req, res, next) {
   }
 }
 
-module.exports = { getMetals, postMetal, postMetalImage, putMetal, removeMetal };
+module.exports = { getMetals, normalizeMetal, postMetal, postMetalImage, putMetal, removeMetal };

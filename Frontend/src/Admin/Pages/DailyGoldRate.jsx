@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FiChevronLeft, FiChevronRight, FiEdit2, FiEye, FiPlus, FiSave, FiX } from "react-icons/fi";
 import { toast } from "react-hot-toast";
+import { useLocation, useNavigate } from "react-router-dom";
 import api from "../../api";
 import { formatRateDate } from "../../PrivateRouter/goldRateUtils";
 import useGoldRates from "../../PrivateRouter/useGoldRates";
@@ -17,15 +18,31 @@ function rateSpecsFromMetals(metals) {
   for (const metal of metals) {
     if (metal.status !== "Active") continue;
     const name = String(metal.name || "").trim();
-    const purities = String(metal.purity || "").split(",").map((purity) => purity.trim()).filter(Boolean);
-    for (const purity of purities) {
+    let purityOptions = metal.purity_options;
+    if (typeof purityOptions === "string") {
+      try {
+        purityOptions = JSON.parse(purityOptions);
+      } catch (error) {
+        console.error(`Could not read purity prices for ${name}:`, error);
+        purityOptions = null;
+      }
+    }
+    if (!Array.isArray(purityOptions) || !purityOptions.length) {
+      purityOptions = String(metal.purity || "")
+        .split(",")
+        .map((purity) => ({ purity: purity.trim(), price: "" }))
+        .filter((option) => option.purity);
+    }
+    for (const option of purityOptions) {
+      const purity = String(option?.purity || "").trim();
       const key = rateKey(name, purity);
-      if (!name || seen.has(key)) continue;
+      if (!name || !purity || seen.has(key)) continue;
       seen.add(key);
       specs.push({
         key,
         metal_type: name,
         purity,
+        price: option?.price == null || Number(option.price) <= 0 ? "" : String(option.price),
         rate_unit: name.toLowerCase() === "diamond" ? "carat" : "gram"
       });
     }
@@ -77,7 +94,7 @@ function blankForm(rateSpecs = []) {
     wastage_percentage: "0",
     reason: "",
     rate_specs: rateSpecs,
-    rates: Object.fromEntries(rateSpecs.map(({ key }) => [key, ""]))
+    rates: Object.fromEntries(rateSpecs.map(({ key, price }) => [key, price || ""]))
   };
 }
 
@@ -109,9 +126,9 @@ function formFromBatch(batch, catalogSpecs = []) {
     making_charge_type: batch.making_charge_type,
     making_charge_value: String(batch.making_charge_value),
     wastage_percentage: String(batch.wastage_percentage),
-    rates: Object.fromEntries(specs.map(({ key, metal_type, purity }) => {
+    rates: Object.fromEntries(specs.map(({ key, metal_type, purity, price }) => {
       const rate = batch.rates.find((item) => rateKey(item.metal_type, item.purity) === rateKey(metal_type, purity));
-      return [key, rate ? String(rate.rate_per_unit ?? rate.rate_per_gram) : ""];
+      return [key, rate ? String(rate.rate_per_unit ?? rate.rate_per_gram) : price || ""];
     }))
   };
 }
@@ -153,6 +170,9 @@ function TablePagination({ page, pageSize, total, onPageChange }) {
 }
 
 export default function DailyGoldRate() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const openRateFormRequested = useRef(Boolean(location.state?.openRateForm));
   const { current, loading: currentLoading, error: currentError, refresh } = useGoldRates();
   const [form, setForm] = useState(blankForm);
   const [rateSpecs, setRateSpecs] = useState([]);
@@ -183,6 +203,13 @@ export default function DailyGoldRate() {
         if (active) {
           setRateSpecs(specs);
           if (!specs.length) toast.error("Add active metals with purities before setting daily rates.");
+          if (openRateFormRequested.current) {
+            openRateFormRequested.current = false;
+            setForm(blankForm(specs));
+            setReasonOption("");
+            setFormOpen(true);
+            navigate(location.pathname, { replace: true, state: null });
+          }
         }
       })
       .catch((error) => {
@@ -193,7 +220,7 @@ export default function DailyGoldRate() {
         if (active) setMetalsLoading(false);
       });
     return () => { active = false; };
-  }, []);
+  }, [location.pathname, navigate]);
 
   const loadHistory = useCallback(async () => {
     try {
@@ -333,7 +360,7 @@ export default function DailyGoldRate() {
       batchForm.rate_specs = rateSpecs;
       batchForm.rates = Object.fromEntries(rateSpecs.map((spec) => {
         const rate = batch.rates.find((item) => rateKey(item.metal_type, item.purity) === spec.key);
-        return [spec.key, rate ? String(rate.rate_per_unit ?? rate.rate_per_gram) : ""];
+        return [spec.key, rate ? String(rate.rate_per_unit ?? rate.rate_per_gram) : spec.price || ""];
       }));
     }
     setForm({
@@ -466,9 +493,18 @@ export default function DailyGoldRate() {
           </section>
 
           <section className="border-t border-slate-100 pt-6">
-            <div className="mb-4 flex items-center gap-3">
-              <span className="grid h-9 w-9 place-items-center rounded-xl bg-amber-50 text-sm font-black text-amber-700">02</span>
-              <div><h3 className="font-bold text-slate-900">Metal & purity rates</h3><p className="text-xs text-slate-500">Enter one or more rates; leave unused purities blank.</p></div>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="grid h-9 w-9 place-items-center rounded-xl bg-amber-50 text-sm font-black text-amber-700">02</span>
+                <div><h3 className="font-bold text-slate-900">Metal & purity rates</h3><p className="text-xs text-slate-500">Enter one or more rates; leave unused purities blank.</p></div>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate("/admin/metals?add=1&returnTo=daily-gold-rate")}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#006B62] px-3.5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#00564f]"
+              >
+                <FiPlus aria-hidden="true" /> Add Metal Type
+              </button>
             </div>
             {metalsLoading ? <p className="text-sm text-slate-500">Loading active metals and purities...</p> : !form.rate_specs.length ? (
               <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">No active metals with configured purities are available. Add a metal and purity in Metals Management first.</p>

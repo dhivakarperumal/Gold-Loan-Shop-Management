@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import api from "../../api";
 import { toast } from "react-hot-toast";
 import useAdminCachedList from "../useAdminCachedList";
@@ -20,15 +21,44 @@ import {
 } from "react-icons/fi";
 import { resolveBackendImageUrl } from "../../Components/Home/productDisplay";
 
-const EMPTY_FORM = { name: "", purity: "", description: "", image: "", status: "Active" };
+const EMPTY_FORM = { name: "", purityOptions: [], description: "", image: "", status: "Active" };
 
-const parsePurities = (purity) => String(purity || "").split(",").map((value) => value.trim()).filter(Boolean);
+const getPurityOptions = (metal) => {
+  try {
+    const options = typeof metal.purity_options === "string"
+      ? JSON.parse(metal.purity_options)
+      : metal.purity_options;
+    if (Array.isArray(options) && options.length) {
+      return options.map((option) => ({
+        purity: String(option?.purity || ""),
+        price: option?.price == null ? "" : String(option.price)
+      }));
+    }
+  } catch (error) {
+    console.error("Failed to read metal purity options:", error);
+  }
+  return String(metal.purity || "")
+    .split(",")
+    .map((purity) => purity.trim())
+    .filter(Boolean)
+    .map((purity) => ({ purity, price: "" }));
+};
+
+const getPuritySummary = (metal) => getPurityOptions(metal)
+  .map(({ purity, price }) => purity && price !== ""
+    ? `${purity} · ₹${price}/${String(metal.name || "").toLowerCase() === "diamond" ? "ct" : "g"}`
+    : purity)
+  .filter(Boolean)
+  .join(", ");
 
 const getMetalImageUrl = (image) => {
   return typeof image === "string" ? resolveBackendImageUrl(image) : "";
 };
 
 const Metals = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const isAddDialogRequested = new URLSearchParams(location.search).get("add") === "1";
   const { data: metals, setData: setMetals, loading, refreshing } = useAdminCachedList(
     "admin:metals",
     async () => {
@@ -44,12 +74,13 @@ const Metals = () => {
   const [editingMetal, setEditingMetal] = useState(null);
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [purityInput, setPurityInput] = useState("");
+  const [purityPriceInput, setPurityPriceInput] = useState("");
   const [saving, setSaving] = useState(false);
 
   const filteredMetals = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return metals.filter((metal) => {
-      const matchesSearch = !query || [metal.name, metal.purity, metal.description]
+      const matchesSearch = !query || [metal.name, getPuritySummary(metal), metal.description]
         .some((value) => String(value || "").toLowerCase().includes(query));
       const matchesStatus = statusFilter === "All" || metal.status === statusFilter;
       return matchesSearch && matchesStatus;
@@ -63,6 +94,7 @@ const Metals = () => {
     setEditingMetal(null);
     setFormData(EMPTY_FORM);
     setPurityInput("");
+    setPurityPriceInput("");
     setIsModalOpen(true);
   };
 
@@ -70,13 +102,14 @@ const Metals = () => {
     setEditingMetal(metal);
     setFormData({
       name: metal.name || "",
-      purity: metal.purity || "",
+      purityOptions: getPurityOptions(metal),
       description: metal.description || "",
       image: getMetalImageUrl(metal.image),
       imagePath: metal.image || "",
       status: metal.status || "Active"
     });
     setPurityInput("");
+    setPurityPriceInput("");
     setIsModalOpen(true);
   };
 
@@ -86,32 +119,50 @@ const Metals = () => {
     setEditingMetal(null);
     setFormData(EMPTY_FORM);
     setPurityInput("");
+    setPurityPriceInput("");
+    const searchParams = new URLSearchParams(location.search);
+    if (searchParams.get("returnTo") === "daily-gold-rate") {
+      navigate("/admin/settings/daily-gold-rate", { replace: true });
+    } else if (searchParams.get("add") === "1") {
+      navigate("/admin/metals", { replace: true });
+    }
   };
 
   const addPurity = () => {
     const purity = purityInput.trim();
     if (!purity) return;
 
-    const purities = parsePurities(formData.purity);
-    if (purities.some((value) => value.toLowerCase() === purity.toLowerCase())) {
+    if (formData.purityOptions.some((option) => option.purity.toLowerCase() === purity.toLowerCase())) {
       toast.error("This purity has already been added.");
       return;
     }
 
-    const nextPurity = [...purities, purity].join(", ");
+    const nextPurity = [...formData.purityOptions.map((option) => option.purity), purity].join(", ");
     if (nextPurity.length > 50) {
       toast.error("Combined purity values must be 50 characters or fewer.");
       return;
     }
+    if (formData.purityOptions.length >= 50) {
+      toast.error("A metal can have at most 50 purity options.");
+      return;
+    }
+    if (purityPriceInput.trim() && (!Number.isFinite(Number(purityPriceInput)) || Number(purityPriceInput) < 0)) {
+      toast.error("Enter a non-negative price for this purity.");
+      return;
+    }
 
-    setFormData((current) => ({ ...current, purity: nextPurity }));
+    setFormData((current) => ({
+      ...current,
+      purityOptions: [...current.purityOptions, { purity, price: purityPriceInput.trim() }]
+    }));
     setPurityInput("");
+    setPurityPriceInput("");
   };
 
   const removePurity = (indexToRemove) => {
     setFormData((current) => ({
       ...current,
-      purity: parsePurities(current.purity).filter((_, index) => index !== indexToRemove).join(", ")
+      purityOptions: current.purityOptions.filter((_, index) => index !== indexToRemove)
     }));
   };
 
@@ -150,7 +201,10 @@ const Metals = () => {
     event.preventDefault();
     const payload = {
       name: formData.name.trim(),
-      purity: formData.purity.trim(),
+      purityOptions: formData.purityOptions.map(({ purity, price }) => ({
+        purity: purity.trim(),
+        price: price.trim()
+      })),
       description: formData.description.trim(),
       image: formData.imagePath || null,
       status: formData.status
@@ -184,6 +238,13 @@ const Metals = () => {
       setEditingMetal(null);
       setFormData(EMPTY_FORM);
       setPurityInput("");
+      setPurityPriceInput("");
+      const searchParams = new URLSearchParams(location.search);
+      if (!editingMetal && searchParams.get("returnTo") === "daily-gold-rate") {
+        navigate("/admin/settings/daily-gold-rate", { state: { openRateForm: true } });
+      } else if (searchParams.get("add") === "1") {
+        navigate("/admin/metals", { replace: true });
+      }
     } catch (error) {
       console.error("Failed to save metal:", error);
       toast.error(error.response?.data?.message || "Failed to save metal.");
@@ -349,7 +410,7 @@ const Metals = () => {
                       </span>
                     </div>
                   </td>
-                  <td className="text-sm font-medium text-slate-600 px-4 py-4">{metal.purity || "—"}</td>
+                  <td className="text-sm font-medium text-slate-600 px-4 py-4">{getPuritySummary(metal) || "—"}</td>
                   <td className="max-w-sm text-sm text-slate-500 px-4 py-4">{metal.description || "—"}</td>
                   <td className="px-4 py-4">
                     <span className={`rounded-full px-3 py-1 text-xs font-bold ${metal.status === "Active" ? "bg-amber-50 text-amber-800" : "bg-gray-100 text-gray-600"}`}>
@@ -406,7 +467,7 @@ const Metals = () => {
               <dl className="space-y-3 border-t border-gray-100 pt-4">
                 <div>
                   <dt className="text-xs font-semibold uppercase tracking-wide text-gray-400">Purity</dt>
-                  <dd className="mt-1 text-sm font-medium text-slate-700">{metal.purity || "—"}</dd>
+                  <dd className="mt-1 text-sm font-medium text-slate-700">{getPuritySummary(metal) || "—"}</dd>
                 </div>
                 <div>
                   <dt className="text-xs font-semibold uppercase tracking-wide text-gray-400">Description</dt>
@@ -426,7 +487,7 @@ const Metals = () => {
         </div>
       )}
 
-      {isModalOpen && (
+      {(isModalOpen || isAddDialogRequested) && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
           <form onSubmit={handleSave} className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-gray-100 px-6 py-5">
@@ -454,10 +515,10 @@ const Metals = () => {
                     />
                   </label>
                   <div>
-                    <label htmlFor="metal-purity-input" className="block text-sm font-semibold text-slate-700">Purity</label>
-                    <div className="mt-1.5 flex gap-2">
+                    <span className="block text-sm font-semibold text-slate-700">Purity and price</span>
+                    <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_140px_auto]">
                       <input
-                        id="metal-purity-input"
+                        aria-label="Purity"
                         value={purityInput}
                         onChange={(event) => setPurityInput(event.target.value)}
                         onKeyDown={(event) => {
@@ -467,7 +528,24 @@ const Metals = () => {
                           }
                         }}
                         placeholder="e.g. 22K"
+                        maxLength={50}
                         className="min-w-0 flex-1 rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-normal text-slate-800 outline-none transition placeholder:text-gray-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+                      />
+                      <input
+                        aria-label="Initial price per gram or carat"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={purityPriceInput}
+                        onChange={(event) => setPurityPriceInput(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            addPurity();
+                          }
+                        }}
+                        placeholder={String(formData.name).toLowerCase() === "diamond" ? "Price / carat" : "Price / gram"}
+                        className="min-w-0 rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-normal text-slate-800 outline-none transition placeholder:text-gray-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
                       />
                       <button
                         type="button"
@@ -478,12 +556,29 @@ const Metals = () => {
                         <FiPlus aria-hidden="true" /> Add
                       </button>
                     </div>
-                    <p className="mt-1.5 text-xs text-gray-500">Add each purity separately. You can add multiple values.</p>
-                    {parsePurities(formData.purity).length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {parsePurities(formData.purity).map((purity, index) => (
-                          <span key={`${purity}-${index}`} className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 py-1 pl-3 pr-1 text-xs font-semibold text-amber-800">
-                            {purity}
+                    <p className="mt-1.5 text-xs text-gray-500">Add each purity and its optional starting price separately.</p>
+                    {formData.purityOptions.length > 0 && (
+                      <div className="mt-2 space-y-2">
+                        {formData.purityOptions.map(({ purity, price }, index) => (
+                          <div key={`${purity}-${index}`} className="flex items-center justify-between gap-3 rounded-xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+                            <span>{purity}</span>
+                            <label className="ml-auto flex items-center gap-2 text-amber-800">
+                              <span>₹ / {String(formData.name).toLowerCase() === "diamond" ? "ct" : "g"}</span>
+                              <input
+                                aria-label={`${purity} price`}
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={price}
+                                onChange={(event) => setFormData((current) => ({
+                                  ...current,
+                                  purityOptions: current.purityOptions.map((option, optionIndex) =>
+                                    optionIndex === index ? { ...option, price: event.target.value } : option
+                                  )
+                                }))}
+                                className="w-28 rounded-lg border border-amber-200 bg-white px-2 py-1 text-xs text-slate-800 outline-none focus:border-amber-500"
+                              />
+                            </label>
                             <button
                               type="button"
                               onClick={() => removePurity(index)}
@@ -492,7 +587,7 @@ const Metals = () => {
                             >
                               <FiX size={12} aria-hidden="true" />
                             </button>
-                          </span>
+                          </div>
                         ))}
                       </div>
                     )}
