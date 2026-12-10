@@ -788,9 +788,15 @@ export default function BillingManagement() {
   const [todayKey] = useState(() => new Date().toLocaleDateString("en-CA"));
   const [customers, setCustomers] = useState(() => (
     initialTakeOrderCustomer && typeof initialTakeOrderCustomer === "object"
-      ? [{ ...EMPTY_CUSTOMER, ...initialTakeOrderCustomer }]
+      ? [{
+        ...EMPTY_CUSTOMER,
+        ...initialTakeOrderCustomer,
+        customer_id: initialTakeOrderCustomer.customer_id ? String(initialTakeOrderCustomer.customer_id) : ""
+      }]
       : [{ ...EMPTY_CUSTOMER }]
   ));
+  const [registeredCustomers, setRegisteredCustomers] = useState([]);
+  const [registeredCustomersLoading, setRegisteredCustomersLoading] = useState(true);
   const [products, setProducts] = useState(() => initialTakeOrderItems);
   const [productToAdd, setProductToAdd] = useState({ ...EMPTY_PRODUCT });
   const [productEntryMode, setProductEntryMode] = useState("catalog");
@@ -1030,6 +1036,22 @@ export default function BillingManagement() {
 
   useEffect(() => { loadBills(); }, [loadBills]);
   useEffect(() => { loadCatalogProducts(); }, [loadCatalogProducts]);
+  useEffect(() => {
+    let active = true;
+    api.get("/customers")
+      .then(({ data }) => {
+        if (!Array.isArray(data)) throw new TypeError("The customers response must be an array.");
+        if (active) setRegisteredCustomers(data);
+      })
+      .catch((error) => {
+        console.error("Failed to fetch registered customers:", error);
+        if (active) toast.error(error.response?.data?.message || "Could not load saved customers.");
+      })
+      .finally(() => {
+        if (active) setRegisteredCustomersLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     let active = true;
     api.get("/categories")
@@ -1653,6 +1675,34 @@ export default function BillingManagement() {
     setter((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, [field]: value } : row));
   };
 
+  const selectRegisteredCustomer = (index, customerId) => {
+    if (!customerId) {
+      updateRow(setCustomers, index, "customer_id", "");
+      return;
+    }
+    const selected = registeredCustomers.find((item) => String(item.id) === customerId);
+    if (!selected) {
+      toast.error("That saved customer could not be found.");
+      return;
+    }
+    setCustomers((rows) => rows.map((row, rowIndex) => rowIndex === index ? {
+      customer_id: String(selected.id),
+      name: selected.full_name || "",
+      phone: selected.mobile || "",
+      email: selected.email || "",
+      address: [
+        selected.address,
+        [selected.city, selected.district, selected.state, selected.pincode].filter(Boolean).join(", ")
+      ].filter(Boolean).join(", ")
+    } : row));
+  };
+
+  const updateCustomerField = (index, field, value) => {
+    setCustomers((rows) => rows.map((row, rowIndex) => rowIndex === index
+      ? { ...row, [field]: value, customer_id: "" }
+      : row));
+  };
+
   const getCatalogProductForBill = (productId) => {
     const selected = catalogProducts.find((item) => String(item.id) === productId);
     if (!selected) return null;
@@ -1831,7 +1881,7 @@ export default function BillingManagement() {
     setSaving(true);
     try {
       const billingPayload = {
-        customers,
+        customers: customers.map(({ name, phone, email, address }) => ({ name, phone, email, address })),
         products: products.map((product) => product.manual_entry ? {
           manual_entry: true,
           product_name_id: product.product_name_id == null ? null : Number(product.product_name_id),
@@ -2269,16 +2319,37 @@ export default function BillingManagement() {
               {customers.map((customer, index) => (
                 <div key={`customer-${index}`} className="space-y-3 rounded-lg border border-slate-100 p-4">
                   {!takeOrderBilling && customers.length > 1 && <div className="flex justify-end"><button type="button" onClick={() => setCustomers((rows) => rows.filter((_, rowIndex) => rowIndex !== index))} className="text-rose-500" aria-label={`Remove customer ${index + 1}`}><FiTrash2 /></button></div>}
+                  {!takeOrderBilling && (
+                    <label className="block text-xs font-semibold text-slate-600">
+                      Saved customer (optional)
+                      <select
+                        value={customer.customer_id || ""}
+                        onChange={(event) => selectRegisteredCustomer(index, event.target.value)}
+                        disabled={registeredCustomersLoading}
+                        className={inputClass}
+                      >
+                        <option value="">{registeredCustomersLoading ? "Loading saved customers..." : "Manual entry / choose later"}</option>
+                        {registeredCustomers.map((registeredCustomer) => (
+                          <option key={registeredCustomer.id} value={String(registeredCustomer.id)}>
+                            {registeredCustomer.full_name} · {registeredCustomer.mobile}
+                          </option>
+                        ))}
+                      </select>
+                      <span className="mt-1 block font-normal text-slate-500">
+                        Choose a saved profile to fill the details, or enter a customer manually below.
+                      </span>
+                    </label>
+                  )}
                   <div className="grid gap-3 md:grid-cols-2">
-                    <TextField label="Customer Name" value={customer.name} onChange={(value) => updateRow(setCustomers, index, "name", value)} required placeholder="Enter customer name" readOnly={Boolean(takeOrderBilling)} />
-                    <TextField label="Phone Number" value={customer.phone} onChange={(value) => updateRow(setCustomers, index, "phone", value)} type="tel" required placeholder="Enter phone number" readOnly={Boolean(takeOrderBilling)} />
-                    <TextField label="Email Address" value={customer.email} onChange={(value) => updateRow(setCustomers, index, "email", value)} type="email" placeholder="Enter email address" readOnly={Boolean(takeOrderBilling)} />
+                    <TextField label="Customer Name" value={customer.name} onChange={(value) => updateCustomerField(index, "name", value)} required placeholder="Enter customer name" readOnly={Boolean(takeOrderBilling)} />
+                    <TextField label="Phone Number" value={customer.phone} onChange={(value) => updateCustomerField(index, "phone", value)} type="tel" required placeholder="Enter phone number" readOnly={Boolean(takeOrderBilling)} />
+                    <TextField label="Email Address" value={customer.email} onChange={(value) => updateCustomerField(index, "email", value)} type="email" placeholder="Enter email address" readOnly={Boolean(takeOrderBilling)} />
                     <label className={labelClass}>
                       Address
                       <textarea
                         className={`${inputClass} min-h-20`}
                         value={customer.address}
-                        onChange={(event) => updateRow(setCustomers, index, "address", event.target.value)}
+                        onChange={(event) => updateCustomerField(index, "address", event.target.value)}
                         rows="2"
                         maxLength={500}
                         placeholder="Enter customer address"
