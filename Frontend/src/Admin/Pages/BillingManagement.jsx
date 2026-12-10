@@ -79,17 +79,6 @@ function getProductImage(product) {
   return getProductImageUrl(product);
 }
 
-function resolvePrintImageUrl(imageUrl) {
-  if (!imageUrl) return "";
-  if (/^(?:data:image\/|blob:)/i.test(imageUrl)) return imageUrl;
-  try {
-    const parsed = new URL(imageUrl, window.location.origin);
-    return ["http:", "https:"].includes(parsed.protocol) ? parsed.href : "";
-  } catch {
-    return "";
-  }
-}
-
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => ({
     "&": "&amp;",
@@ -1338,43 +1327,12 @@ export default function BillingManagement() {
     }
 
     const billCustomers = decodeArray(bill.customers);
-    const rawBillProducts = decodeArray(bill.products);
-    const missingImageIds = [...new Set(
-      rawBillProducts
-        .map(getProductWithCatalogDetails)
-        .filter((product) => product.product_id && !getProductImage(product))
-        .map((product) => String(product.product_id))
-    )];
-    const fetchedProductsById = new Map();
-    if (missingImageIds.length) {
-      await Promise.all(
-        missingImageIds.map(async (productId) => {
-          try {
-            const { data } = await api.get(`/products/${productId}`);
-            if (data) fetchedProductsById.set(productId, data);
-          } catch {
-            // Keep printing cleanly even if a catalog product was removed.
-          }
-        })
-      );
-    }
-    const billProducts = rawBillProducts.map((savedProduct) => {
-      const enriched = getProductWithCatalogDetails(savedProduct);
-      if (getProductImage(enriched)) return enriched;
-      const fetched = fetchedProductsById.get(String(savedProduct.product_id || ""));
-      if (!fetched) return enriched;
-      return {
-        ...enriched,
-        images: hasStoredMedia(fetched.images) ? fetched.images : enriched.images,
-        variants: hasStoredMedia(fetched.variants) ? fetched.variants : enriched.variants
-      };
-    });
+    const billProducts = decodeArray(bill.products).map(getProductWithCatalogDetails);
     const billExchanges = decodeArray(bill.exchanges);
     const lineItems = [
       ...billProducts.map((product) => ({
         name: product.product_name,
         nameTamil: product.product_name_ta || "",
-        image: resolvePrintImageUrl(getProductImage(product)),
         category: product.category,
         metalType: product.metal_type,
         purity: product.purity,
@@ -1391,7 +1349,6 @@ export default function BillingManagement() {
       })),
       ...billExchanges.map((exchange) => ({
         name: exchange.product_name || "Exchange item",
-        image: "",
         category: exchange.category,
         metalType: exchange.metal_type,
         purity: exchange.purity,
@@ -1406,36 +1363,32 @@ export default function BillingManagement() {
         isExchange: true
       }))
     ];
-    const rows = lineItems.map((item, index) => `
-      <tr>
-        <td class="px-4 py-4">${index + 1}</td>
-        <td class="${item.isExchange ? "exchange " : ""}px-4 py-4">
-          <div class="item-cell">
-            ${item.image ? `<img class="item-thumb" src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name || "Product")}" onerror="this.style.display='none'" />` : ""}
-            <span>${escapeHtml(item.name || "—")}${item.nameTamil ? `<br /><small>${escapeHtml(item.nameTamil)}</small>` : ""}</span>
-          </div>
-        </td>
-        <td class="px-4 py-4">${escapeHtml(item.quantity)}</td>
-        <td class="px-4 py-4">${escapeHtml(item.category || "—")}</td>
-        <td class="px-4 py-4">${escapeHtml(item.metalType || "—")}</td>
-        <td class="px-4 py-4">${escapeHtml(item.purity || "—")}</td>
-        <td class="px-4 py-4">${escapeHtml(item.makingCharge)}</td>
-        <td class="px-4 py-4">${formatWeight(item.weight, item.rateUnit === "carat" ? "carat" : "g")}</td>
-        <td class="px-4 py-4">${formatWeight(item.stoneWeight, "g")}</td>
-        <td class="px-4 py-4">${item.isExchange ? formatWeight(item.wastageWeight, item.rateUnit === "carat" ? "carat" : "g") : escapeHtml(item.wastageWeight)}</td>
-        <td class="px-4 py-4">${formatWeight(item.netWeight, item.rateUnit === "carat" ? "carat" : "g")}</td>
-        <td class="amount px-4 py-4">${item.rate == null || item.rate === "" ? "—" : `${currency(item.rate)} / ${escapeHtml(item.rateUnit)}`}</td>
-        <td class="amount ${item.isExchange ? "exchange " : ""}px-4 py-4">${item.isExchange ? "−" : ""}${currency(Math.abs(item.amount))}</td>
-      </tr>
-    `).join("");
-    const customerDetails = billCustomers.map((customer) => `
-      <div class="customer">
-        <strong>${escapeHtml(customer.name || "Customer")}</strong>
-        ${customer.phone ? `<div>${escapeHtml(customer.phone)}</div>` : ""}
-        ${customer.email ? `<div>${escapeHtml(customer.email)}</div>` : ""}
-        ${customer.address ? `<div>${escapeHtml(customer.address)}</div>` : ""}
-      </div>
-    `).join("");
+    const rows = lineItems.map((item, index) => {
+      const weightUnit = item.rateUnit === "carat" ? "carat" : "g";
+      const details = [
+        [item.category, item.metalType, item.purity].filter(Boolean).join(" · "),
+        item.weight == null || item.weight === "" ? "" : `Gross ${formatWeight(item.weight, weightUnit)}`,
+        item.stoneWeight == null || item.stoneWeight === "" ? "" : `Stone ${formatWeight(item.stoneWeight, "g")}`,
+        item.netWeight == null || item.netWeight === "" ? "" : `Net ${formatWeight(item.netWeight, weightUnit)}`,
+        item.makingCharge === "—" ? "" : `Making ${item.makingCharge}`,
+        item.wastageWeight == null || item.wastageWeight === "" || item.wastageWeight === "—"
+          ? ""
+          : `Wastage ${item.isExchange ? formatWeight(item.wastageWeight, weightUnit) : item.wastageWeight}`
+      ].filter(Boolean).join(" · ");
+      return `
+        <tr>
+          <td class="serial">${index + 1}</td>
+          <td class="description">
+            <strong>${escapeHtml(item.name || "—")}</strong>
+            ${item.nameTamil ? `<br><small lang="ta">${escapeHtml(item.nameTamil)}</small>` : ""}
+            ${details ? `<br><small>${escapeHtml(details)}</small>` : ""}
+          </td>
+          <td class="rate">${item.rate == null || item.rate === "" ? "—" : `${currency(item.rate)} / ${escapeHtml(item.rateUnit)}`}</td>
+          <td class="quantity">${escapeHtml(item.quantity)}</td>
+          <td class="amount ${item.isExchange ? "exchange" : ""}">${item.isExchange ? "−" : ""}${currency(Math.abs(item.amount))}</td>
+        </tr>
+      `;
+    }).join("");
     const exchangeTotal = billExchanges.reduce((sum, item) => sum + (Number(item.credit_amount) || 0), 0);
     const date = bill.created_at ? new Date(bill.created_at).toLocaleDateString("en-IN") : "—";
     let receiptSettings;
@@ -1469,7 +1422,18 @@ export default function BillingManagement() {
     const shopName = escapeHtml(receiptSettings.shopName);
     const shopAddress = escapeHtml(receiptSettings.address);
     const shopGstNumber = escapeHtml(receiptSettings.gstNumber);
+    const shopPhone = escapeHtml(receiptSettings.phone);
     const footerMessage = escapeHtml(receiptSettings.footerMessage);
+    const customerNames = billCustomers.map((customer) => customer.name).filter(Boolean).join(", ");
+    const customerPhones = billCustomers.map((customer) => customer.phone).filter(Boolean).join(", ");
+    const customerAddresses = billCustomers.map((customer) => customer.address).filter(Boolean).join(", ");
+    const customerEmails = billCustomers.map((customer) => customer.email).filter(Boolean).join(", ");
+    const paymentMethod = escapeHtml(bill.payment_method || "—");
+    const balanceDue = Math.max(0, Number(bill.balance_due) || 0);
+    const paidInFull = balanceDue === 0;
+    const statusStamp = paidInFull
+      ? `<div class="stamp paid"><strong>PAID</strong><small>PAID IN FULL</small></div>`
+      : `<div class="stamp due"><strong>BALANCE DUE</strong><small>Due ${currency(balanceDue)}</small></div>`;
 
     try {
       printWindow.document.open();
@@ -1480,78 +1444,106 @@ export default function BillingManagement() {
           <title>Bill ${escapeHtml(bill.invoice_no)}</title>
           <style>
             * { box-sizing: border-box; }
-            body { margin: 0; padding: 36px; color: #1e293b; font: 14px Arial, sans-serif; }
-            header { display: flex; flex-direction: column; align-items: center; gap: 12px; padding-bottom: 12px; text-align: center; }
-            .brand { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-            .logo { display: block; width: 96px; height: 76px; object-fit: contain; }
-            h1 { margin: 0 0 6px; color: #00695c; font-size: 26px; }
-            .address { max-width: 620px; color: #475569; line-height: 1.5; }
-            .invoice-meta { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 12px 0; border-top: 1px solid #cbd5e1; border-bottom: 2px solid #00695c; }
-            .invoice-meta-right { text-align: right; }
-            h2 { margin: 24px 0 10px; font-size: 16px; }
-            p { margin: 4px 0; }
-            .customers { display: flex; flex-wrap: wrap; gap: 20px; }
-            .customer { min-width: 200px; line-height: 1.6; }
-            table { width: 100%; margin-top: 12px; border-collapse: collapse; }
-            th, td { padding: 16px; border-bottom: 1px solid #e2e8f0; text-align: left; }
-            th { background: #f1f5f9; font-size: 11px; text-transform: uppercase; }
-            .item-cell { display: flex; align-items: center; gap: 8px; }
-            .item-thumb { width: 34px; height: 34px; border-radius: 6px; border: 1px solid #e2e8f0; object-fit: cover; flex-shrink: 0; background: #f8fafc; }
-            .amount { text-align: right; white-space: nowrap; }
-            .exchange { color: #be123c; font-weight: 600; }
-            th.amount { text-align: right; }
-            .totals { width: min(100%, 340px); margin: 20px 0 0 auto; }
-            .total-row { display: flex; justify-content: space-between; gap: 20px; padding: 6px 0; }
-            .grand-total { margin-top: 6px; padding-top: 12px; border-top: 2px solid #cbd5e1; font-size: 18px; font-weight: 700; }
-            footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid #cbd5e1; color: #475569; text-align: center; line-height: 1.6; }
-            footer strong { display: block; margin-bottom: 4px; color: #00695c; font-size: 15px; }
-            footer .thanks { color: #1e293b; font-weight: 600; }
-            @page { margin: 0; }
-            @media print { body { padding: 12mm; } }
+            body { margin: 0; padding: 0; color: #13314c; font: 9px Arial, sans-serif; }
+            .invoice { position: relative; width: calc(100% - 16mm); max-width: 170mm; min-height: 125mm; margin: 8mm auto; padding: 6mm; overflow: hidden; border: 1px solid #3985bd; }
+            .watermark { position: absolute; z-index: 0; top: 50%; left: 50%; width: 80mm; max-height: 80mm; object-fit: contain; opacity: .055; transform: translate(-50%, -50%); pointer-events: none; }
+            .content { position: relative; z-index: 1; }
+            .brand { display: flex; align-items: center; gap: 3mm; min-height: 18mm; padding-bottom: 3mm; border-bottom: 1px solid #c8d8e6; }
+            .logo { flex: 0 0 auto; width: 22mm; height: 17mm; object-fit: contain; }
+            .shop-info { min-width: 0; flex: 1; }
+            .shop-name { margin: 0 0 1mm; color: #123d60; font-size: 14px; font-weight: 800; }
+            .address { margin: 0; color: #526b80; font-size: 8px; line-height: 1.35; }
+            .contact { flex: 0 0 auto; text-align: right; line-height: 1.7; }
+            .invoice-number { color: #b63b00; font-size: 9px; font-weight: 800; }
+            .invoice-title { width: max-content; margin: 2mm auto 3mm; padding: 1mm 4mm; border: 1px solid #12639a; border-radius: 2px; color: #123d60; font-size: 9px; font-weight: 800; letter-spacing: 1px; }
+            .payment-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; padding: 1mm 0 2mm; border-bottom: 1px dashed #9bb5ca; }
+            .payment-meta div { display: flex; justify-content: space-between; gap: 2mm; }
+            .payment-meta span { color: #536c82; }
+            .payment-meta strong { color: #123d60; }
+            .section-title { margin: 3mm 0 1mm; color: #123d60; font-size: 8px; font-weight: 800; letter-spacing: 1px; }
+            .party-row { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; min-height: 6mm; padding: 1.2mm 0; border-bottom: 1px dashed #a9bfd1; }
+            .party-field { display: flex; gap: 2mm; min-width: 0; }
+            .party-field span { flex: 0 0 auto; color: #536c82; }
+            .party-field strong { min-width: 0; overflow-wrap: anywhere; color: #153b5c; }
+            table { width: 100%; margin-top: 3mm; border-collapse: collapse; }
+            th, td { padding: 1.8mm 1.4mm; border: 1px solid #c0d0df; text-align: left; vertical-align: top; }
+            th { background: #123d60; color: white; font-size: 7px; letter-spacing: .2px; text-transform: uppercase; }
+            td { color: #1f3a52; }
+            .serial, .quantity { width: 8mm; text-align: center; }
+            .description { width: 48%; }
+            .description strong { font-size: 8px; }
+            .description small { color: #536c82; font-size: 7px; line-height: 1.45; }
+            .description [lang="ta"] { font-family: "Nirmala UI", "Latha", "Noto Sans Tamil", "Arial Unicode MS", sans-serif; }
+            .rate, .amount { text-align: right; white-space: nowrap; }
+            .exchange { color: #c62828; font-weight: 700; }
+            .summary { display: grid; grid-template-columns: 30mm minmax(0, 1fr); gap: 4mm; align-items: center; margin-top: 3mm; }
+            .stamp { display: flex; min-height: 17mm; flex-direction: column; align-items: center; justify-content: center; gap: 1mm; border: 1.4px solid currentColor; border-radius: 3px; text-align: center; transform: rotate(-8deg); }
+            .stamp strong { font-size: 10px; letter-spacing: 1px; }
+            .stamp small { font-size: 7px; font-weight: 700; }
+            .stamp.paid { color: #125b88; }
+            .stamp.due { color: #b64b0c; }
+            .totals { min-width: 0; }
+            .total-row { display: flex; justify-content: space-between; gap: 4mm; padding: 1mm 0; }
+            .grand-total { margin-top: 1mm; padding: 2mm 0; border-top: 1.5px solid #1b6fa4; border-bottom: 1px solid #c4d4e1; color: #123d60; font-size: 12px; font-weight: 800; }
+            .due-total { font-weight: 800; }
+            footer { margin-top: 4mm; padding-top: 3mm; border-top: 1px solid #c8d8e6; color: #123d60; text-align: center; font-size: 8px; font-weight: 700; }
+            @page { size: A4; margin: 0; }
+            @media print { .invoice { margin: 8mm auto; } }
+            @media screen and (max-width: 520px) { .invoice { width: calc(100% - 16px); margin: 8px auto; padding: 12px; } .logo { width: 18mm; } .shop-name { font-size: 12px; } .contact { max-width: 30%; overflow-wrap: anywhere; } }
           </style>
         </head>
         <body>
-          <header>
-            <div class="brand">
-              ${logoUrl ? `<img id="shop-logo" class="logo" src="${escapeHtml(logoUrl)}" alt="${shopName} logo" />` : ""}
-              <div>
-                <h1>${shopName}</h1>
-                ${shopAddress ? `<p class="address">${shopAddress}</p>` : ""}
-                ${shopGstNumber ? `<p class="address"><strong>GSTIN:</strong> ${shopGstNumber}</p>` : ""}
+          <main class="invoice">
+            ${logoUrl ? `<img class="watermark" src="${escapeHtml(logoUrl)}" alt="" />` : ""}
+            <div class="content">
+              <header class="brand">
+                ${logoUrl ? `<img id="shop-logo" class="logo" src="${escapeHtml(logoUrl)}" alt="${shopName} logo" />` : ""}
+                <div class="shop-info">
+                  <h1 class="shop-name">${shopName}</h1>
+                  ${shopAddress ? `<p class="address">${shopAddress}</p>` : ""}
+                  ${shopGstNumber ? `<p class="address"><strong>GSTIN:</strong> ${shopGstNumber}</p>` : ""}
+                </div>
+                <div class="contact">
+                  ${shopPhone ? `<div><strong>Cell:</strong> ${shopPhone}</div>` : ""}
+                  <div class="invoice-number">Bill No. ${escapeHtml(bill.invoice_no || "—")}</div>
+                </div>
+              </header>
+              <div class="invoice-title">INVOICE</div>
+              <div class="payment-meta">
+                <div><span>Payment</span><strong>${bill.payment_type === "EXCHANGE_GOLD" ? "Exchange Gold" : "Full Payment"}</strong></div>
+                <div><span>Payment Method</span><strong>${paymentMethod}</strong></div>
               </div>
+              <h2 class="section-title">PARTY DETAILS</h2>
+              <div class="party-row">
+                <div class="party-field"><span>Date:</span><strong>${escapeHtml(date)}</strong></div>
+                ${customerPhones ? `<div class="party-field"><span>Cell:</span><strong>${escapeHtml(customerPhones)}</strong></div>` : "<div></div>"}
+              </div>
+              <div class="party-row">
+                <div class="party-field"><span>Party Name:</span><strong>${escapeHtml(customerNames || "—")}</strong></div>
+                ${bill.tack_order_no ? `<div class="party-field"><span>Take Order No:</span><strong>${escapeHtml(bill.tack_order_no)}</strong></div>` : ""}
+              </div>
+              ${customerAddresses ? `<div class="party-row"><div class="party-field"><span>Party Address:</span><strong>${escapeHtml(customerAddresses)}</strong></div></div>` : ""}
+              ${customerEmails ? `<div class="party-row"><div class="party-field"><span>Party Mail ID:</span><strong>${escapeHtml(customerEmails)}</strong></div></div>` : ""}
+              <table>
+                <thead><tr><th class="serial">S.No.</th><th class="description">Description of Goods</th><th class="rate">Rate</th><th class="quantity">Qty</th><th class="amount">Amount</th></tr></thead>
+                <tbody>${rows || '<tr><td colspan="5">No items</td></tr>'}</tbody>
+              </table>
+              <div class="summary">
+                ${statusStamp}
+                <div class="totals">
+                  <div class="total-row"><span>Sub-Total</span><span>${currency(bill.sub_total)}</span></div>
+                  ${Number(bill.discount_amount) > 0 ? `<div class="total-row"><span>Discount</span><span>−${currency(bill.discount_amount)}</span></div>` : ""}
+                  ${exchangeTotal > 0 ? `<div class="total-row"><span>Exchange Amount</span><span>−${currency(exchangeTotal)}</span></div>` : ""}
+                  <div class="total-row"><span>GST</span><span>${currency(bill.gst_amount)}</span></div>
+                  <div class="total-row grand-total"><span>Total</span><span>${currency(bill.total_amount)}</span></div>
+                  ${Number(bill.cash_refund_amount) > 0 ? `<div class="total-row"><strong>Cash payout to customer</strong><strong>${currency(bill.cash_refund_amount)}</strong></div>` : ""}
+                  <div class="total-row"><span>Paid</span><span>${currency(bill.paid_amount)}</span></div>
+                  <div class="total-row due-total"><span>Balance Due</span><span>${currency(balanceDue)}</span></div>
+                </div>
+              </div>
+              <footer>${footerMessage || ""}</footer>
             </div>
-          </header>
-          <div class="invoice-meta">
-            <div>
-              <p>Invoice No: <strong>${escapeHtml(bill.invoice_no || "—")}</strong></p>
-              ${bill.tack_order_no ? `<p>Take Order No: <strong>${escapeHtml(bill.tack_order_no)}</strong></p>` : ""}
-            </div>
-            <div class="invoice-meta-right">
-              <p>Date: ${escapeHtml(date)}</p>
-              <p>Payment: ${bill.payment_type === "EXCHANGE_GOLD" ? "Exchange Gold" : "Full Payment"}</p>
-              <p>Payment Method: ${escapeHtml(bill.payment_method || "Not specified")}</p>
-            </div>
-          </div>
-          <h2>Customer${billCustomers.length === 1 ? "" : "s"}</h2>
-          <div class="customers">${customerDetails || "<p>No customer details</p>"}</div>
-          <h2>Items</h2>
-          <table>
-            <thead><tr><th class="px-4 py-4">S.No.</th><th class="px-4 py-4">Item</th><th class="px-4 py-4">Qty</th><th class="px-4 py-4">Category</th><th class="px-4 py-4">Metal</th><th class="px-4 py-4">Purity</th><th class="px-4 py-4">Making Charge</th><th class="px-4 py-4">Gross Weight</th><th class="px-4 py-4">Stone Weight</th><th class="px-4 py-4">Wastage</th><th class="px-4 py-4">Net Weight</th><th class="amount px-4 py-4">Rate</th><th class="amount px-4 py-4">Amount</th></tr></thead>
-            <tbody>${rows || '<tr><td colspan="13" class="px-4 py-4">No items</td></tr>'}</tbody>
-          </table>
-          <div class="totals">
-            <div class="total-row"><span>Sub-Total</span><span>${currency(bill.sub_total)}</span></div>
-            ${Number(bill.discount_amount) > 0 ? `<div class="total-row"><span>Discount</span><span>−${currency(bill.discount_amount)}</span></div>` : ""}
-            ${exchangeTotal > 0 ? `<div class="total-row"><span>Exchange Amount</span><span>−${currency(exchangeTotal)}</span></div>` : ""}
-            <div class="total-row"><span>GST</span><span>${currency(bill.gst_amount)}</span></div>
-            <div class="total-row grand-total"><span>Total</span><span>${currency(bill.total_amount)}</span></div>
-            ${Number(bill.cash_refund_amount) > 0 ? `<div class="total-row"><strong>Cash payout to customer</strong><strong>${currency(bill.cash_refund_amount)}</strong></div>` : ""}
-            <div class="total-row"><span>Paid</span><span>${currency(bill.paid_amount)}</span></div>
-            <div class="total-row"><strong>Balance Due</strong><strong>${currency(bill.balance_due)}</strong></div>
-          </div>
-          <footer>
-            ${footerMessage ? `<div class="thanks">${footerMessage}</div>` : ""}
-          </footer>
+          </main>
         </body>
       </html>`);
       printWindow.document.close();
