@@ -1,7 +1,12 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const { pool } = require('../src/config/db');
 const { normalizeBatch } = require('../src/controllers/goldRateController');
-const { findGoldRateForPurity, RATE_SPECS } = require('../src/modules/goldRateModule');
+const {
+  createAndActivateRateBatch,
+  findGoldRateForPurity,
+  RATE_SPECS
+} = require('../src/modules/goldRateModule');
 const { getRateSpecsFromMetals } = require('../src/modules/metalModule');
 
 const validRequest = () => ({
@@ -151,4 +156,84 @@ test('rejects duplicate and unconfigured dynamic rate entries', () => {
   assert.match(normalizeBatch(request, specs).error, /duplicate rate/i);
   request.rates = [{ metal_type: 'Gold', purity: '999', rate_unit: 'gram', rate_per_unit: 100 }];
   assert.match(normalizeBatch(request, specs).error, /not configured as active/i);
+});
+
+test('activates a newly created rate batch without treating it as an existing draft', async (context) => {
+  const originalGetConnection = pool.getConnection;
+  const rows = [];
+  let nextId = 1;
+  const connection = {
+    async beginTransaction() {},
+    async commit() {},
+    async rollback() {},
+    release() {},
+    async query(sql) {
+      if (sql.includes('GET_LOCK')) return [[{ acquired: 1 }], []];
+      if (sql.includes('RELEASE_LOCK')) return [[{ released: 1 }], []];
+      if (sql.includes('SELECT id, product_code')) return [[], []];
+      throw new Error(`Unexpected query: ${sql}`);
+    },
+    async execute(sql, values = []) {
+      if (sql.includes('INSERT INTO gold_rates')) {
+        const [
+          batch_id, rate_date, metal_type, purity, rate_per_gram, rate_unit,
+          making_charge_type, making_charge_value, wastage_percentage, effective_from, updated_by
+        ] = values;
+        rows.push({
+          id: nextId++,
+          batch_id,
+          rate_date,
+          metal_type,
+          purity,
+          rate_per_gram,
+          rate_unit,
+          making_charge_type,
+          making_charge_value,
+          wastage_percentage,
+          effective_from,
+          updated_by,
+          version: 1,
+          status: 'Active',
+          created_at: '2026-06-01T00:00:00.000Z',
+          updated_at: '2026-06-01T00:00:00.000Z'
+        });
+        return [{ insertId: rows[rows.length - 1].id }, []];
+      }
+      if (sql.includes('INSERT INTO gold_rate_history')) return [{ insertId: nextId++ }, []];
+      if (sql.includes('SELECT r.*, u.username')) {
+        return [rows.map((row) => ({
+          ...row,
+          rate_date_display: row.rate_date,
+          effective_from_utc: '2026-06-01T00:00:00.000Z',
+          batch_first_id: rows[0]?.id
+        })), []];
+      }
+      if (sql.includes('SELECT id, batch_id, metal_type')) {
+        return [rows.filter((row) => row.status === 'Active' && row.batch_id !== values[0]), []];
+      }
+      if (sql.includes('SELECT effective_from <= UTC_TIMESTAMP()')) return [[{ effective_now: 1 }], []];
+      if (sql.includes("SET status = 'Archived'")) {
+        rows.forEach((row) => {
+          if (row.status === 'Active' && row.batch_id !== values[1]) row.status = 'Archived';
+        });
+        return [{ affectedRows: rows.length }, []];
+      }
+      if (sql.includes("SET status = 'Active'")) {
+        rows.forEach((row) => { if (row.batch_id === values[0] || row.batch_id === values[1]) row.status = 'Active'; });
+        return [{ affectedRows: rows.length }, []];
+      }
+      if (sql.includes('SET version = ?')) return [{ affectedRows: rows.length }, []];
+      throw new Error(`Unexpected execute: ${sql}`);
+    }
+  };
+  pool.getConnection = async () => connection;
+  context.after(() => { pool.getConnection = originalGetConnection; });
+
+  const request = validRequest();
+  request.rates = [request.rates.find((rate) => rate.metal_type === 'Gold' && rate.purity === '916')];
+  const normalized = normalizeBatch(request);
+  const result = await createAndActivateRateBatch(normalized.batch, 1);
+
+  assert.equal(result.error, undefined);
+  assert.equal(result.batch.status, 'Active');
 });

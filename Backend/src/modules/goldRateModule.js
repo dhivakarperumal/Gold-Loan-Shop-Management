@@ -220,7 +220,7 @@ async function createAndActivateRateBatch(batch, userId) {
     lockAcquired = true;
     await connection.beginTransaction();
     await insertRateBatchRows(connection, batchId, batch, userId);
-    const result = await activateDraftBatch(batchId, batch.reason, userId, connection);
+    const result = await activateDraftBatch(batchId, batch.reason, userId, connection, true);
     if (result.error) {
       await connection.rollback();
       return result;
@@ -342,19 +342,23 @@ async function updateRateBatch(id, batch, userId, expectedVersion) {
   }
 }
 
-async function activateDraftBatch(id, reason, userId, connection) {
+async function activateDraftBatch(id, reason, userId, connection, newlyCreated = false) {
   let batch = await getRateBatchById(id, connection);
   if (!batch) return { error: 'NOT_FOUND' };
   const draftRows = await getRateBatchRowsForUpdate(batch.batch_id, connection);
   batch = groupRows(draftRows)[0];
   if (!batch) return { error: 'NOT_FOUND' };
-  if (batch.status !== 'Draft' || !batch.rates.length
-    || draftRows.length !== batch.rates.length || draftRows.some((row) => row.status !== 'Draft')) {
+  const incompleteBatch = !batch.rates.length || draftRows.length !== batch.rates.length;
+  const hasNonDraftRows = batch.status !== 'Draft' || draftRows.some((row) => row.status !== 'Draft');
+  if (incompleteBatch || (!newlyCreated && hasNonDraftRows)) {
     return { error: 'NOT_DRAFT' };
   }
   const [activeRows] = await connection.execute(
     `SELECT id, batch_id, metal_type, purity, rate_per_gram, rate_unit
-     FROM gold_rates WHERE status = 'Active' AND effective_from <= UTC_TIMESTAMP() FOR UPDATE`
+     FROM gold_rates
+     WHERE status = 'Active' AND effective_from <= UTC_TIMESTAMP() AND batch_id <> ?
+     FOR UPDATE`,
+    [batch.batch_id]
   );
   for (const row of activeRows) {
     await recordHistory(connection, {
@@ -366,8 +370,8 @@ async function activateDraftBatch(id, reason, userId, connection) {
   }
   await connection.execute(
     `UPDATE gold_rates SET status = 'Archived', updated_by = ?
-     WHERE status = 'Active' AND effective_from <= UTC_TIMESTAMP()`,
-    [userId]
+     WHERE status = 'Active' AND effective_from <= UTC_TIMESTAMP() AND batch_id <> ?`,
+    [userId, batch.batch_id]
   );
   await connection.execute(
     `UPDATE gold_rates SET status = 'Active', updated_by = ? WHERE batch_id = ?`,
