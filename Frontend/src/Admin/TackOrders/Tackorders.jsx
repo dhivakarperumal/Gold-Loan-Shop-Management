@@ -4,7 +4,8 @@ import { useLocation, useNavigate, useOutletContext } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import api from "../../api";
 import { formatCurrency, roundCurrency } from "../../utils/currency";
-import { calculatePriceForNetWeight } from "../../utils/productPricing";
+import { calculatePriceForNetWeight, findRateForMetalPurity } from "../../utils/productPricing";
+import useGoldRates from "../../PrivateRouter/useGoldRates";
 import { getProductImageUrl } from "../../Components/Home/productDisplay";
 import { FiArrowLeft, FiBox, FiMinus, FiPlus, FiSearch, FiTrash2, FiUser } from "react-icons/fi";
 
@@ -54,6 +55,26 @@ function getInitialCart(order) {
       net_gold_weight: item.net_gold_weight
     };
   });
+}
+
+function getCatalogProductPrice(product, rates) {
+  const savedPrice = Number(product.final_selling_price) > 0
+    ? Number(product.final_selling_price)
+    : Number(product.offer_price) > 0
+      ? Number(product.offer_price)
+      : Number(product.mrp || 0);
+  const weight = Number(product.net_gold_weight);
+  if (!Number.isFinite(weight) || weight <= 0) return { price: savedPrice, error: "" };
+
+  const rate = findRateForMetalPurity(rates, product.metal_type || "Gold", product.purity);
+  const ratePerUnit = Number(rate?.rate_per_unit ?? rate?.rate_per_gram);
+  if (!Number.isFinite(ratePerUnit) || ratePerUnit <= 0) {
+    return { price: null, error: `No active rate matches ${product.metal_type || "Gold"} ${product.purity || ""}.` };
+  }
+  return calculatePriceForNetWeight({
+    ...product,
+    gold_rate_per_gram: ratePerUnit
+  }, weight);
 }
 
 const INDIAN_STATES_AND_UTS = [
@@ -446,6 +467,8 @@ const TackOrders = () => {
   const { tackOrdersSearch: search, setTackOrdersSearch } = useOutletContext();
   const location = useLocation();
   const navigate = useNavigate();
+  const { current: currentGoldRates } = useGoldRates();
+  const metalRates = currentGoldRates?.rates || [];
   const editTackOrder = location.state?.editTackOrder;
   const [cart, setCart] = useState(() => getInitialCart(editTackOrder));
   const [products, setProducts] = useState([]);
@@ -610,16 +633,17 @@ const TackOrders = () => {
       toast.error("This product is not available for a pre-order.");
       return;
     }
+    const priceResult = getCatalogProductPrice(product, metalRates);
+    if (priceResult.price == null) {
+      toast.error(priceResult.error || "This product has no valid current price.");
+      return;
+    }
 
     const selectedVariant = Array.isArray(product.variants) ? product.variants[0] : null;
     const colorName = selectedVariant?.colorName || selectedVariant?.color || "Default";
     const size = selectedVariant?.selectedSizes?.[0] || "Free Size";
     const id = `${productId}:${encodeURIComponent(colorName)}:${encodeURIComponent(size)}`;
-    const price = Number(product.final_selling_price) > 0
-      ? Number(product.final_selling_price)
-      : Number(product.offer_price) > 0
-        ? Number(product.offer_price)
-        : Number(product.mrp || 0);
+    const price = priceResult.price;
     const existingItem = cart.find((item) => item.id === id);
     if (existingItem?.quantity >= 10000) {
       toast.error("A pre-order item cannot exceed 10,000 units.");
@@ -669,6 +693,13 @@ const TackOrders = () => {
       ...item,
       net_gold_weight: item.net_gold_weight ?? catalogProduct?.net_gold_weight
     };
+    const activeRate = findRateForMetalPurity(
+      metalRates,
+      pricingItem.metal_type || "Gold",
+      pricingItem.purity
+    );
+    const activeRatePerUnit = Number(activeRate?.rate_per_unit ?? activeRate?.rate_per_gram);
+    const hasCurrentRate = Number.isFinite(activeRatePerUnit) && activeRatePerUnit > 0;
     const originalWeight = Number(pricingItem.net_gold_weight);
     const canEditNetWeight = pricingItem.net_gold_weight != null
       && pricingItem.net_gold_weight !== ""
@@ -687,7 +718,12 @@ const TackOrders = () => {
       && weight <= 999999999.999
       && Math.abs(weight - Math.round(weight * 1000) / 1000) <= 0.0000001;
     const priceResult = validWeight
-      ? calculatePriceForNetWeight(pricingItem, weight)
+      ? hasCurrentRate
+        ? calculatePriceForNetWeight({
+          ...pricingItem,
+          gold_rate_per_gram: activeRatePerUnit
+        }, weight)
+        : { price: null, error: `No active rate matches ${pricingItem.metal_type || "Gold"} ${pricingItem.purity || ""}.` }
       : { price: null, error: "Enter a positive weight with up to 3 decimal places." };
     const price = priceResult.price ?? Number(item.price || 0);
 
@@ -877,11 +913,8 @@ const TackOrders = () => {
           {filteredProducts.map((product) => {
             const imageUrl = getProductImageUrl(product);
             const isActive = product.status === "Active";
-            const price = Number(product.final_selling_price) > 0
-              ? Number(product.final_selling_price)
-              : Number(product.offer_price) > 0
-                ? Number(product.offer_price)
-                : Number(product.mrp || 0);
+            const priceResult = getCatalogProductPrice(product, metalRates);
+            const price = priceResult.price;
 
             return (
               <article
@@ -917,7 +950,9 @@ const TackOrders = () => {
                     </div>
                     <div className="min-w-0 shrink text-right">
                       <p className="text-[9px] font-medium text-slate-500">Price</p>
-                      <p className="truncate text-[11px] font-extrabold text-[#14534a] sm:text-xs">{formatCurrency(price)}</p>
+                      <p className="truncate text-[11px] font-extrabold text-[#14534a] sm:text-xs">
+                        {price == null ? "Current rate unavailable" : formatCurrency(price)}
+                      </p>
                     </div>
                   </div>
 
@@ -931,9 +966,11 @@ const TackOrders = () => {
                     <button
                       type="button"
                       onClick={() => void addToCart(product)}
-                      disabled={!isActive}
+                      disabled={!isActive || price == null}
                       aria-label={`Add ${product.name || "product"} to pre-order`}
-                      title={isActive ? "Add to pre-order" : "Inactive products cannot be pre-ordered"}
+                      title={!isActive
+                        ? "Inactive products cannot be pre-ordered"
+                        : price == null ? priceResult.error : "Add to pre-order"}
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#14534a] text-white shadow-sm transition hover:bg-[#0f4039] hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14534a] disabled:cursor-not-allowed disabled:bg-slate-300"
                     >
                       <FiPlus size={17} aria-hidden="true" />

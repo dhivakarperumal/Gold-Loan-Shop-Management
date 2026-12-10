@@ -1,6 +1,10 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { calculateProductPricing, rateForProduct } = require('../src/services/productPricing');
+const {
+  calculateProductPricing,
+  priceProductAtCurrentRate,
+  rateForProduct
+} = require('../src/services/productPricing');
 
 const baseProduct = {
   net_gold_weight: 10,
@@ -86,6 +90,22 @@ test('matches product rates despite surrounding spaces and normalized purity lab
   ];
   assert.equal(rateForProduct(rates, ' 22K / 916 ', ' gold ').rate_per_gram, 9160);
   assert.equal(rateForProduct(rates, '999', 'Gold'), null);
+});
+
+test('prices a legacy product from the current rate matching its composite purity', () => {
+  const result = priceProductAtCurrentRate({
+    ...baseProduct,
+    metal_type: 'Gold',
+    purity: '22K / 916'
+  }, [{
+    metal_type: 'Gold',
+    purity: '916',
+    rate_per_unit: 9000,
+    rate_per_gram: 9000
+  }]);
+
+  assert.equal(result.rate.rate_per_unit, 9000);
+  assert.equal(result.pricing.final_selling_price, 96202);
 });
 
 test('uses the gold rate for diamond-labelled karat jewellery and the only silver rate for legacy silver purity labels', () => {

@@ -88,6 +88,24 @@ function rateForProduct(rates, purity, metalType) {
   return null;
 }
 
+function priceProductAtCurrentRate(product, rates, netGoldWeight = product.net_gold_weight) {
+  const weight = Number(netGoldWeight);
+  if (!Number.isFinite(weight) || weight <= 0) return { rate: null, pricing: null };
+  const metalType = product.metal_type || 'Gold';
+  const rate = rateForProduct(rates, product.purity, metalType);
+  if (!rate) {
+    return { error: `No active ${metalType} rate matches purity ${product.purity || ''}` };
+  }
+  const ratePerUnit = Number(rate.rate_per_unit ?? rate.rate_per_gram);
+  if (!Number.isFinite(ratePerUnit) || ratePerUnit <= 0) {
+    return { error: `The active rate for ${metalType} ${product.purity} is invalid` };
+  }
+  return {
+    rate,
+    pricing: calculateProductPricing({ ...product, net_gold_weight: weight }, ratePerUnit)
+  };
+}
+
 async function recalculateProductPrices(connection, rates, { reason, userId, rateDate }) {
   const [products] = await connection.query(`
     SELECT id, product_code, metal_type, purity, net_gold_weight, making_charge_type,
@@ -137,4 +155,9 @@ async function recalculateProductPrices(connection, rates, { reason, userId, rat
   return { examined: products.length, updated: changed };
 }
 
-module.exports = { calculateProductPricing, rateForProduct, recalculateProductPrices };
+module.exports = {
+  calculateProductPricing,
+  priceProductAtCurrentRate,
+  rateForProduct,
+  recalculateProductPrices
+};

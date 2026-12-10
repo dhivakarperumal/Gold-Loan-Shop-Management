@@ -13,6 +13,7 @@ const {
 } = require('../modules/billingModule');
 const { getProductNamesByIds } = require('../modules/productNameModule');
 const { findGoldRateForPurity, getCurrentGoldRates } = require('../modules/goldRateModule');
+const { priceProductAtCurrentRate } = require('../services/productPricing');
 const { parseDateRange } = require('../utils/dateRange');
 const { generateInvoiceNumber } = require('../modules/codeGenerationModule');
 
@@ -372,7 +373,13 @@ function normalizeBilling(body, currentRateSet = null, productNamesById = new Ma
   };
 }
 
-function mapSelectedProducts(rawProducts, catalogProducts, productNamesById = new Map(), options = {}) {
+function mapSelectedProducts(
+  rawProducts,
+  catalogProducts,
+  productNamesById = new Map(),
+  options = {},
+  currentRateSet = null
+) {
   if (!Array.isArray(rawProducts) || rawProducts.length < 1 || rawProducts.length > MAX_ITEMS) {
     return { error: `Add between 1 and ${MAX_ITEMS} products` };
   }
@@ -400,34 +407,48 @@ function mapSelectedProducts(rawProducts, catalogProducts, productNamesById = ne
     if (!catalogProduct || catalogProduct.status !== 'Active') {
       return { error: `Product ${index + 1} is no longer active in the catalog` };
     }
-    const price = Number(catalogProduct.final_selling_price) > 0
+    const currentPricing = currentRateSet
+      ? priceProductAtCurrentRate(catalogProduct, currentRateSet.rates || [])
+      : { rate: null, pricing: null };
+    if (currentPricing.error) {
+      return { error: `Product ${index + 1} cannot be priced: ${currentPricing.error}` };
+    }
+    const price = currentPricing.pricing?.final_selling_price ?? (Number(catalogProduct.final_selling_price) > 0
       ? Number(catalogProduct.final_selling_price)
       : Number(catalogProduct.offer_price) > 0
         ? Number(catalogProduct.offer_price)
-        : Number(catalogProduct.mrp || 0);
+        : Number(catalogProduct.mrp || 0));
     products.push({
       product_id: productId,
       product_name: catalogProduct.name,
       category: catalogProduct.category,
+      metal_type: catalogProduct.metal_type || '',
       purity: catalogProduct.purity || '',
       gross_weight: catalogProduct.gross_weight == null ? null : Number(catalogProduct.gross_weight),
       net_gold_weight: catalogProduct.net_gold_weight == null ? null : Number(catalogProduct.net_gold_weight),
       making_charge_type: catalogProduct.making_charge_type || '',
       making_charge: catalogProduct.making_charge == null ? null : Number(catalogProduct.making_charge),
-      rate_per_gram: catalogProduct.gold_rate_per_gram == null ? null : Number(catalogProduct.gold_rate_per_gram),
-      gold_value: catalogProduct.gold_value == null ? null : Number(catalogProduct.gold_value),
+      rate_per_gram: currentPricing.rate
+        ? Number(currentPricing.rate.rate_per_unit ?? currentPricing.rate.rate_per_gram)
+        : catalogProduct.gold_rate_per_gram == null ? null : Number(catalogProduct.gold_rate_per_gram),
+      rate_unit: currentPricing.rate?.rate_unit || 'gram',
+      gold_value: currentPricing.pricing?.gold_value
+        ?? (catalogProduct.gold_value == null ? null : Number(catalogProduct.gold_value)),
       mrp: catalogProduct.mrp == null ? null : Number(catalogProduct.mrp),
       offer_type: catalogProduct.offer_type || 'None',
-      offer_price: catalogProduct.offer_price == null ? null : Number(catalogProduct.offer_price),
-      discount_amount: catalogProduct.applied_discount == null ? 0 : Number(catalogProduct.applied_discount),
-      tax_amount: catalogProduct.tax_amount == null ? 0 : Number(catalogProduct.tax_amount),
+      offer_price: currentPricing.pricing?.offer_price
+        ?? (catalogProduct.offer_price == null ? null : Number(catalogProduct.offer_price)),
+      discount_amount: currentPricing.pricing?.applied_discount
+        ?? (catalogProduct.applied_discount == null ? 0 : Number(catalogProduct.applied_discount)),
+      tax_amount: currentPricing.pricing?.tax_amount
+        ?? (catalogProduct.tax_amount == null ? 0 : Number(catalogProduct.tax_amount)),
       price
     });
   }
   return { products };
 }
 
-async function resolveSelectedProducts(rawProducts, options = {}) {
+async function resolveSelectedProducts(rawProducts, options = {}, currentRateSet = null) {
   if (!Array.isArray(rawProducts) || rawProducts.length < 1 || rawProducts.length > MAX_ITEMS) {
     return { error: `Add between 1 and ${MAX_ITEMS} products` };
   }
@@ -459,7 +480,13 @@ async function resolveSelectedProducts(rawProducts, options = {}) {
     uniqueNameIds.length ? getProductNamesByIds(uniqueNameIds) : []
   ]);
   const productNamesById = new Map(productNames.map((productName) => [Number(productName.id), productName]));
-  const mappedProducts = mapSelectedProducts(rawProducts, catalogProducts, productNamesById, options);
+  const mappedProducts = mapSelectedProducts(
+    rawProducts,
+    catalogProducts,
+    productNamesById,
+    options,
+    currentRateSet
+  );
   return mappedProducts.error ? mappedProducts : { ...mappedProducts, productNamesById };
 }
 
@@ -475,12 +502,12 @@ async function getBillings(req, res, next) {
 
 async function postBilling(req, res, next) {
   try {
+    const currentRateSet = await getCurrentGoldRates();
     const { products, productNamesById, error: productsError } = await resolveSelectedProducts(req.body?.products, {
       requireProductNameId: true,
       requireActiveProductNames: true
-    });
+    }, currentRateSet || { rates: [] });
     if (productsError) return res.status(400).json({ message: productsError });
-    const currentRateSet = req.body?.payment_type === 'EXCHANGE_GOLD' ? await getCurrentGoldRates() : null;
     const { billing, error } = normalizeBilling({ ...req.body, products }, currentRateSet, productNamesById);
     if (error) return res.status(400).json({ message: error });
     billing.invoice_no = await generateInvoiceNumber();
@@ -596,9 +623,13 @@ async function putBilling(req, res, next) {
     if (Number(existing.paid_amount) > 0) {
       return res.status(409).json({ message: 'A bill with recorded payments cannot be edited.' });
     }
-    const { products, productNamesById, error: productsError } = await resolveSelectedProducts(req.body?.products);
+    const currentRateSet = await getCurrentGoldRates();
+    const { products, productNamesById, error: productsError } = await resolveSelectedProducts(
+      req.body?.products,
+      {},
+      currentRateSet || { rates: [] }
+    );
     if (productsError) return res.status(400).json({ message: productsError });
-    const currentRateSet = req.body?.payment_type === 'EXCHANGE_GOLD' ? await getCurrentGoldRates() : null;
     const { billing, error } = normalizeBilling({ ...req.body, products }, currentRateSet, productNamesById);
     if (error) return res.status(400).json({ message: error });
     billing.invoice_no = existing.invoice_no;

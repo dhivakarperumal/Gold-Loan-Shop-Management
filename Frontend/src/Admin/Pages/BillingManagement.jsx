@@ -7,6 +7,7 @@ import DateRangeFilter from "../Components/DateRangeFilter";
 import useGoldRates from "../../PrivateRouter/useGoldRates";
 import { getReceiptSettings } from "./receiptSettings";
 import { formatCompactCurrency, formatCurrency as currency, roundCurrency } from "../../utils/currency";
+import { calculatePriceForNetWeight, findRateForMetalPurity } from "../../utils/productPricing";
 import { getProductImageUrl } from "../../Components/Home/productDisplay";
 import { downloadXlsx, readXlsxRows } from "../../utils/xlsxWorkbook";
 
@@ -243,7 +244,7 @@ function getBillImportEntries(rows, catalogProducts) {
   return entries;
 }
 
-function resolveProductDetails(product, metalRates, activeRateSet) {
+function resolveProductDetails(product, metalRates, activeRateSet, preferActiveRate = false) {
   const metalType = product.metal_type || "Gold";
   const rate = findItemRate(metalRates, metalType, product.purity);
   const storedMakingCharge = Number(product.making_charge);
@@ -253,17 +254,22 @@ function resolveProductDetails(product, metalRates, activeRateSet) {
     && defaultMakingCharge > 0;
   const storedRate = Number(product.rate_per_gram);
   const activeRate = Number(rate?.rate_per_unit ?? rate?.rate_per_gram);
+  const useActiveRate = preferActiveRate && Number.isFinite(activeRate) && activeRate > 0;
   return {
     ...product,
     making_charge_type: useRateMakingCharge
       ? rate?.making_charge_type || activeRateSet?.making_charge_type
       : product.making_charge_type || rate?.making_charge_type || activeRateSet?.making_charge_type || "",
     making_charge: useRateMakingCharge ? defaultMakingCharge : product.making_charge,
-    rate_per_gram: Number.isFinite(storedRate) && storedRate > 0
-      ? storedRate
-      : Number.isFinite(activeRate) && activeRate > 0 ? activeRate : null,
-    rate_unit: Number.isFinite(storedRate) && storedRate > 0
-      ? product.rate_unit || "gram"
+    rate_per_gram: useActiveRate
+      ? activeRate
+      : Number.isFinite(storedRate) && storedRate > 0
+        ? storedRate
+        : Number.isFinite(activeRate) && activeRate > 0 ? activeRate : null,
+    rate_unit: useActiveRate
+      ? rate?.rate_unit || product.rate_unit || "gram"
+      : Number.isFinite(storedRate) && storedRate > 0
+        ? product.rate_unit || "gram"
       : rate?.rate_unit || product.rate_unit || "gram"
   };
 }
@@ -288,14 +294,7 @@ function TextField({ label, value, onChange, type = "text", required = false, re
 }
 
 function findItemRate(metalRates, metalType, purity) {
-  const normalizedMetal = String(metalType || "").toLowerCase();
-  const purityText = String(purity || "").toLowerCase();
-  const normalizedPurity = purityText.match(/\d{3}/)?.[0]
-    || ({ "24k": "999", "22k": "916", "20k": "833", "18k": "750", "14k": "585" })[purityText.match(/\d{2}k/)?.[0]];
-  return metalRates.find((rate) => (
-    String(rate.metal_type).toLowerCase() === normalizedMetal
-    && String(rate.purity).toLowerCase() === String(normalizedPurity || purityText).toLowerCase()
-  ));
+  return findRateForMetalPurity(metalRates, metalType, purity);
 }
 
 function createManualProductDraft(metalRates = []) {
@@ -423,13 +422,15 @@ function ItemFields({ item, onChange, onCategorySelect, onMetalSelect, categorie
   );
 }
 
-function CatalogProductOption({ product, selected, onClick, onAdd, selectable = true }) {
+function CatalogProductOption({ product, selected, onClick, onAdd, displayPrice, selectable = true }) {
   const image = getProductImage(product);
-  const price = Number(product.final_selling_price) > 0
+  const savedPrice = Number(product.final_selling_price) > 0
     ? Number(product.final_selling_price)
     : Number(product.offer_price) > 0
       ? Number(product.offer_price)
       : Number(product.mrp || 0);
+  const price = displayPrice === undefined ? savedPrice : displayPrice;
+  const priceLabel = price == null ? "Current rate unavailable" : currency(price);
 
   if (onAdd) {
     const metalAndPurity = [product.metal_type, product.purity].filter(Boolean).join(" / ");
@@ -458,7 +459,7 @@ function CatalogProductOption({ product, selected, onClick, onAdd, selectable = 
         </span>
         <span className="min-w-0 shrink text-right">
           <span className="block text-[9px] font-medium text-slate-500">Price</span>
-          <span className="block truncate text-[11px] font-extrabold text-[#14534a] sm:text-xs">{currency(price)}</span>
+          <span className="block truncate text-[11px] font-extrabold text-[#14534a] sm:text-xs">{priceLabel}</span>
         </span>
       </span>
     );
@@ -531,13 +532,13 @@ function CatalogProductOption({ product, selected, onClick, onAdd, selectable = 
         <span className="mt-0.5 block truncate text-xs text-slate-500">
           {product.category || "Uncategorized"} · {product.purity || "Purity not set"}
         </span>
-        <span className="mt-0.5 block text-xs font-semibold text-[#00695C]">{currency(price)}</span>
+        <span className="mt-0.5 block text-xs font-semibold text-[#00695C]">{priceLabel}</span>
       </span>
     </button>
   );
 }
 
-function CatalogProductFields({ product, catalogProducts, loading, onSelect, onAdd, selectionId }) {
+function CatalogProductFields({ product, catalogProducts, loading, onSelect, onAdd, getProductPrice, selectionId }) {
   const [selectionMode, setSelectionMode] = useState("select");
   const [searchTerm, setSearchTerm] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("ALL");
@@ -636,6 +637,7 @@ function CatalogProductFields({ product, catalogProducts, loading, onSelect, onA
                     <CatalogProductOption
                       key={catalogProduct.id}
                       product={catalogProduct}
+                      displayPrice={getProductPrice?.(catalogProduct)}
                       selected={String(catalogProduct.id) === product.product_id}
                       onClick={() => onSelect(String(catalogProduct.id))}
                       onAdd={() => onAdd(String(catalogProduct.id))}
@@ -673,6 +675,7 @@ function CatalogProductFields({ product, catalogProducts, loading, onSelect, onA
                   <CatalogProductOption
                     key={catalogProduct.id}
                     product={catalogProduct}
+                    displayPrice={getProductPrice?.(catalogProduct)}
                     selected={String(catalogProduct.id) === product.product_id}
                     onClick={() => onSelect(String(catalogProduct.id))}
                     onAdd={() => onAdd(String(catalogProduct.id))}
@@ -726,6 +729,7 @@ function CatalogProductFields({ product, catalogProducts, loading, onSelect, onA
           <CatalogProductOption
             key={catalogProduct.id}
             product={catalogProduct}
+            displayPrice={getProductPrice?.(catalogProduct)}
             selected={false}
             selectable={false}
             onAdd={() => onAdd(String(catalogProduct.id))}
@@ -1665,21 +1669,38 @@ export default function BillingManagement() {
       : Number(selected.offer_price) > 0
         ? Number(selected.offer_price)
         : Number(selected.mrp || 0);
-    return resolveProductDetails({
+    const resolved = resolveProductDetails({
+      ...selected,
       product_id: String(selected.id),
       product_name: selected.name,
       category: selected.category,
       purity: selected.purity || "",
       metal_type: selected.metal_type || "Gold",
-      gross_weight: selected.gross_weight ?? null,
-      net_gold_weight: selected.net_gold_weight ?? null,
-      making_charge_type: selected.making_charge_type || "",
-      making_charge: selected.making_charge ?? null,
       rate_per_gram: selected.gold_rate_per_gram ?? null,
-      rate_unit: selected.rate_unit || "gram",
       price
-    }, metalRates, currentGoldRates);
+    }, metalRates, currentGoldRates, true);
+    const hasNetWeight = Number(resolved.net_gold_weight) > 0;
+    const activeRate = findItemRate(metalRates, resolved.metal_type, resolved.purity);
+    const currentRate = Number(activeRate?.rate_per_unit ?? activeRate?.rate_per_gram);
+    const hasCurrentRate = Number.isFinite(currentRate) && currentRate > 0;
+    const currentPrice = hasNetWeight && hasCurrentRate
+      ? calculatePriceForNetWeight({
+        ...resolved,
+        gold_rate_per_gram: currentRate
+      }, Number(resolved.net_gold_weight)).price
+      : null;
+    return {
+      ...resolved,
+      price: hasNetWeight ? currentPrice : price,
+      current_rate_error: hasNetWeight && !hasCurrentRate
+        ? `No active rate matches ${resolved.metal_type} ${resolved.purity}.`
+        : ""
+    };
   };
+
+  const getCurrentCatalogPrice = (product) => (
+    getCatalogProductForBill(String(product.id))?.price ?? null
+  );
 
   const selectCatalogProduct = (productId) => {
     setProductToAdd(getCatalogProductForBill(productId) || { ...EMPTY_PRODUCT });
@@ -1689,6 +1710,10 @@ export default function BillingManagement() {
     const selectedProduct = getCatalogProductForBill(productId);
     if (!selectedProduct) {
       toast.error("Selected catalog product is no longer available.");
+      return;
+    }
+    if (selectedProduct.current_rate_error || selectedProduct.price == null) {
+      toast.error(selectedProduct.current_rate_error || "This product has no valid current price.");
       return;
     }
     setProducts((rows) => [...rows, selectedProduct]);
@@ -2321,6 +2346,7 @@ export default function BillingManagement() {
                       catalogProducts={catalogProducts}
                       loading={catalogLoading}
                       selectionId="new"
+                      getProductPrice={getCurrentCatalogPrice}
                       onSelect={selectCatalogProduct}
                       onAdd={addCatalogProduct}
                     />

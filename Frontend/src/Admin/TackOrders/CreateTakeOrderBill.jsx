@@ -5,6 +5,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import api from "../../api";
 import useGoldRates from "../../PrivateRouter/useGoldRates";
 import { formatCurrency as currency, roundCurrency } from "../../utils/currency";
+import { findRateForMetalPurity } from "../../utils/productPricing";
 import { getProductImageUrl } from "../../Components/Home/productDisplay";
 
 const EMPTY_EXCHANGE = {
@@ -46,10 +47,7 @@ function getPurityLabel(metalType, purity) {
 }
 
 function findRate(rates, metalType, purity) {
-  return rates.find((rate) => (
-    String(rate.metal_type).toLowerCase() === String(metalType).toLowerCase()
-    && getPurityLabel(rate.metal_type, rate.purity).toLowerCase() === String(purity).toLowerCase()
-  ));
+  return findRateForMetalPurity(rates, metalType, purity);
 }
 
 function roundMoney(value) {

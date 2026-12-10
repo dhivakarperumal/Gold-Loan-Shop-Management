@@ -4,6 +4,43 @@ function money(value) {
   return roundCurrency(Number(value));
 }
 
+function normalizePurity(purity) {
+  const text = String(purity || "").trim().toLowerCase();
+  const digits = text.match(/\d{3}/)?.[0];
+  if (digits) return digits;
+  const karat = text.match(/\d{2}k/)?.[0];
+  return ({
+    "24k": "999",
+    "22k": "916",
+    "20k": "833",
+    "18k": "750",
+    "14k": "585"
+  })[karat] || text;
+}
+
+export function findRateForMetalPurity(rates = [], metalType, purity) {
+  const metal = String(metalType || "").trim().toLowerCase();
+  const normalizedPurity = normalizePurity(purity);
+  const matchingRate = rates.find((rate) => (
+    String(rate.metal_type || "").trim().toLowerCase() === metal
+    && normalizePurity(rate.purity) === normalizedPurity
+  ));
+  if (matchingRate) return matchingRate;
+  if (metal === "diamond" && /^\d{3}$/.test(normalizedPurity)) {
+    return rates.find((rate) => (
+      String(rate.metal_type || "").trim().toLowerCase() === "gold"
+      && normalizePurity(rate.purity) === normalizedPurity
+    )) || null;
+  }
+  if (metal === "silver") {
+    const silverRates = rates.filter((rate) => (
+      String(rate.metal_type || "").trim().toLowerCase() === "silver"
+    ));
+    if (silverRates.length === 1) return silverRates[0];
+  }
+  return null;
+}
+
 function nonNegative(value, field) {
   const parsed = Number(value ?? 0);
   return Number.isFinite(parsed) && parsed >= 0

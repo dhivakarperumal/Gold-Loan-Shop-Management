@@ -1,6 +1,7 @@
 const { pool } = require("../config/db");
 const { generateEntityCode } = require("./codeGenerationModule");
-const { calculateProductPricing } = require("../services/productPricing");
+const { getCurrentGoldRates } = require("./goldRateModule");
+const { priceProductAtCurrentRate } = require("../services/productPricing");
 const { calculateTackOrderTotals } = require("../services/tackOrder");
 const { addDateRangeCondition } = require("../utils/dateRange");
 
@@ -99,7 +100,7 @@ function firstImage(images) {
   return typeof image === "string" ? image : image?.url || image?.src || "";
 }
 
-async function priceOrderItems(connection, items) {
+async function priceOrderItems(connection, items, currentRateSet) {
   const productIds = [...new Set(items.map((item) => item.product_id))];
   const placeholders = productIds.map(() => "?").join(", ");
   const [products] = await connection.execute(
@@ -126,17 +127,29 @@ async function priceOrderItems(connection, items) {
         `Net weight for ${product.name} cannot exceed its gross weight.`
       );
     }
+    const netGoldWeight = item.net_gold_weight ?? product.net_gold_weight;
+    let currentPricing;
+    try {
+      currentPricing = priceProductAtCurrentRate(
+        product,
+        currentRateSet?.rates || [],
+        netGoldWeight
+      );
+    } catch (error) {
+      if (!(error instanceof TypeError || error instanceof RangeError)) throw error;
+      throw createOrderError("ITEM_PRICING_INVALID", `Product ${product.name} cannot be priced: ${error.message}`);
+    }
+    if (currentPricing.error) {
+      throw createOrderError("ITEM_PRICING_INVALID", `Product ${product.name} cannot be priced: ${currentPricing.error}`);
+    }
     let unitPrice;
-    if (item.net_gold_weight != null) {
-      try {
-        unitPrice = calculateProductPricing(
-          { ...product, net_gold_weight: item.net_gold_weight },
-          product.gold_rate_per_gram
-        ).final_selling_price;
-      } catch (error) {
-        if (!(error instanceof TypeError || error instanceof RangeError)) throw error;
-        throw createOrderError("ITEM_PRICING_INVALID", `Product ${product.name} cannot be priced for the selected net weight: ${error.message}`);
-      }
+    if (currentPricing.pricing) {
+      unitPrice = currentPricing.pricing.final_selling_price;
+    } else if (item.net_gold_weight != null) {
+      throw createOrderError(
+        "ITEM_PRICING_INVALID",
+        `Product ${product.name} cannot be priced for the selected net weight.`
+      );
     } else {
       unitPrice = Number(
         product.final_selling_price ?? product.offer_price ?? product.mrp
@@ -158,7 +171,7 @@ async function priceOrderItems(connection, items) {
       making_charge: product.making_charge,
       gross_weight: product.gross_weight,
       wastage_weight: product.wastage,
-      net_gold_weight: item.net_gold_weight ?? product.net_gold_weight,
+      net_gold_weight: netGoldWeight,
       variant_color: item.variant_color,
       variant_size: item.variant_size,
       quantity,
@@ -172,7 +185,8 @@ async function priceOrderItems(connection, items) {
 
 async function buildOrder(connection, order) {
   const customer = await resolveCustomer(connection, order);
-  const items = await priceOrderItems(connection, order.items);
+  const currentRateSet = await getCurrentGoldRates();
+  const items = await priceOrderItems(connection, order.items, currentRateSet);
   const totals = calculateTackOrderTotals(items, order);
   if (totals.error) throw createOrderError(totals.code || "INVALID_ADVANCE", totals.error);
   return { ...order, ...customer, items, ...totals.value };

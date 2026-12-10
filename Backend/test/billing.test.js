@@ -331,12 +331,14 @@ test('uses catalog details and catalog price instead of client-submitted product
       product_id: 12,
       product_name: 'Catalog necklace',
       category: 'Necklace',
+      metal_type: '',
       purity: '22K',
       gross_weight: 8.25,
       net_gold_weight: 7.5,
       making_charge_type: 'Fixed Amount',
       making_charge: 1200,
       rate_per_gram: 7200,
+      rate_unit: 'gram',
       gold_value: null,
       mrp: 15000,
       offer_type: 'None',
@@ -346,6 +348,65 @@ test('uses catalog details and catalog price instead of client-submitted product
       price: 12500
     }]
   });
+});
+
+test('reprices legacy catalog products using the active metal rate and composite purity label', () => {
+  const selected = mapSelectedProducts([{
+    product_id: 13,
+    price: 1
+  }], [{
+    id: 13,
+    name: 'Legacy gold chain',
+    category: 'Chain',
+    metal_type: 'Gold',
+    purity: '22K / 916',
+    gross_weight: 10,
+    net_gold_weight: 10,
+    making_charge_type: 'Percentage',
+    making_charge: 5,
+    wastage_type: 'Percentage',
+    wastage: 0,
+    stone_weight: 0,
+    stone_charges: 0,
+    other_charges: 0,
+    gst_rate: 0,
+    price_includes_gst: false,
+    gold_rate_per_gram: 500,
+    offer_type: 'None',
+    offer: 0,
+    fixed_discount_amount: 0,
+    final_selling_price: 500,
+    status: 'Active'
+  }], new Map(), {}, currentRates);
+
+  assert.equal(selected.error, undefined);
+  assert.equal(selected.products[0].rate_per_gram, 1000);
+  assert.equal(selected.products[0].price, 10500);
+});
+
+test('rejects weighted catalog products when no active matching metal rate exists', () => {
+  const selected = mapSelectedProducts([{ product_id: 14 }], [{
+    id: 14,
+    name: 'Unpriced platinum chain',
+    metal_type: 'Platinum',
+    purity: '950',
+    net_gold_weight: 10,
+    making_charge_type: 'Fixed Amount',
+    making_charge: 0,
+    wastage_type: 'Fixed Amount',
+    wastage: 0,
+    stone_charges: 0,
+    other_charges: 0,
+    gst_rate: 0,
+    price_includes_gst: false,
+    offer_type: 'None',
+    offer: 0,
+    fixed_discount_amount: 0,
+    final_selling_price: 100,
+    status: 'Active'
+  }], new Map(), {}, currentRates);
+
+  assert.match(selected.error, /no active platinum rate matches purity 950/i);
 });
 
 test('calculates and saves manually entered product prices from weights and percentage charges', () => {

@@ -291,8 +291,10 @@ async function getBillingProductsByIds(productIds) {
   if (productIds.length === 0) return [];
   const placeholders = productIds.map(() => '?').join(', ');
   const [rows] = await pool.execute(
-    `SELECT id, name, category, purity, gross_weight, net_gold_weight, making_charge_type, making_charge,
-      gold_rate_per_gram, gold_value, mrp, offer_type, offer_price, applied_discount, tax_amount,
+    `SELECT id, name, category, metal_type, purity, gross_weight, net_gold_weight,
+      making_charge_type, making_charge, wastage_type, wastage, stone_weight, stone_charges,
+      other_charges, gst_rate, price_includes_gst, gold_rate_per_gram, gold_value, mrp,
+      offer, offer_type, fixed_discount_amount, offer_price, applied_discount, tax_amount,
       final_selling_price, status
      FROM products
      WHERE id IN (${placeholders})`,
