@@ -1,5 +1,5 @@
-const { randomUUID } = require("node:crypto");
 const { pool } = require("../config/db");
+const { generateEntityCode } = require("./codeGenerationModule");
 const { calculateProductPricing } = require("../services/productPricing");
 const { calculateTackOrderTotals } = require("../services/tackOrder");
 const { addDateRangeCondition } = require("../utils/dateRange");
@@ -228,17 +228,15 @@ async function createTackOrder(order) {
   try {
     await connection.beginTransaction();
     const preparedOrder = await buildOrder(connection, order);
-    const temporaryOrderNo = `TMP-${randomUUID()}`;
+    const orderNo = await generateEntityCode("tackOrder", connection);
     const [result] = await connection.execute(
       `INSERT INTO tack_orders
        (order_no, customer_id, customer, items, sub_total, gst_included, gst_rate, gst_amount,
         discount_type, discount_value, discount_amount, total_amount, advance_amount, paid_amount,
         balance_due, payment_status, order_status)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Order Placed')`,
-      [temporaryOrderNo, ...toOrderRecord(preparedOrder)]
+      [orderNo, ...toOrderRecord(preparedOrder)]
     );
-    const orderNo = formatTackOrderNumber(result.insertId);
-    await connection.execute("UPDATE tack_orders SET order_no = ? WHERE id = ?", [orderNo, result.insertId]);
     await connection.commit();
     return getTackOrderById(result.insertId);
   } catch (error) {

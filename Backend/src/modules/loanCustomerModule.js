@@ -1,4 +1,5 @@
 const { pool } = require('../config/db');
+const { generateEntityCode } = require('./codeGenerationModule');
 const { insertUser } = require('./authModule');
 const { addDateRangeCondition } = require('../utils/dateRange');
 
@@ -169,7 +170,7 @@ async function initializeLoanCustomerModule() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS loan_customers (
       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-      customer_code VARCHAR(30) NULL UNIQUE,
+      customer_code VARCHAR(40) NULL UNIQUE,
       user_id INT UNSIGNED NULL UNIQUE,
       customer_type VARCHAR(20) NOT NULL DEFAULT 'Individual',
       full_name VARCHAR(150) NOT NULL,
@@ -198,6 +199,11 @@ async function initializeLoanCustomerModule() {
   `);
   const [customerColumns] = await pool.query('SHOW COLUMNS FROM loan_customers');
   const existingCustomerColumns = new Set(customerColumns.map((column) => column.Field));
+  const customerCodeColumn = customerColumns.find((column) => column.Field === 'customer_code');
+  const customerCodeLength = customerCodeColumn?.Type.match(/^varchar\((\d+)\)/i);
+  if (customerCodeLength && Number(customerCodeLength[1]) < 40) {
+    await pool.query('ALTER TABLE loan_customers MODIFY customer_code VARCHAR(40) NULL');
+  }
   if (!existingCustomerColumns.has('user_id')) {
     await pool.query('ALTER TABLE loan_customers ADD COLUMN user_id INT UNSIGNED NULL UNIQUE AFTER customer_code');
   }
@@ -295,7 +301,7 @@ async function createLoanCustomer(customer, username, password = customer.mobile
       fields.map((field) => field === 'user_id' ? userId : customer[field])
     );
     id = result.insertId;
-    const customerCode = `CUS-${String(id).padStart(6, '0')}`;
+    const customerCode = await generateEntityCode('customer', connection);
     await connection.execute(
       'UPDATE loan_customers SET customer_code = ? WHERE id = ?',
       [customerCode, id]

@@ -10,6 +10,7 @@ const {
   removeCategoryImages
 } = require('../middleware/categoryImageUpload');
 const { parseDateRange } = require('../utils/dateRange');
+const { generateEntityCode } = require('../modules/codeGenerationModule');
 
 function parseImages(images) {
   if (Array.isArray(images)) return { images };
@@ -123,7 +124,10 @@ async function postCategory(req, res, next) {
       await uploaded.cleanup();
       return res.status(400).json({ message: validationError });
     }
-    const created = await createCategory(category);
+    const created = await createCategory({
+      ...category,
+      catId: await generateEntityCode('category')
+    });
     persisted = true;
     return res.status(201).json(created);
   } catch (error) {

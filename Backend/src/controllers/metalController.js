@@ -5,6 +5,7 @@ const {
   listMetals,
   updateMetal
 } = require('../modules/metalModule');
+const { generateEntityCode } = require('../modules/codeGenerationModule');
 const {
   isValidMetalImage,
   removeMetalImage
@@ -48,7 +49,8 @@ async function postMetal(req, res, next) {
   if (error) return res.status(400).json({ message: error });
 
   try {
-    return res.status(201).json(await createMetal(metal));
+    const metalCode = await generateEntityCode('metal');
+    return res.status(201).json(await createMetal({ ...metal, metal_code: metalCode }));
   } catch (createError) {
     return next(createError);
   }

@@ -302,6 +302,12 @@ test('take-order bills support legacy unit prices and record collection atomical
   pool.getConnection = async () => ({
     beginTransaction: async () => events.push('begin'),
     execute: async (query, values) => {
+      if (query.includes('FROM receipt_settings')) {
+        return [[{ settings_json: JSON.stringify({ shopName: 'Sri Golds' }) }]];
+      }
+      if (query.includes('SELECT next_number')) return [[{ next_number: 0 }]];
+      if (query.includes('FROM billings WHERE invoice_no REGEXP')) return [[{ max_number: 0 }]];
+      if (query.includes('admin_code_sequences')) return [{ affectedRows: 1 }];
       if (query.includes('FROM tack_orders')) return [[order]];
       if (query.includes('FROM billings WHERE tack_order_id')) return [[]];
       if (query.includes('FROM loan_customers')) return [[{ user_id: 17 }]];
@@ -395,6 +401,12 @@ test('take-order Exchange Gold collection uses the server-calculated remaining b
   pool.getConnection = async () => ({
     beginTransaction: async () => {},
     execute: async (query, values) => {
+      if (query.includes('FROM receipt_settings')) {
+        return [[{ settings_json: JSON.stringify({ shopName: 'Sri Golds' }) }]];
+      }
+      if (query.includes('SELECT next_number')) return [[{ next_number: 0 }]];
+      if (query.includes('FROM billings WHERE invoice_no REGEXP')) return [[{ max_number: 0 }]];
+      if (query.includes('admin_code_sequences')) return [{ affectedRows: 1 }];
       if (query.includes('FROM tack_orders')) return [[order]];
       if (query.includes('FROM billings WHERE tack_order_id')) return [[]];
       if (query.includes('FROM loan_customers')) return [[{ user_id: 17 }]];

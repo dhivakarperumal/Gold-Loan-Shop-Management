@@ -1,5 +1,5 @@
-const { randomUUID } = require('node:crypto');
 const { pool } = require('../config/db');
+const { generateInvoiceNumber } = require('./codeGenerationModule');
 const { insertTransaction } = require('./fundModule');
 const { addDateRangeCondition } = require('../utils/dateRange');
 const AUTO_COLLECT_MIGRATION_KEY = 'mark-existing-bills-collected-v1';
@@ -449,7 +449,6 @@ function billingFromTackOrder(order, billingOptions = {}) {
     Math.round((billedTotal - paidAmount + Number.EPSILON) * 100) / 100
   );
   return {
-    invoice_no: `BILL-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomUUID().slice(0, 8).toUpperCase()}`,
     customers: [{
       name,
       phone,
@@ -493,6 +492,7 @@ async function createBillingFromTackOrder(orderId, billingOptions) {
       throw orderBillingError('TACK_ORDER_NOT_READY', 'Mark the take order Ready before creating its bill.');
     }
     const billing = billingFromTackOrder(order, billingOptions);
+    billing.invoice_no = await generateInvoiceNumber(connection);
     const userId = await findBillingUserId(connection, billing.customers);
     const [result] = await connection.execute(
       `INSERT INTO billings

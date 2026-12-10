@@ -25,6 +25,7 @@ async function initializeMetalModule() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS metals (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      metal_code VARCHAR(32) NULL UNIQUE,
       name VARCHAR(100) NOT NULL,
       purity VARCHAR(50) NULL,
       description TEXT NULL,
@@ -39,11 +40,15 @@ async function initializeMetalModule() {
   if (imageColumns.length === 0) {
     await pool.query('ALTER TABLE metals ADD COLUMN image LONGTEXT NULL AFTER description');
   }
+  const [codeColumns] = await pool.query("SHOW COLUMNS FROM metals LIKE 'metal_code'");
+  if (codeColumns.length === 0) {
+    await pool.query('ALTER TABLE metals ADD COLUMN metal_code VARCHAR(32) NULL UNIQUE AFTER id');
+  }
 }
 
 async function listMetals() {
   const [metals] = await pool.query(
-    `SELECT id, name, purity, description, image, status, created_at, updated_at
+    `SELECT id, metal_code, name, purity, description, image, status, created_at, updated_at
      FROM metals
      ORDER BY created_at DESC, id DESC`
   );
@@ -62,7 +67,7 @@ async function listActiveRateSpecs() {
 
 async function getMetalById(id) {
   const [metals] = await pool.execute(
-    `SELECT id, name, purity, description, image, status
+    `SELECT id, metal_code, name, purity, description, image, status
      FROM metals
      WHERE id = ?`,
     [id]
@@ -70,14 +75,14 @@ async function getMetalById(id) {
   return metals[0] || null;
 }
 
-async function createMetal({ name, purity, description, image, status }) {
+async function createMetal({ metal_code, name, purity, description, image, status }) {
   const [result] = await pool.execute(
-    `INSERT INTO metals (name, purity, description, image, status)
-     VALUES (?, ?, ?, ?, ?)`,
-    [name, purity || null, description || null, image || null, status]
+    `INSERT INTO metals (metal_code, name, purity, description, image, status)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [metal_code, name, purity || null, description || null, image || null, status]
   );
   const [metals] = await pool.execute(
-    `SELECT id, name, purity, description, image, status, created_at, updated_at
+    `SELECT id, metal_code, name, purity, description, image, status, created_at, updated_at
      FROM metals
      WHERE id = ?`,
     [result.insertId]
@@ -93,7 +98,7 @@ async function updateMetal(id, { name, purity, description, image, status }) {
     [name, purity || null, description || null, image || null, status, id]
   );
   const [metals] = await pool.execute(
-    `SELECT id, name, purity, description, image, status, created_at, updated_at
+    `SELECT id, metal_code, name, purity, description, image, status, created_at, updated_at
      FROM metals
      WHERE id = ?`,
     [id]

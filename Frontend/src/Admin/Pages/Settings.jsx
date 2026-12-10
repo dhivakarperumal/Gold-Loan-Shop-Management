@@ -1,4 +1,4 @@
-import { FiArrowRight, FiPrinter, FiSettings, FiUsers, FiLayout, FiDollarSign } from "react-icons/fi";
+import { FiArrowRight, FiPrinter, FiSettings, FiUsers, FiLayout, FiDollarSign, FiHash } from "react-icons/fi";
 import { Link } from "react-router-dom";
 
 const settingsLinks = [
@@ -28,6 +28,13 @@ const settingsLinks = [
         path: "/admin/settings/receipt",
         label: "Configure receipt",
         icon: <FiPrinter />
+    },
+    {
+        title: "Code Generation",
+        description: "Customize the shop prefix, type codes, separators, and sequence length used for new records.",
+        path: "/admin/settings/codes",
+        label: "Configure codes",
+        icon: <FiHash />
     },
     {
         title: "User Management",

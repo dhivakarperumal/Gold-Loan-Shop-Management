@@ -343,7 +343,10 @@ const Metals = () => {
                           <FiImage size={18} />
                         </span>
                       )}
-                      <span className="text-sm font-bold text-slate-800">{metal.name}</span>
+                      <span>
+                        <span className="block text-sm font-bold text-slate-800">{metal.name}</span>
+                        {metal.metal_code && <span className="mt-0.5 block text-xs text-slate-400">{metal.metal_code}</span>}
+                      </span>
                     </div>
                   </td>
                   <td className="text-sm font-medium text-slate-600 px-4 py-4">{metal.purity || "—"}</td>
@@ -392,6 +395,7 @@ const Metals = () => {
                   )}
                   <div className="min-w-0">
                     <h2 className="truncate text-base font-bold text-slate-800">{metal.name}</h2>
+                    {metal.metal_code && <p className="mt-0.5 text-xs text-slate-400">{metal.metal_code}</p>}
                     <p className="text-xs text-gray-500">S No: {index + 1}</p>
                   </div>
                 </div>

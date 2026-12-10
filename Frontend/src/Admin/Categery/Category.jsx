@@ -255,30 +255,15 @@ const Category = () => {
     };
 
     const openAddModal = async () => {
-        let allCategories = categories;
-        if (dateRange.startDate) {
-            try {
-                const response = await api.get("/categories");
-                if (!Array.isArray(response.data)) throw new TypeError("The server returned an invalid categories list.");
-                allCategories = response.data;
-            } catch (error) {
-                console.error("Could not load categories to determine the next category ID:", error);
-                toast.error(error.response?.data?.message || "Could not load categories to determine the next category ID.");
-                return;
-            }
+        try {
+            const response = await api.get("/code-settings/next/category");
+            resetModalForm();
+            setFormData(prev => ({ ...prev, catId: response.data.code }));
+            setIsModalOpen(true);
+        } catch (error) {
+            console.error("Could not generate the next category ID:", error);
+            toast.error(error.response?.data?.message || "Could not generate the next category ID.");
         }
-        let nextId = "CAT001";
-        if (allCategories.length > 0) {
-            const existingIds = allCategories.map(c => {
-                const match = c.catId.match(/\d+/);
-                return match ? parseInt(match[0], 10) : 0;
-            });
-            const maxId = Math.max(...existingIds);
-            nextId = `CAT${String(maxId + 1).padStart(3, '0')}`;
-        }
-        resetModalForm();
-        setFormData(prev => ({ ...prev, catId: nextId }));
-        setIsModalOpen(true);
     };
 
     const openEditModal = (category) => {

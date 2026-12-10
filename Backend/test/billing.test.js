@@ -66,7 +66,7 @@ test('defaults GST to 0% for full-payment billing totals', () => {
   assert.equal(result.billing.gst_amount, 0);
   assert.equal(result.billing.total_amount, 15000);
   assert.equal(result.billing.payment_method, 'Cash');
-  assert.match(result.billing.invoice_no, /^BILL-\d{8}-[A-F0-9]{8}$/);
+  assert.equal(result.billing.invoice_no, undefined);
 });
 
 test('stores a valid payment method and rejects unsupported methods', () => {

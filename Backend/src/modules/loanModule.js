@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 const { pool } = require('../config/db');
+const { generateEntityCode } = require('./codeGenerationModule');
 const { getAccountBalance, insertTransaction } = require('./fundModule');
 const { addDateRangeCondition } = require('../utils/dateRange');
 const { roundMoney } = require('../utils/money');
@@ -1677,7 +1678,7 @@ async function createLoan(loan, { idempotencyKey = crypto.randomUUID(), allowAct
     };
     const fields = Object.keys(loanToInsert).filter((field) => field !== 'customer_id');
     const columns = ['loan_number', 'gold_pledge_number', 'customer_id', ...fields];
-    const temporaryNumber = `TEMP-${crypto.randomUUID()}`;
+    const temporaryNumber = await generateEntityCode('loan', connection);
     const temporaryPledgeNumber = `TEMP-PLEDGE-${crypto.randomUUID()}`;
     const [result] = await connection.execute(
       `INSERT INTO loans (${columns.map((field) => `\`${field}\``).join(', ')})
@@ -1685,7 +1686,7 @@ async function createLoan(loan, { idempotencyKey = crypto.randomUUID(), allowAct
       [temporaryNumber, temporaryPledgeNumber, loan.customer_id, ...fields.map((field) => loanToInsert[field])]
     );
     loanId = result.insertId;
-    const loanNumber = `GL-${loan.loan_date.replaceAll('-', '')}-${String(loanId).padStart(6, '0')}`;
+    const loanNumber = temporaryNumber;
     const pledgeNumber = `GP-${loan.loan_date.replaceAll('-', '')}-${String(loanId).padStart(6, '0')}`;
     await connection.execute(
       'UPDATE loans SET loan_number = ?, gold_pledge_number = ? WHERE id = ?',

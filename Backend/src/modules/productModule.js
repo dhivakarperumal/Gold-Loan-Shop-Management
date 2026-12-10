@@ -1,5 +1,6 @@
 const { pool } = require('../config/db');
 const { addDateRangeCondition } = require('../utils/dateRange');
+const { getNextEntityCode } = require('./codeGenerationModule');
 
 const PRODUCT_COLUMNS = `
   id, product_code, name, brand, category, subcategory, metal_type, product_type,
@@ -246,8 +247,7 @@ async function getProductById(id) {
 }
 
 async function getLatestProductCode() {
-  const [[row]] = await pool.query('SELECT id FROM products ORDER BY id DESC LIMIT 1');
-  return `GOLD-PRD-${String((row?.id || 0) + 1).padStart(3, '0')}`;
+  return getNextEntityCode('product');
 }
 
 async function createProduct(product) {

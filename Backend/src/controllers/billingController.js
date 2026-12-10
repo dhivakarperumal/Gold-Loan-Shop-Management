@@ -1,4 +1,3 @@
-const { randomUUID } = require('node:crypto');
 const {
   createBilling,
   createBillingFollowUp,
@@ -15,6 +14,7 @@ const {
 const { getProductNamesByIds } = require('../modules/productNameModule');
 const { findGoldRateForPurity, getCurrentGoldRates } = require('../modules/goldRateModule');
 const { parseDateRange } = require('../utils/dateRange');
+const { generateInvoiceNumber } = require('../modules/codeGenerationModule');
 
 const PAYMENT_TYPES = new Set(['FULL_PAYMENT', 'EXCHANGE_GOLD']);
 const PAYMENT_METHODS = new Set(['Cash', 'UPI', 'Card', 'Bank Transfer', 'Cheque', 'Other']);
@@ -355,7 +355,6 @@ function normalizeBilling(body, currentRateSet = null, productNamesById = new Ma
 
   return {
     billing: {
-      invoice_no: `BILL-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${randomUUID().slice(0, 8).toUpperCase()}`,
       customers: customers.value,
       products: products.value,
       exchanges,
@@ -484,6 +483,7 @@ async function postBilling(req, res, next) {
     const currentRateSet = req.body?.payment_type === 'EXCHANGE_GOLD' ? await getCurrentGoldRates() : null;
     const { billing, error } = normalizeBilling({ ...req.body, products }, currentRateSet, productNamesById);
     if (error) return res.status(400).json({ message: error });
+    billing.invoice_no = await generateInvoiceNumber();
     return res.status(201).json(await createBilling(billing));
   } catch (error) {
     return next(error);

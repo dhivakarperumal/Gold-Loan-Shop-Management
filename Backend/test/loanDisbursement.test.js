@@ -40,6 +40,13 @@ function fakeConnection({
     },
     async execute(sql, params = []) {
       state.statements.push(sql);
+      if (sql.includes('FROM receipt_settings')) {
+        return [[{ settings_json: JSON.stringify({ shopName: 'Sri Golds' }) }]];
+      }
+      if (sql.includes('FROM admin_code_settings')) return [[]];
+      if (sql.includes('SELECT next_number')) return [[{ next_number: 0 }]];
+      if (sql.includes('FROM `loans`')) return [[{ max_number: 0 }]];
+      if (sql.includes('admin_code_sequences')) return [{ affectedRows: 1 }];
       if (sql.includes('FROM loan_customers WHERE id = ?')) return [[{ id: 1, full_name: 'Test Customer' }]];
       if (sql.includes('FROM interest_types WHERE type_key = ?')) return [[{ enabled: 1 }]];
       if (sql.includes("FROM loans") && sql.includes("loan_status = 'Active'")) {
@@ -108,6 +115,13 @@ function createConcurrentPool(shared) {
           throw new Error(`Unexpected query: ${sql}`);
         },
         async execute(sql, params = []) {
+          if (sql.includes('FROM receipt_settings')) {
+            return [[{ settings_json: JSON.stringify({ shopName: 'Sri Golds' }) }]];
+          }
+          if (sql.includes('FROM admin_code_settings')) return [[]];
+          if (sql.includes('SELECT next_number')) return [[{ next_number: 0 }]];
+          if (sql.includes('FROM `loans`')) return [[{ max_number: 0 }]];
+          if (sql.includes('admin_code_sequences')) return [{ affectedRows: 1 }];
           if (sql.includes('FROM loan_customers WHERE id = ?')) return [[{ id: 1, full_name: 'Test Customer' }]];
           if (sql.includes('FROM interest_types WHERE type_key = ?')) return [[{ enabled: 1 }]];
           if (sql.includes("FROM loans") && sql.includes("loan_status = 'Active'")) return [[]];

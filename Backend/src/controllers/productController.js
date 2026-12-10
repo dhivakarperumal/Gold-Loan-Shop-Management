@@ -11,6 +11,7 @@ const { findGoldRateForPurity, getCurrentGoldRates } = require('../modules/goldR
 const { calculateProductPricing, recalculateProductPrices } = require('../services/productPricing');
 const { pool } = require('../config/db');
 const { addDateRangeCondition, parseDateRange } = require('../utils/dateRange');
+const { generateEntityCode } = require('../modules/codeGenerationModule');
 
 const JSON_FIELDS = new Set(['available_sizes', 'highlights', 'images', 'variants']);
 const BOOLEAN_FIELDS = new Set(['price_includes_gst', 'featured', 'new_arrival', 'best_seller']);
@@ -74,10 +75,10 @@ function normalizeProduct(body) {
     }
   }
 
-  if (!product.name || !product.category || !product.product_code) {
-    return { error: 'Product name, SKU, and category are required' };
+  if (!product.name || !product.category) {
+    return { error: 'Product name and category are required' };
   }
-  if (product.name.length > 255 || product.product_code.length > 100) {
+  if (product.name.length > 255 || (product.product_code && product.product_code.length > 100)) {
     return { error: 'Product name or SKU is too long' };
   }
   if (!['Active', 'Draft', 'Inactive'].includes(product.status || 'Active')) {
@@ -255,6 +256,7 @@ async function postProduct(req, res, next) {
       product.price_updated_at = new Date();
       Object.assign(product, calculateProductPricing(product, activeRate.rate_per_gram));
     }
+    product.product_code = await generateEntityCode('product');
     const created = await createProduct(product);
     if (product.gold_rate_per_gram != null) {
       await pool.execute(`
